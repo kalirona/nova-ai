@@ -33,6 +33,7 @@ import {
   Terminal,
   Globe,
   AlertTriangle,
+  Gauge,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -376,6 +377,40 @@ export function ApiKeysView() {
             ))}
           </motion.div>
         )}
+
+        {/* API Usage Chart */}
+        <Card className="border-border/50 mb-6">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">API Usage (Last 7 Days)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-0">
+            <div className="flex items-end gap-1.5 h-20 px-1">
+              {[40, 65, 45, 80, 55, 70, 35].map((h, i) => (
+                <div
+                  key={i}
+                  className="flex-1 rounded-t-sm bg-nova/30 hover:bg-nova/50 transition-all duration-300 cursor-pointer relative group"
+                  style={{ height: `${h}%` }}
+                >
+                  <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-popover border border-border rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    {h * 3} calls
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-between text-[10px] text-muted-foreground mt-1.5 px-1">
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 mt-3 p-3 bg-muted/30 rounded-lg">
+              <Gauge className="w-4 h-4 text-muted-foreground" />
+              <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                <div className="w-[45%] bg-nova rounded-full h-full" />
+              </div>
+              <span className="text-xs text-muted-foreground">450 / 1,000 requests today</span>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Keys List */}
         <Card className="border-border/50">

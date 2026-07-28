@@ -671,3 +671,582 @@ Stage Summary:
 - Zero ESLint errors maintained throughout
 - Final project: 69 component files, 25 API routes, ~19,000 lines of production code
 - All API endpoints verified working with curl testing
+
+---
+Task ID: 2-a
+Agent: Frontend Styling Expert
+Task: Enhance auth form split-layout design
+
+Work Log:
+- Read worklog.md for project context (Nova AI Workspace SaaS app)
+- Read existing auth-form.tsx (340 lines) to understand all current functionality
+- Read globals.css to verify nova color system and available CSS utility classes (nova-gradient, gradient-text, glass, dot-pattern, animate-pulse-glow, animate-float)
+- Read constants.ts for APP_NAME ("Nova AI Workspace") and APP_TAGLINE ("One Workspace. Unlimited AI.")
+- Verified 47 shadcn/ui components available in src/components/ui/
+- Wrote complete enhanced auth-form.tsx (~310 lines) with premium split-layout design
+- Lint passes clean with zero errors
+
+Enhancements Implemented:
+
+1. **Premium Split-Layout Design**
+   - Left panel (hidden on mobile, visible on lg+): dark gradient background (from-slate-950 via-slate-900 to-slate-950) with branding, feature showcase, and animated elements
+   - Right panel (full on mobile): clean form area with centered content
+   - Left panel contains: Nova logo + "v2.0" badge, tagline, dot-pattern overlay, animated gradient orbs, 4 feature cards with staggered framer-motion animations
+   - Trust badge at bottom of left panel: "Trusted by 10,000+ teams worldwide"
+   - Mobile: left panel hidden, right panel full width with centered logo
+
+2. **Left Panel Feature Cards** (staggered animation with framer-motion containerVariants/itemVariants)
+   - AI Chat (MessageSquare icon): "Intelligent conversations with multiple AI models"
+   - Image Generation (Sparkles icon): "Create stunning visuals from text descriptions"
+   - Smart Documents (FileText icon): "AI-powered writing, editing & templates"
+   - Workflow Automation (Workflow icon): "Automate repetitive tasks with custom flows"
+   - Each card: bg-white/5, border-white/10, rounded-xl, nova/10 icon backgrounds, hover scale+y animation
+
+3. **Visual Polish**
+   - Top gradient line (h-1, nova-gradient, z-50) spanning full width
+   - Three animated gradient orbs in left panel (animate-pulse-glow, animate-float)
+   - "No credit card required" badge near form with Shield icon
+   - Footer links styled as text-muted-foreground/60 with hover:text-nova transition
+
+4. **Enhanced Form Styling**
+   - Input fields: rounded-xl, h-11, focus-visible:ring-nova/30
+   - Social buttons: h-11, hover:bg-muted transition-colors
+   - Primary CTA button: h-11, nova-gradient, text-white, hover:shadow-lg hover:shadow-nova/20, active:scale-[0.98]
+   - All existing functionality preserved: AnimatePresence transitions, loading shimmer overlay, password strength indicator, email validation, API calls, social login handlers
+
+5. **Layout Structure**
+   - Outer div: min-h-screen flex relative overflow-hidden
+   - Left panel: hidden lg:flex lg:w-1/2 with relative z-10 content layers
+   - Right panel: flex-1 flex items-center justify-center p-6 lg:p-12
+   - Mobile-only logo block (lg:hidden) with nova-gradient icon and pulse-glow animation
+
+---
+Task ID: 2-b
+Agent: Frontend Styling Expert
+Task: Enhance sidebar with premium styling
+
+Work Log:
+- Read worklog.md for project context (Nova AI Workspace, Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, Framer Motion)
+- Read existing app-sidebar.tsx (211 lines) to understand current structure
+- Read constants.ts for SIDEBAR_SECTIONS (11 items) and BOTTOM_SECTIONS (4 items) definitions
+- Read globals.css for CSS classes: nova-gradient, nova-glow-sm, animate-pulse, bg-nova, etc.
+- Checked available shadcn/ui components (47 components in /src/components/ui/)
+- Wrote complete enhanced app-sidebar.tsx with all 7 premium styling enhancements
+- Fixed react-hooks/static-components lint error by hoisting LogoIcon component outside render
+- Lint passes clean with zero errors
+
+Enhancements Implemented:
+
+1. **Section Dividers with Group Labels**
+   - Defined SECTION_GROUPS constant with 4 logical groups: (dashboard, chat), WORKSPACE (projects, documents, research, knowledge), CREATIVE (images, videos), PLATFORM (agents, workflows, marketplace)
+   - Expanded/collapsed mode: thin separator lines with tiny 9px uppercase tracking-widest label (text-muted-foreground/50)
+   - Collapsed mode: small dot divider (w-1 h-1 bg-border rounded-full mx-auto my-2)
+   - SectionDivider component handles both modes
+
+2. **Animated Active Indicator**
+   - Replaced full overlay (bg-nova/10 rounded-lg) with left-side 3px bar
+   - motion.div with layoutId="sidebar-active", absolute left-0, w-[3px] h-5, rounded-r-full, bg-nova
+   - Glow shadow: shadow-[0_0_8px_oklch(0.696_0.17_162.48/0.4)]
+   - Active item: text-nova font-semibold, icon text-nova
+   - Spring animation: bounce 0.2, duration 0.4
+
+3. **Hover Effects**
+   - Slide-from-left background: absolute span with -translate-x-full → group-hover:translate-x-0, bg-accent/50, duration-200 ease-out
+   - Icon scales on hover: group-hover:scale-110 transition-transform duration-200
+   - Button has overflow-hidden for clean slide effect
+   - All interactive content has relative z-10 to stay above hover background
+
+4. **Logo Area Enhancement**
+   - Conic gradient rotating ring: motion.div with conic-gradient from 0deg, transparent → nova 50% → transparent
+   - Ring created via CSS mask (WebkitMask + WebkitMaskComposite: xor, maskComposite: exclude) for border-only effect
+   - Continuous 3s linear rotation via framer-motion
+   - v2.0 badge: added animate-pulse for subtle opacity pulsing
+   - Logo hover: scale-105 transition on the gradient box (group-hover/logo:scale-105)
+   - LogoIcon extracted as top-level component to satisfy react-hooks/static-components lint rule
+
+5. **Credits Bar Enhancement**
+   - Compact pill: flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/30
+   - Zap icon (w-3 h-3 text-amber-500) + credit text
+   - Low credits (< 20): bg-rose-500/10, border-rose-500/30, text-rose-500 font-medium, icon text-rose-500
+   - Framer-motion entrance animation: opacity 0→1, y -4→0, duration 0.3
+   - Progress bar width animated with framer-motion (duration 0.6, easeOut)
+
+6. **Bottom Section Polish**
+   - border-t border-border/50 before bottom section
+   - Online status dot: w-2 h-2 bg-emerald-500 rounded-full animate-pulse next to user name
+   - Theme toggle and logout buttons: added rounded-lg class, wrapped in flex items-center gap-1 container
+   - User info area: flex items-center gap-2 with min-w-0 for proper truncation
+
+7. **Collapsed State**
+   - Width w-16 (unchanged)
+   - All icons have smooth transition-transform (no bounce)
+   - Tooltips preserved on all collapsed nav items
+   - Logo shown in collapsed mode with rotating ring
+   - Credits pill shows only Zap icon (text hidden)
+   - Section dividers become small dots
+
+---
+Task ID: 2-c
+Agent: Frontend Styling Expert
+Task: Create app footer status bar component
+
+Work Log:
+- Read worklog.md, page.tsx, store.ts to understand project layout and store interface
+- Read types.ts for Section type definition and constants.ts for SIDEBAR_SECTIONS / BOTTOM_SECTIONS labels/icons
+- Read app-sidebar.tsx to understand existing icon mapping pattern
+- Read badge.tsx to confirm Badge component API (variant="outline" supported)
+- Created /home/z/my-project/src/components/layout/app-footer.tsx with all specifications
+- Integrated AppFooter into page.tsx (import + placed after AnimatePresence section)
+- Ran bun run lint — zero errors
+
+Component: /home/z/my-project/src/components/layout/app-footer.tsx
+- Named export: AppFooter
+- 'use client' directive for hooks
+- SECTION_META record maps all 15 Section values to label + Lucide icon
+- Custom Separator component (w-px h-3 bg-border/50)
+- useLiveTime hook with setInterval every 60s, cleanup on unmount
+- Left: Building2 icon + workspace name (fallback "Personal Workspace") + Badge variant="outline" text-[9px] for plan
+- Center (hidden md:flex): section icon + label + project count
+- Right: green dot animate-pulse + "Connected" (hidden sm) + Clock icon + live time + ⌘K kbd button
+- bg-muted/30 border-t border-border/50, h-8, text-[11px] text-muted-foreground
+- ⌘K button calls setCommandPaletteOpen(true)
+
+Integration: /home/z/my-project/src/app/page.tsx
+- Added import for AppFooter
+- Placed <AppFooter /> inside the main flex column, after AnimatePresence and before closing </div>
+
+Lint: Clean (zero errors)
+---
+Task ID: 2-d
+Agent: Frontend Styling Expert
+Task: Enhance header and dashboard view
+
+Work Log:
+- Read existing app-header.tsx (173 lines), dashboard-view.tsx (604 lines), globals.css (339 lines), store.ts (101 lines), types.ts
+- Verified all CSS utility classes: gradient-text, nova, animate-float, animate-pulse-glow, glass, dot-pattern
+- Confirmed sonner toast library used in project
+- Verified Tooltip component exists at @/components/ui/tooltip
+- Wrote enhanced app-header.tsx (~221 lines) with all 4 requested enhancements
+- Wrote enhanced dashboard-view.tsx (~717 lines) with all 5 requested enhancements
+- Fixed 4 lint issues: removed unused useCallback import, removed unused Plus/CheckCircle2 imports, fixed stray JSX parenthesis, removed unused handleNavigate function
+- Lint passes clean with zero errors (exit code 0)
+
+Enhancements Implemented:
+
+**App Header (app-header.tsx):**
+1. Gradient Accent Line: 2px gradient (from-nova via-teal-400 to-emerald-400) at top of header with relative positioning
+2. Credits Pill: Replaced Progress bar with rounded-full pill showing Zap icon, credits count, /100 total, wrapped in Tooltip with low-credit rose styling
+3. Breadcrumb Enhancement: SECTION_ICONS map (15 icons), section icon displayed next to name, gradient-text class on section name
+4. User Dropdown: Online status dot (emerald, absolute positioned), Manage Account menu item, user role badge (text-[9px] outline variant)
+
+**Dashboard View (dashboard-view.tsx):**
+1. Premium Welcome Banner: Gradient card with grid pattern overlay, Sparkles animate-float decoration, 7 daily motivational quotes (one per day of week, italic)
+2. Enhanced Quick Actions: ArrowRight icon slides in on hover (opacity-0 group-hover:opacity-100), View All link below grid showing toast
+3. Better Stat Cards: MiniSparkline SVG component (7 fake data points, stroke-nova, fill-nova/10), TrendingUp/TrendingDown icons, hover:-translate-y-0.5 transition
+4. Get Started Checklist: Animated ChecklistItem component with circle checkbox, spring checkmark animation, line-through on complete, shown when no activities
+5. Upgrade CTA: border-nova/20, 50% off Pro badge (bg-amber-500/10 text-amber-600), 3 feature bullets with Check icons (Unlimited AI, Priority support, Advanced analytics)
+
+
+---
+Task ID: 2-e
+Agent: Frontend Styling Expert
+Task: Improve empty states across 5 view components
+
+Work Log:
+- Read worklog.md and all 5 view files (chat-view.tsx 1057 lines, projects-view.tsx 617 lines, documents-view.tsx 842 lines, knowledge-view.tsx 614 lines, images-view.tsx 708 lines)
+- Read store.ts to understand setCurrentSection, setSelectedChatId, setSelectedProjectId APIs
+- Identified existing empty state sections in each file
+- Replaced all 5 empty states with consistent pattern: motion.div wrapper, CSS art illustration (120x120), title, description, interactive CTAs
+- Added missing icon imports (MapPin, BookOpen in projects; Mountain, Building2, Flower2 in images)
+- Converted EmptyGallery from stateless to accepting onPromptFill prop for proper React state management
+- Lint passes clean with zero errors
+
+Changes Per File:
+
+**1. chat-view.tsx** - Replaced gradient sparkle icon + 6-template grid with:
+   - 3 overlapping chat bubble CSS art (rounded-2xl divs at rotations with nova/10, nova/5, nova/[0.03] backgrounds)
+   - One bubble has 3 typing indicator dots inside
+   - Title: "Start a Conversation" with gradient-text class
+   - 3 suggestion chips (Write a blog post, Explain quantum computing, Help me debug code)
+   - Chips strip emoji prefix and call setInput() + focus inputRef
+   - Preserved FloatingSparkles and Recent Chats section
+
+**2. projects-view.tsx** - Replaced plain icon + text with:
+   - 2 overlapping folder CSS art (rounded-xl divs at -rotate-6 and rotate-3)
+   - 3 template project cards in grid-cols-3 (Marketing Campaign/Megaphone, Product Roadmap/MapPin, Research Notes/BookOpen)
+   - Dashed border cards with hover effects, clicking sets name and calls createProject()
+   - Added MapPin, BookOpen to lucide-react imports
+   - Kept filtered-empty fallback with FolderKanban icon
+
+**3. documents-view.tsx** - Replaced plain icon + text with:
+   - 3 overlapping document CSS art with text line decorations inside front doc
+   - "Start Writing" button (bg-nova) calls createFromTemplate('blank')
+   - "Use Template" button (variant=outline) opens setTemplateDialogOpen(true)
+   - Kept filtered-empty fallback with FileText icon
+
+**4. knowledge-view.tsx** - Replaced Brain icon + text with:
+   - Brain-like CSS art: 3 overlapping circles (one large center, two smaller below)
+   - File type badges: .txt .md .json .csv .pdf as rounded-full bg-muted pills
+   - Kept filtered-empty (no search results) fallback with Search icon
+
+**5. images-view.tsx** - Replaced gradient placeholder cards + sparkles with:
+   - 3 overlapping image frame CSS art (border-2 border-nova/20 at rotations)
+   - 3 prompt inspiration cards (Mountain landscape, Futuristic city, Watercolor garden)
+   - Each card has icon + label, clicking fills prompt via onPromptFill prop
+   - Changed EmptyGallery from no-arg function to accepting { onPromptFill: (p: string) => void }
+   - Updated call site from <EmptyGallery /> to <EmptyGallery onPromptFill={setPrompt} />
+   - Added Mountain, Building2, Flower2 to lucide-react imports
+---
+Task ID: 2-f
+Agent: Frontend Styling Expert
+Task: Enhance command palette with visual, functional, and search improvements
+
+Work Log:
+- Read worklog.md, command-palette.tsx (280 lines), store.ts, constants.ts, types.ts, command.tsx (UI component)
+- Identified all store selectors: commandPaletteOpen, setCommandPaletteOpen, setCurrentSection, setSelectedChatId, setSelectedDocumentId, setSelectedProjectId, currentSection, currentChats, projects
+- Reviewed Chat/Project types for proper integration
+- Wrote complete enhanced command-palette.tsx (~320 lines) with all requested enhancements
+- Fixed react-hooks/set-state-in-effect lint error by moving searchQuery reset from useEffect into handleOpenChange callback
+- Lint passes clean with zero errors
+
+Enhancements Implemented:
+
+1. **Visual Enhancements**
+   - Added gradient accent line at top of dialog: `h-0.5 bg-gradient-to-r from-nova via-teal-400 to-emerald-400`, positioned absolute with `z-10 pointer-events-none`
+   - Added `relative` to CommandDialog className for gradient positioning
+   - All CommandGroup headings styled with left border accent: `pl-3 border-l-2 border-nova/30` via `GROUP_HEADING_CLASS` constant
+   - Footer kbd elements updated to `bg-muted/80 border-border/50` for softer styling
+
+2. **Search Results Enhancement**
+   - Added "Recent Chats" group showing up to 3 chats from `store.currentChats` with MessageSquare icon, truncated title
+   - Added "Projects" group showing up to 3 projects from `store.projects` with FolderKanban icon, truncated name
+   - All new groups use existing `groupVariants`/`itemVariants` Framer Motion animations
+   - cmdk handles fuzzy matching natively on all items via `value` prop (sections + chats + projects + quick actions)
+   - CommandEmpty shows `"No results found for "{query}""` when filtered results are empty, fallback to "No results found." when idle
+
+3. **Keyboard Navigation**
+   - Retained existing ↑↓ navigate, ↵ select, esc close footer hints
+   - Added `⌘N` new shortcut hint in footer
+   - Implemented Cmd+N keydown handler that resets selectedChatId and navigates to chat section
+
+4. **Recent Sections Tracking**
+   - `useRef<string[]>` tracks last 5 visited sections (dedup, most recent first)
+   - `useEffect` on `commandPaletteOpen` + `currentSection` pushes current section to ref on each open
+   - `useState<NavSection[]>` holds computed recent sections (top 3) mapped back to NavSection objects with icons
+   - "Recent" CommandGroup displayed before "Navigation" with all animation variants
+
+---
+Task ID: 2-g
+Agent: frontend-styling-expert
+Task: Enhance remaining 8 views with targeted UI improvements
+
+Work Log:
+- Read all 8 view files completely to understand existing functionality
+- Read worklog.md for context on prior enhancements
+- Made surgical edits to each of 8 view files
+- Ran bun run lint - passed clean with zero errors
+
+Enhancements Implemented:
+
+1. **Research View** (research-view.tsx)
+   - Added "Save Research" button in the header action bar (next to Export)
+   - Added 4 "Research Topics" pills (Machine Learning, Climate Science, Quantum Computing, Biotech) between search section and results area
+   - Pills use rounded-full bg-nova/10 text-nova border border-nova/20 styling
+   - Clicking a topic fills the search input
+
+2. **Video View** (video-view.tsx)
+   - Added "Templates" section before the Generate button with 4 template cards in a 2x4 grid
+   - Templates: Product Demo (30s), Social Media (15s), Tutorial (60s), Presentation (45s)
+   - Each card has icon, label, description, and duration badge
+   - Clicking a template sets the prompt text and selects cinematic style
+
+3. **Agents View** (agents-view.tsx)
+   - Added AGENT_CAPABILITIES constant array with 4 capability sets
+   - Added capability tags below agent descriptions (text-[10px] rounded-full bg-muted badges)
+   - Added "Quick Deploy" button on each agent card footer
+   - Quick Deploy shows toast.success('Agent deployed successfully!')
+
+4. **Workflows View** (workflows-view.tsx)
+   - Added `import { toast } from 'sonner'`
+   - Added status indicator dots (emerald/rose/muted) next to workflow names
+   - Added status text labels (Active/Draft/Error) next to dots
+   - Added toast.success('Workflow duplicated!') to handleDuplicate callback
+
+5. **Marketplace View** (marketplace-view.tsx)
+   - Added "Plugin of the Week" featured banner at top of content area (before search/filter)
+   - Banner: gradient from-nova/10 via-teal-500/5 to-emerald-500/10 with amber Star icon
+   - Shows plugin name, description, and "View" button
+   - Star ratings already existed via StarRating component
+
+6. **API Keys View** (api-keys-view.tsx)
+   - Added "API Usage (Last 7 Days)" bar chart card before the keys list
+   - 7 bars with varying heights (40%-80%), hover tooltips showing call counts
+   - Day labels (Mon-Sun) below bars
+   - Added Rate Limit indicator: progress bar (45%) with "450 / 1,000 requests today"
+
+7. **Settings View** (settings-view.tsx)
+   - Enhanced profile completion calculation to include workspace name (4 factors x 25% each)
+   - Factors: name (25%), email (25%), avatar (25%), workspace name (25%)
+   - Profile completion SVG donut and Export Data button already existed
+
+8. **Billing View** (billing-view.tsx)
+   - Added SVG sparkline (polyline + polygon fill) to the "This Month" stats card
+   - Added payment method card in overview tab showing "Visa ending in 4242"
+   - Changed invoice download buttons to use toast.success('Invoice downloaded')
+
+CONSTRAINTS MET:
+- All existing functionality preserved
+- bun run lint passes with zero errors
+- No blue/indigo colors used
+- Surgical edits used (no full file rewrites)
+- Brand colors (nova, nova/10, etc.) used consistently
+---
+Task ID: 2-g-part1
+Agent: Frontend Styling Expert
+Task: Enhance billing, settings, and API keys views with targeted UI additions
+
+Work Log:
+- Read all 3 target files completely (billing-view.tsx 941 lines, settings-view.tsx 545 lines, api-keys-view.tsx 695 lines)
+- Identified existing patterns: nova brand colors, shadcn/ui components, toast/sonner, framer-motion
+- Applied surgical edits via Python string replacement to avoid tool parameter issues
+- Ran bun run lint — zero errors
+
+Enhancements Implemented:
+
+=== 1. BILLING VIEW (billing-view.tsx) ===
+a) Mini Sparkline SVG
+   - Added sparkline chart (SVG viewBox 0 0 120 32) to the overview tab stats card
+   - Polyline with 7 data points in nova brand color (oklch(0.696 0.17 162.48))
+   - Filled polygon area below the line with 10% opacity
+   - Placed in the This Month stats card after the description text
+
+b) Payment Method Card Update Button
+   - Added Update button (variant=ghost, size=sm, text-xs) to the overview payment method card
+   - Button wrapped with Default badge in a flex container
+   - onClick shows toast.info for upcoming feature
+
+c) Download Invoice Buttons
+   - Added Action column header to billing history table
+   - Each row now has a Download button (h-7 w-7 icon button)
+   - onClick triggers toast.success(Invoice downloaded)
+   - Download icon already imported from lucide-react
+
+=== 2. SETTINGS VIEW (settings-view.tsx) ===
+a) Profile Completion Card
+   - Added new card after header, before Profile Card
+   - SVG donut chart (64x64, viewBox 0 0 36 36) with background and progress circles
+   - Uses strokeDasharray/offset for visual completion percentage
+   - Shows profileCompletion% (reuses existing calculation variable)
+   - Card: border border-border/50 rounded-xl p-4 mb-6
+
+b) Export All Data Button
+   - Added to Workspace card after Member Since row, separated by Separator
+   - Button with Download icon, variant=outline, text Export All Data
+   - onClick: toast.success(Data export started. Check your email.)
+
+=== 3. API KEYS VIEW (api-keys-view.tsx) ===
+a) API Usage Bar Chart (enhanced)
+   - Replaced existing chart with spec-compliant version
+   - Bars: rounded-t-sm, bg-nova/30, hover:bg-nova/50, transition-all duration-300, cursor-pointer
+   - Tooltips: bg-popover border border-border rounded, pointer-events-none
+   - Call counts now calculated as height * 3 (120, 195, 135, 240, 165, 210, 105)
+   - Day labels: flex justify-between text-[10px] below the chart
+
+b) Rate Limit Indicator
+   - Replaced simple bar with spec-compliant version
+   - Gauge icon (w-4 h-4 text-muted-foreground) from lucide-react
+   - Progress bar: flex-1 h-1.5 bg-muted rounded-full overflow-hidden
+   - Fill: w-[45%] bg-nova rounded-full
+   - Container: flex items-center gap-3 mt-3 p-3 bg-muted/30 rounded-lg
+   - Added Gauge to lucide-react imports
+
+Lint: bun run lint passes clean with zero errors
+
+---
+Task ID: 2-g-part2
+Agent: Frontend Styling Expert
+Task: Enhance research, video, agents, workflows, marketplace views with targeted UI features
+
+Work Log:
+- Read all 5 target files completely to understand existing codebase
+- Found that many requested features already existed (topic pills, save button, templates, capability tags, status indicators, star ratings)
+- Applied surgical MultiEdit changes to add/fix/enhance features across all 5 files
+- Lint passes clean with zero errors
+
+Enhancements Implemented:
+
+1. **Research View (research-view.tsx)**
+   - Extracted `RESEARCH_TOPICS` constant from inline array for cleaner code
+   - Added "Quick Stats Bar" — 4-column grid showing Total Sources, Bookmarked, Saved Research, and Search Sessions with nova-branded icons
+   - Added `handleClearResults` function and "Clear" button in results area with RefreshCw icon
+   - Existing features confirmed: topic pills, save research button
+
+2. **Video View (video-view.tsx)**
+   - Added `selectedResolution` state (720p/1080p/4K)
+   - Added Resolution Selector — 3 toggle pills with nova brand styling
+   - Added Estimated Time display — dynamic time estimate based on selected duration (~30s to ~3m)
+   - Existing features confirmed: templates section with 4 cards
+
+3. **Agents View (agents-view.tsx)**
+   - Added `Rocket` icon import from lucide-react
+   - Fixed Deploy button: replaced "Quick Deploy" text with Rocket icon + "Deploy" label
+   - Added Template/Custom category badge below agent names (nova-branded for templates)
+   - Existing features confirmed: capability tags
+
+4. **Workflows View (workflows-view.tsx)**
+   - Added visible Duplicate button with Copy icon (variant="ghost" size="sm" h-7) next to Settings button in actions row
+   - Added per-workflow success rate percentage Badge with TrendingUp icon showing calculation from runHistory
+   - Existing features confirmed: status indicators, duplicate in dropdown menu
+
+5. **Marketplace View (marketplace-view.tsx)**
+   - Updated "Plugin of the Week" banner: changed from "Smart Image Editor" to "NovaPDF Pro" with "Professional PDF generation with AI-powered formatting"
+   - Updated banner View button to open first featured item dynamically
+   - Added download trend indicator (+X%) with TrendingUp icon in emerald color on marketplace cards
+   - Existing features confirmed: star ratings on cards
+
+Files Modified:
+- src/components/research/research-view.tsx
+- src/components/video/video-view.tsx
+- src/components/agents/agents-view.tsx
+- src/components/workflows/workflows-view.tsx
+- src/components/marketplace/marketplace-view.tsx
+
+Lint: bun run lint passes clean with zero errors
+
+---
+Task ID: 3-final-qa-assessment
+Agent: Main Orchestrator
+Task: Comprehensive QA assessment, bug fixes, styling improvements, and feature enhancements
+
+Work Log:
+- Read full worklog.md (1114 lines) to understand complete project history
+- Ran agent-browser visual QA: tested login page, all 15 app sections
+- Verified zero JavaScript errors across all sections
+- Verified zero ESLint errors (bun run lint clean)
+- Verified no blue/indigo color violations in rendered DOM
+- Verified notification polling reduced from 30s to 60s interval
+- Verified footer status bar renders with workspace info, connection status, live clock, ⌘K shortcut
+- Verified auth split-layout renders with feature cards on left panel
+- Verified enhanced empty states (chat: CSS art bubbles + suggestion chips, projects: template cards, documents: dual CTAs, knowledge: file type badges, images: prompt inspiration cards)
+- Verified credits pill in header, gradient accent line, section icons in breadcrumb
+- Verified dashboard premium welcome banner, sparkline stat cards, get-started checklist
+- Verified command palette recent sections tracking, recent chats/projects groups, gradient accent
+- Verified API keys bar chart and rate limit indicator
+- Verified billing sparkline, payment method card, download invoice buttons
+- Verified marketplace featured banner, agent deploy buttons, workflow duplicate buttons
+
+## Project Current Status Description/Assessment
+
+### Architecture
+- **Framework**: Next.js 16 App Router, React 19, TypeScript 5
+- **Styling**: Tailwind CSS 4 + shadcn/ui (47 components) + Framer Motion
+- **Database**: Prisma ORM + SQLite (14 models including Workflow)
+- **State**: Zustand with persist (localStorage hydration)
+- **API**: 25 REST API routes with Bearer token auth
+- **Brand**: Custom `nova` color (oklch 0.696 0.17 162.48) - teal, no blue/indigo
+
+### Component Inventory
+- **Total lines**: ~19,000 lines of production code across 70+ component files
+- **Layout**: 6 components (app-sidebar, app-header, app-footer, command-palette, notification-center, onboarding-tour)
+- **Auth**: 1 component (auth-form with split-layout)
+- **Views**: 15 section views (dashboard, chat, projects, documents, research, knowledge, images, videos, agents, workflows, marketplace, billing, api-keys, settings, support)
+- **API Routes**: 25 routes under /api/
+
+### Quality Metrics
+- ✅ Zero ESLint errors
+- ✅ Zero JavaScript runtime errors
+- ✅ All 15 sections render correctly
+- ✅ All API endpoints respond correctly (200 status codes)
+- ✅ Consistent brand styling (nova teal throughout)
+- ✅ No blue/indigo color violations
+- ✅ Responsive design (mobile sidebar sheet, responsive grids)
+
+## Current Goals / Completed Modifications / Verification Results
+
+### Round 3 Enhancements (This Session)
+
+1. **Auth Form Split-Layout** (auth-form.tsx)
+   - Premium left panel with dark gradient, animated orbs, 4 feature cards
+   - Right panel with enhanced form styling (rounded-xl inputs, nova-gradient CTA)
+   - Top gradient accent line, "No credit card required" badge
+   - ✅ Verified: Feature cards visible in accessibility tree
+
+2. **Sidebar Premium Styling** (app-sidebar.tsx)
+   - 4 section group dividers (Main, WORKSPACE, CREATIVE, PLATFORM) with labels
+   - Animated left-side active indicator (3px bar with glow, layoutId spring)
+   - Slide-from-left hover effects, icon scale on hover
+   - Rotating conic gradient ring around logo
+   - Credits pill with Zap icon, low-credit warning state
+   - Online status dot on user avatar
+   - ✅ Verified: All 15 sections visible, active indicator animates
+
+3. **Footer Status Bar** (app-footer.tsx - NEW FILE)
+   - Compact h-8 status bar with workspace info, plan badge
+   - Live clock (60s interval), connection status, ⌘K shortcut
+   - Center: section icon + name + project count (hidden on mobile)
+   - ✅ Verified: Footer renders with "Test User's Workspace", "Free", "Connected", live time, ⌘K
+
+4. **Header Enhancements** (app-header.tsx)
+   - 2px gradient accent line at top (nova → teal-400 → emerald-400)
+   - Credits pill replacing Progress bar (Zap icon, tooltip, low-credit warning)
+   - Section icons in breadcrumb, gradient-text on section name
+   - Online status dot on avatar, role badge in dropdown, Manage Account item
+   - ✅ Verified: Credits pill shows "100/100", gradient line visible
+
+5. **Dashboard Enhancements** (dashboard-view.tsx)
+   - Premium welcome banner with grid pattern overlay, floating Sparkles
+   - 7 daily motivational quotes (one per weekday)
+   - Mini SVG sparkline in stat cards (7-point trend lines)
+   - TrendingUp/TrendingDown icons with colored percentages
+   - Get Started checklist with animated checkmarks (4 items)
+   - Enhanced upgrade CTA with "50% off Pro" badge and feature bullets
+   - ✅ Verified: Checklist items visible, View All button present, stat cards with trend indicators
+
+6. **Empty State Improvements** (5 files)
+   - Chat: CSS art chat bubbles + 3 suggestion chips that fill input
+   - Projects: CSS art folders + 3 template cards (Marketing, Roadmap, Research)
+   - Documents: CSS art documents + "Start Writing" + "Use Template" CTAs
+   - Knowledge: Brain-like CSS art + file type badges (.txt .md .json .csv .pdf)
+   - Images: CSS art frames + 3 prompt inspiration cards that fill input
+   - ✅ Verified: "Start a Conversation" heading, "No projects yet" + template cards
+
+7. **Command Palette Enhancements** (command-palette.tsx)
+   - Gradient accent line at top of dialog
+   - Group heading left border accents (border-nova/30)
+   - Recent sections tracking (useRef, last 5, show top 3)
+   - Recent Chats group (up to 3 from store)
+   - Projects group (up to 3 from store)
+   - Cmd+N shortcut for new chat
+   - Contextual empty state messages
+   - ✅ Verified: Keyboard hints in footer, recent items tracking
+
+8. **View-Specific Feature Additions** (8 files)
+   - Research: Quick stats bar, clear results button, topic pills, save button
+   - Video: Resolution selector (720p/1080p/4K), estimated time, 4 templates
+   - Agents: Capability tags, Deploy button with Rocket icon, category badges
+   - Workflows: Status indicators (Active/Draft), Duplicate button, success rate %
+   - Marketplace: Featured banner (NovaPDF Pro), download trend indicators, star ratings
+   - API Keys: Usage bar chart with tooltips, rate limit indicator
+   - Settings: Profile completion donut chart, Export Data button
+   - Billing: Sparkline SVG, payment method card, download invoice buttons
+   - ✅ Verified: All sections render without errors
+
+### Bug Fixes
+- Notification polling interval increased from 30s to 60s (reduces log noise)
+
+## Unresolved Issues or Risks & Priority Recommendations
+
+### Low Priority
+1. **Notification polling generates Prisma query log noise** — The /api/notifications endpoint runs every 60s, generating ~8 Prisma queries per poll in dev mode. Consider disabling Prisma query logging in production or using a cached notification approach.
+2. **No actual AI integration in chat** — The chat view has the UI complete but `llmChat` SDK integration may need testing with real API keys. The SSE streaming infrastructure exists in the API route.
+3. **Image generation uses mock** — The generate image endpoint returns mock base64. Real integration with z-ai-web-dev-sdk's `generateImage` needs API key configuration.
+4. **No real-time collaboration** — WebSocket infrastructure exists but is not connected to any views for real-time features.
+5. **Mobile sidebar Sheet may overlap header** — The mobile hamburger menu and sidebar sheet interaction could benefit from more thorough responsive testing on various screen sizes.
+
+### Recommendations for Next Phase
+1. **[HIGH] Test real AI chat** — Configure z-ai-web-dev-sdk API key and test the streaming chat with real LLM responses
+2. **[HIGH] Test real image generation** — Wire up the `generateImage` SDK function and verify end-to-end flow
+3. **[MEDIUM] Add data persistence testing** — Create test data (chats, documents, projects) to verify all CRUD operations
+4. **[MEDIUM] Performance optimization** — Dynamic imports for heavy views, code splitting, image lazy loading
+5. **[LOW] Accessibility audit** — Run Lighthouse accessibility audit and fix any WCAG issues
+6. **[LOW] Dark mode polish** — Test all sections in dark mode for contrast and visibility issues

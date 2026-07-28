@@ -6,6 +6,7 @@ import { useAppStore } from '@/lib/store';
 import { AuthForm } from '@/components/auth/auth-form';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { AppHeader } from '@/components/layout/app-header';
+import { AppFooter } from '@/components/layout/app-footer';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -216,6 +217,9 @@ export default function Home() {
             {renderSection()}
           </motion.div>
         </AnimatePresence>
+
+        {/* Status bar footer */}
+        <AppFooter />
       </div>
 
       {/* Command palette - handles its own Cmd+K listener */}

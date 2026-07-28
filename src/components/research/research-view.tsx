@@ -117,6 +117,8 @@ const SAMPLE_ANALYSIS = `## Research Analysis
 - Invest in observability and monitoring infrastructure before scaling
 - Prioritize user experience and feedback mechanisms in AI product development`;
 
+const RESEARCH_TOPICS = ['Machine Learning', 'Climate Science', 'Quantum Computing', 'Biotech'];
+
 const SAMPLE_SOURCES = [
   { title: 'Attention Is All You Need', authors: 'Vaswani et al.', year: 2017, citations: 125000 },
   { title: 'Retrieval-Augmented Generation', authors: 'Lewis et al.', year: 2020, citations: 8400 },
@@ -153,6 +155,13 @@ export default function ResearchView() {
     { id: 'h3', query: 'Prompt engineering techniques', mode: 'quick', timestamp: '2025-01-10T09:15:00Z', resultCount: 6 },
   ]);
   const [hasSearched, setHasSearched] = useState(false);
+
+  const handleClearResults = () => {
+    setResults([]);
+    setHasSearched(false);
+    setQuery('');
+    toast.success('Results cleared');
+  };
   const progressInterval = useRef<ReturnType<typeof setInterval>>();
 
   const handleSearch = () => {
@@ -268,6 +277,22 @@ export default function ResearchView() {
             {copied ? <Check className="w-4 h-4 mr-2" /> : <Download className="w-4 h-4 mr-2" />}
             {copied ? 'Copied!' : 'Export'}
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (query.trim()) {
+                setSavedResearches((prev) => [
+                  ...prev,
+                  { id: `sr-${Date.now()}`, query: query.trim(), timestamp: new Date().toISOString() },
+                ]);
+                toast.success('Research saved!');
+              }
+            }}
+          >
+            <Bookmark className="w-4 h-4 mr-2" />
+            Save Research
+          </Button>
         </div>
       </motion.div>
 
@@ -319,6 +344,40 @@ export default function ResearchView() {
           </CardContent>
         </Card>
       </motion.div>
+
+      {/* Research Topics Pills */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs text-muted-foreground mr-1">Research Topics:</span>
+        {RESEARCH_TOPICS.map((topic) => (
+          <button
+            key={topic}
+            onClick={() => setQuery(topic)}
+            className="rounded-full bg-nova/10 text-nova border border-nova/20 px-3 py-1 text-xs cursor-pointer hover:bg-nova/20 transition-colors"
+          >
+            {topic}
+          </button>
+        ))}
+      </div>
+
+      {/* Quick Stats Bar */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: 'Total Sources', value: results.length, icon: Globe },
+          { label: 'Bookmarked', value: bookmarked.size, icon: Bookmark },
+          { label: 'Saved Research', value: savedResearches.length, icon: BookmarkCheck },
+          { label: 'Search Sessions', value: history.length, icon: History },
+        ].map((stat) => (
+          <div key={stat.label} className="flex items-center gap-3 rounded-lg border border-border/50 px-3 py-2.5">
+            <div className="p-1.5 rounded-md bg-nova/10 shrink-0">
+              <stat.icon className="w-3.5 h-3.5 text-nova" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">{stat.label}</p>
+              <p className="text-sm font-semibold">{stat.value}</p>
+            </div>
+          </div>
+        ))}
+      </div>
 
       {/* Deep Research Progress Panel */}
       <AnimatePresence>
@@ -479,6 +538,15 @@ export default function ResearchView() {
                       {savedResearches.length}
                     </Badge>
                   )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-red-500"
+                  onClick={handleClearResults}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Clear
                 </Button>
               </div>
             )}

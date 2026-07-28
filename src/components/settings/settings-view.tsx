@@ -67,9 +67,10 @@ export function SettingsView() {
   // Profile completion calculation
   const profileCompletion = (() => {
     let score = 0;
-    if (name.trim()) score += 30;
-    if (user?.email) score += 30;
-    if (user?.avatar) score += 40;
+    if (name.trim()) score += 25;
+    if (user?.email) score += 25;
+    if (user?.avatar) score += 25;
+    if (workspace?.name) score += 25;
     return score;
   })();
 
@@ -157,6 +158,30 @@ export function SettingsView() {
     <div className="flex-1 overflow-y-auto p-6">
       <div className="max-w-2xl mx-auto space-y-6">
         <h2 className="text-xl font-bold">Settings</h2>
+
+        {/* Profile Completion Card */}
+        <div className="border border-border/50 rounded-xl p-4 mb-6">
+          <div className="flex items-center gap-4">
+            <div className="relative w-16 h-16 shrink-0">
+              <svg className="w-16 h-16" viewBox="0 0 36 36">
+                <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3" className="text-muted" />
+                <circle
+                  cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3"
+                  strokeDasharray="100 100"
+                  strokeDashoffset={`${100 - profileCompletion}`}
+                  className="text-nova"
+                  transform="rotate(-90 18 18)"
+                />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-nova">{profileCompletion}%</span>
+            </div>
+            <div>
+              <p className="text-sm font-semibold">Profile Completion</p>
+              <p className="text-sm font-semibold text-nova">{profileCompletion}%</p>
+              <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
+            </div>
+          </div>
+        </div>
 
         {/* Profile Card */}
         <Card className="border-border/50">
@@ -379,6 +404,14 @@ export function SettingsView() {
             <div className="flex justify-between"><span className="text-sm">Workspace</span><span className="text-sm text-muted-foreground">{workspace?.name}</span></div>
             <div className="flex justify-between"><span className="text-sm">Plan</span><Badge variant="outline" className="capitalize">{workspace?.plan || 'free'}</Badge></div>
             <div className="flex justify-between"><span className="text-sm">Member since</span><span className="text-sm text-muted-foreground">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</span></div>
+            <Separator />
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-sm text-muted-foreground">Export all your data</span>
+              <Button variant="outline" size="sm" className="text-xs" onClick={() => toast.success('Data export started. Check your email.')}>
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                Export All Data
+              </Button>
+            </div>
           </CardContent>
         </Card>
 

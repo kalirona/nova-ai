@@ -22,13 +22,20 @@ import { toast } from 'sonner';
 import {
   Bot, Plus, Trash2, Settings, Loader2, Send, Sparkles, MoreHorizontal,
   MessageSquare, Clock, Zap, ChevronRight, X, Play, LayoutGrid,
-  Code, PenLine, BarChart3, Headphones, Languages, Copy, Check,
+  Code, PenLine, BarChart3, Headphones, Languages, Copy, Check, Rocket,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 function authHeaders() {
   return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` };
 }
+
+const AGENT_CAPABILITIES: string[][] = [
+  ['Web Search', 'Code Execution', 'Summarization'],
+  ['Image Analysis', 'Data Processing', 'Translation'],
+  ['Web Search', 'Translation', 'Summarization'],
+  ['Code Execution', 'Data Processing', 'Image Analysis'],
+];
 
 const MOCK_STATS: Record<string, { messages: number; avgResponse: string; lastUsed: string; createdDaysAgo: number; usedTimes: number }> = {
   default: { messages: 42, avgResponse: '1.2s', lastUsed: '2h ago', createdDaysAgo: 5, usedTimes: 42 },
@@ -369,9 +376,22 @@ export function AgentsView() {
                         </div>
                       </div>
                       <h3 className="font-semibold text-sm mb-1">{agent.name}</h3>
+                      <div className="flex items-center gap-1.5 mb-1">
+                        {template && (
+                          <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-nova/20 text-nova">Template</Badge>
+                        )}
+                        {!template && (
+                          <Badge variant="outline" className="text-[9px] px-1.5 py-0">Custom</Badge>
+                        )}
+                      </div>
                       {agent.description && (
                         <p className="text-xs text-muted-foreground line-clamp-2 mb-2">{agent.description}</p>
                       )}
+                      <div className="flex flex-wrap gap-1 mb-2">
+                        {AGENT_CAPABILITIES[i % AGENT_CAPABILITIES.length].map((cap) => (
+                          <span key={cap} className="text-[10px] rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{cap}</span>
+                        ))}
+                      </div>
                       <div className="flex items-center gap-3 text-[10px] text-muted-foreground mb-2">
                         <span className="flex items-center gap-1"><Clock className="w-3 h-3" />Created {stats.createdDaysAgo} days ago</span>
                         <span className="flex items-center gap-1"><Zap className="w-3 h-3" />Used {stats.usedTimes} times</span>
@@ -390,6 +410,13 @@ export function AgentsView() {
                         <Button size="sm" variant="outline" className="h-7 text-xs gap-1 px-2" onClick={() => { setTryAgent(agent); setTryChatMessages([]); setTryChatInput(''); }}>
                           <Play className="w-3 h-3" />Try
                         </Button>
+                          <button
+                            onClick={() => toast.success('Agent deployed successfully!')}
+                            className="h-7 text-[11px] bg-nova/10 text-nova hover:bg-nova/20 rounded-md px-2 transition-colors inline-flex items-center gap-1"
+                          >
+                            <Rocket className="w-3 h-3" />
+                            Deploy
+                          </button>
                       </div>
                     </CardContent>
                   </Card>

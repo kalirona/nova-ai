@@ -1,0 +1,618 @@
+     1→'use client';
+     2→
+     3→import { useEffect, useState, useMemo } from 'react';
+     4→import { useAppStore } from '@/lib/store';
+     5→import type { Project } from '@/lib/types';
+     6→import { PROJECT_COLORS } from '@/lib/types';
+     7→import { Button } from '@/components/ui/button';
+     8→import { Input } from '@/components/ui/input';
+     9→import { Textarea } from '@/components/ui/textarea';
+    10→import { Card, CardContent } from '@/components/ui/card';
+    11→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+    12→import { Label } from '@/components/ui/label';
+    13→import { Badge } from '@/components/ui/badge';
+    14→import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+    15→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    16→import { motion, AnimatePresence } from 'framer-motion';
+    17→import { toast } from 'sonner';
+    18→import {
+    19→  Plus, FolderKanban, MessageSquare, FileText, Image as ImageIcon, Star,
+    20→  MoreHorizontal, Trash2, Search, LayoutGrid, List, Folder,
+    21→  Code, Megaphone, FlaskConical, Clock, ArrowUpDown, Sparkles,
+    22→  ChevronRight, Archive,
+    23→} from 'lucide-react';
+    24→import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+    25→import {
+    26→  AlertDialog,
+    27→  AlertDialogAction,
+    28→  AlertDialogCancel,
+    29→  AlertDialogContent,
+    30→  AlertDialogDescription,
+    31→  AlertDialogFooter,
+    32→  AlertDialogHeader,
+    33→  AlertDialogTitle,
+    34→} from '@/components/ui/alert-dialog';
+    35→
+    36→function authHeaders() {
+    37→  return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` };
+    38→}
+    39→
+    40→const PROJECT_TEMPLATES = [
+    41→  { id: 'blank', name: 'Blank Project', description: 'Start from scratch with a clean workspace', icon: Folder, color: '#10b981', prefill: { icon: 'folder' } },
+    42→  { id: 'software', name: 'Software Project', description: 'Organize code, docs, and AI-assisted development', icon: Code, color: '#8b5cf6', prefill: { icon: 'code' } },
+    43→  { id: 'marketing', name: 'Marketing Campaign', description: 'Plan campaigns, create content, and track results', icon: Megaphone, color: '#f59e0b', prefill: { icon: 'megaphone' } },
+    44→  { id: 'research', name: 'Research Project', description: 'Gather sources, analyze data, and write reports', icon: FlaskConical, color: '#06b6d4', prefill: { icon: 'flask' } },
+    45→];
+    46→
+    47→const MEMBER_COLORS = ['#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#ef4444', '#0ea5e9', '#84cc16'];
+    48→
+    49→function formatRelativeTime(dateStr: string): string {
+    50→  const now = Date.now();
+    51→  const then = new Date(dateStr).getTime();
+    52→  const diffMs = now - then;
+    53→  const diffMin = Math.floor(diffMs / 60000);
+    54→  const diffHr = Math.floor(diffMs / 3600000);
+    55→  const diffDay = Math.floor(diffMs / 86400000);
+    56→  if (diffMin < 1) return 'Just now';
+    57→  if (diffMin < 60) return `${diffMin}m ago`;
+    58→  if (diffHr < 24) return `${diffHr}h ago`;
+    59→  if (diffDay < 7) return `${diffDay}d ago`;
+    60→  return new Date(dateStr).toLocaleDateString();
+    61→}
+    62→
+    63→type SortOption = 'updated' | 'name' | 'created';
+    64→type ViewMode = 'grid' | 'list';
+    65→
+    66→export function ProjectsView() {
+    67→  const { projects, setProjects, setCurrentSection, setSelectedProjectId, setSelectedChatId } = useAppStore();
+    68→  const [open, setOpen] = useState(false);
+    69→  const [templateStep, setTemplateStep] = useState(true);
+    70→  const [name, setName] = useState('');
+    71→  const [desc, setDesc] = useState('');
+    72→  const [color, setColor] = useState(PROJECT_COLORS[0]);
+    73→  const [icon, setIcon] = useState('folder');
+    74→  const [search, setSearch] = useState('');
+    75→  const [creating, setCreating] = useState(false);
+    76→  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+    77→  const [sortBy, setSortBy] = useState<SortOption>('updated');
+    78→  const [filterColor, setFilterColor] = useState<string | null>(null);
+    79→  const [activeTab, setActiveTab] = useState<'all' | 'starred' | 'recent'>('all');
+    80→  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
+    81→  const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
+    82→
+    83→  const loadProjects = () => {
+    84→    fetch('/api/projects', { headers: authHeaders() }).then((r) => r.json()).then(setProjects).catch(() => {});
+    85→  };
+    86→
+    87→  useEffect(() => { loadProjects(); }, []);
+    88→
+    89→  const handleTemplateSelect = (template: typeof PROJECT_TEMPLATES[number]) => {
+    90→    setTemplateStep(false);
+    91→    setIcon(template.prefill.icon);
+    92→    if (template.id === 'blank') return;
+    93→    setName(template.name);
+    94→  };
+    95→
+    96→  const createProject = async () => {
+    97→    if (!name.trim()) return;
+    98→    setCreating(true);
+    99→    try {
+   100→      const res = await fetch('/api/projects', {
+   101→        method: 'POST',
+   102→        headers: authHeaders(),
+   103→        body: JSON.stringify({ name, description: desc, icon, color }),
+   104→      });
+   105→      if (!res.ok) {
+   106→        const d = await res.json();
+   107→        toast.error(d.error);
+   108→        return;
+   109→      }
+   110→      toast.success('Project created!');
+   111→      setOpen(false);
+   112→      setName('');
+   113→      setDesc('');
+   114→      setTemplateStep(true);
+   115→      loadProjects();
+   116→    } catch {
+   117→      toast.error('Failed');
+   118→    } finally {
+   119→      setCreating(false);
+   120→    }
+   121→  };
+   122→
+   123→  const deleteProject = async (id: string) => {
+   124→    await fetch(`/api/projects/${id}`, { method: 'DELETE', headers: authHeaders() });
+   125→    loadProjects();
+   126→    toast.success('Project deleted');
+   127→  };
+   128→
+   129→  const toggleFavorite = async (p: Project) => {
+   130→    await fetch(`/api/projects/${p.id}`, {
+   131→      method: 'PUT',
+   132→      headers: authHeaders(),
+   133→      body: JSON.stringify({ isFavorite: !p.isFavorite }),
+   134→    });
+   135→    loadProjects();
+   136→  };
+   137→
+   138→  const openProject = (p: Project) => {
+   139→    setSelectedProjectId(p.id);
+   140→    setCurrentSection('chat');
+   141→  };
+   142→
+   143→  const filteredAndSorted = useMemo(() => {
+   144→    let list = projects.filter((p) => !search || p.name.toLowerCase().includes(search.toLowerCase()));
+   145→    if (filterColor) {
+   146→      list = list.filter((p) => p.color === filterColor);
+   147→    }
+   148→    if (activeTab === 'starred') {
+   149→      list = list.filter((p) => p.isFavorite);
+   150→    }
+   151→    switch (sortBy) {
+   152→      case 'updated':
+   153→        list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+   154→        break;
+   155→      case 'name':
+   156→        list.sort((a, b) => a.name.localeCompare(b.name));
+   157→        break;
+   158→      case 'created':
+   159→        list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+   160→        break;
+   161→    }
+   162→    return list;
+   163→  }, [projects, search, filterColor, sortBy, activeTab]);
+   164→
+   165→  const archiveProject = (project: Project) => {
+   166→    setProjects(projects.filter((p) => p.id !== project.id));
+   167→    toast.success('Project archived');
+   168→  };
+   169→
+   170→  const resetDialog = () => {
+   171→    setTemplateStep(true);
+   172→    setName('');
+   173→    setDesc('');
+   174→    setIcon('folder');
+   175→    setColor(PROJECT_COLORS[0]);
+   176→  };
+   177→
+   178→  return (
+   179→    <div className="flex-1 overflow-y-auto p-6">
+   180→      <div className="max-w-6xl mx-auto space-y-6">
+   181→        {/* Header */}
+   182→        <div className="flex items-center justify-between flex-wrap gap-3">
+   183→          <div>
+   184→            <h2 className="text-xl font-bold">Projects</h2>
+   185→            <p className="text-sm text-muted-foreground">Organize your AI work into projects.</p>
+   186→          </div>
+   187→          <Dialog
+   188→            open={open}
+   189→            onOpenChange={(v) => { setOpen(v); if (!v) resetDialog(); }}
+   190→          >
+   191→            <DialogTrigger asChild>
+   192→              <Button className="bg-nova hover:bg-nova/90 text-nova-foreground">
+   193→                <Plus className="w-4 h-4 mr-2" />New Project
+   194→              </Button>
+   195→            </DialogTrigger>
+   196→            <DialogContent className="max-w-lg">
+   197→              <DialogHeader>
+   198→                <DialogTitle>{templateStep ? 'Choose a Template' : 'Create Project'}</DialogTitle>
+   199→              </DialogHeader>
+   200→
+   201→              {templateStep ? (
+   202→                <div className="grid grid-cols-2 gap-3 mt-2">
+   203→                  {PROJECT_TEMPLATES.map((t) => (
+   204→                    <motion.button
+   205→                      key={t.id}
+   206→                      whileHover={{ scale: 1.02 }}
+   207→                      whileTap={{ scale: 0.98 }}
+   208→                      className="p-4 rounded-xl border border-border/50 hover:border-nova/40 transition-colors text-left group"
+   209→                      onClick={() => handleTemplateSelect(t)}
+   210→                    >
+   211→                      <div
+   212→                        className="w-10 h-10 rounded-lg flex items-center justify-center mb-3"
+   213→                        style={{ backgroundColor: t.color + '15' }}
+   214→                      >
+   215→                        <t.icon className="w-5 h-5" style={{ color: t.color }} />
+   216→                      </div>
+   217→                      <h3 className="font-semibold text-sm mb-1">{t.name}</h3>
+   218→                      <p className="text-xs text-muted-foreground line-clamp-2">{t.description}</p>
+   219→                    </motion.button>
+   220→                  ))}
+   221→                </div>
+   222→              ) : (
+   223→                <div className="space-y-4 mt-2">
+   224→                  <Button variant="ghost" size="sm" onClick={() => setTemplateStep(true)} className="-ml-2">
+   225→                    <ChevronRight className="w-4 h-4 mr-1 rotate-180" />Back to templates
+   226→                  </Button>
+   227→                  <div className="space-y-2">
+   228→                    <Label>Name</Label>
+   229→                    <Input
+   230→                      placeholder="My Project"
+   231→                      value={name}
+   232→                      onChange={(e) => setName(e.target.value)}
+   233→                    />
+   234→                  </div>
+   235→                  <div className="space-y-2">
+   236→                    <Label>Description</Label>
+   237→                    <Textarea
+   238→                      placeholder="Optional description"
+   239→                      value={desc}
+   240→                      onChange={(e) => setDesc(e.target.value)}
+   241→                      rows={3}
+   242→                    />
+   243→                  </div>
+   244→                  <div className="space-y-2">
+   245→                    <Label>Color</Label>
+   246→                    <div className="flex gap-2 flex-wrap">
+   247→                      {PROJECT_COLORS.map((c) => (
+   248→                        <button
+   249→                          key={c}
+   250→                          className={`w-6 h-6 rounded-full border-2 transition-transform ${color === c ? 'border-foreground scale-110' : 'border-transparent'}`}
+   251→                          style={{ backgroundColor: c }}
+   252→                          onClick={() => setColor(c)}
+   253→                        />
+   254→                      ))}
+   255→                    </div>
+   256→                  </div>
+   257→                  <Button
+   258→                    onClick={createProject}
+   259→                    disabled={creating || !name.trim()}
+   260→                    className="w-full bg-nova hover:bg-nova/90 text-nova-foreground"
+   261→                  >
+   262→                    {creating ? 'Creating...' : 'Create Project'}
+   263→                  </Button>
+   264→                </div>
+   265→              )}
+   266→            </DialogContent>
+   267→          </Dialog>
+   268→        </div>
+   269→
+   270→        {/* Filter Tabs */}
+   271→        <div className="flex items-center gap-2 flex-wrap">
+   272→          {(['all', 'starred', 'recent'] as const).map((tab) => (
+   273→            <button
+   274→              key={tab}
+   275→              onClick={() => setActiveTab(tab)}
+   276→              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+   277→                activeTab === tab
+   278→                  ? 'bg-nova text-nova-foreground'
+   279→                  : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+   280→              }`}
+   281→            >
+   282→              {tab === 'all' ? 'All' : tab === 'starred' ? 'Starred' : 'Recent'}
+   283→            </button>
+   284→          ))}
+   285→        </div>
+   286→
+   287→        {/* Search + Sort + View Toggle */}
+   288→        <div className="flex items-center gap-3 flex-wrap">
+   289→          <div className="relative flex-1 max-w-sm">
+   290→            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+   291→            <Input
+   292→              placeholder="Search projects..."
+   293→              className="pl-9"
+   294→              value={search}
+   295→              onChange={(e) => setSearch(e.target.value)}
+   296→            />
+   297→          </div>
+   298→          <span className="text-sm text-muted-foreground whitespace-nowrap"><span className="text-nova font-semibold">{filteredAndSorted.length}</span> projects</span>
+   299→
+   300→          <DropdownMenu>
+   301→            <DropdownMenuTrigger asChild>
+   302→              <Button variant="outline" size="sm">
+   303→                <ArrowUpDown className="w-3.5 h-3.5 mr-1.5" />
+   304→                {sortBy === 'updated' ? 'Recently Updated' : sortBy === 'name' ? 'Name A-Z' : 'Created Date'}
+   305→              </Button>
+   306→            </DropdownMenuTrigger>
+   307→            <DropdownMenuContent align="start">
+   308→              <DropdownMenuItem onClick={() => setSortBy('updated')}>Recently Updated</DropdownMenuItem>
+   309→              <DropdownMenuItem onClick={() => setSortBy('name')}>Name A-Z</DropdownMenuItem>
+   310→              <DropdownMenuItem onClick={() => setSortBy('created')}>Created Date</DropdownMenuItem>
+   311→            </DropdownMenuContent>
+   312→          </DropdownMenu>
+   313→
+   314→          <div className="flex border rounded-md">
+   315→            <Button
+   316→              variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+   317→              size="sm"
+   318→              className="rounded-r-none"
+   319→              onClick={() => setViewMode('grid')}
+   320→            >
+   321→              <LayoutGrid className="w-3.5 h-3.5" />
+   322→            </Button>
+   323→            <Button
+   324→              variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+   325→              size="sm"
+   326→              className="rounded-l-none"
+   327→              onClick={() => setViewMode('list')}
+   328→            >
+   329→              <List className="w-3.5 h-3.5" />
+   330→            </Button>
+   331→          </div>
+   332→        </div>
+   333→
+   334→        {/* Color Filter Dots */}
+   335→        <div className="flex items-center gap-2 flex-wrap">
+   336→          <span className="text-xs text-muted-foreground mr-1">Filter by color:</span>
+   337→          <button
+   338→            className={`w-5 h-5 rounded-full border-2 transition-all ${!filterColor ? 'border-foreground scale-110' : 'border-transparent bg-muted'}`}
+   339→            onClick={() => setFilterColor(null)}
+   340→          >
+   341→            {filterColor === null && (
+   342→              <span className="block w-full h-full rounded-full bg-gradient-to-br from-red-400 via-green-400 to-blue-400" />
+   343→            )}
+   344→          </button>
+   345→          {PROJECT_COLORS.map((c) => (
+   346→            <button
+   347→              key={c}
+   348→              className={`w-5 h-5 rounded-full border-2 transition-all ${filterColor === c ? 'border-foreground scale-110' : 'border-transparent'}`}
+   349→              style={{ backgroundColor: c }}
+   350→              onClick={() => setFilterColor(filterColor === c ? null : c)}
+   351→            />
+   352→          ))}
+   353→        </div>
+   354→
+   355→        {/* Empty State */}
+   356→        {filteredAndSorted.length === 0 ? (
+   357→          <div className="text-center py-16">
+   358→            <FolderKanban className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+   359→            <h3 className="font-semibold text-lg mb-2">
+   360→              {projects.length === 0 ? 'No projects found' : 'No matching projects'}
+   361→            </h3>
+   362→            <p className="text-sm text-muted-foreground mb-4">
+   363→              {projects.length === 0
+   364→                ? 'Create your first project to get started.'
+   365→                : 'Try adjusting your search or filters.'}
+   366→            </p>
+   367→            {projects.length === 0 && (
+   368→              <Button onClick={() => setOpen(true)} className="bg-nova hover:bg-nova/90 text-nova-foreground">
+   369→                <Plus className="w-4 h-4 mr-2" />Create your first project
+   370→              </Button>
+   371→            )}
+   372→          </div>
+   373→        ) : (
+   374→          <AnimatePresence mode="wait">
+   375→            {viewMode === 'grid' ? (
+   376→              <motion.div
+   377→                key="grid"
+   378→                initial={{ opacity: 0 }}
+   379→                animate={{ opacity: 1 }}
+   380→                exit={{ opacity: 0 }}
+   381→                className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"
+   382→              >
+   383→                {filteredAndSorted.map((project, i) => (
+   384→                  <motion.div
+   385→                    key={project.id}
+   386→                    initial={{ opacity: 0, y: 10 }}
+   387→                    animate={{ opacity: 1, y: 0 }}
+   388→                    transition={{ delay: i * 0.03 }}
+   389→                  >
+   390→                    <Card
+   391→                      className="border-border/50 hover:border-border hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group"
+   392→                      onClick={() => openProject(project)}
+   393→                    >
+   394→                      <CardContent className="p-4">
+   395→                        <div className="flex items-start justify-between mb-3">
+   396→                          <div
+   397→                            className="w-10 h-10 rounded-xl flex items-center justify-center"
+   398→                            style={{ backgroundColor: (project.color || PROJECT_COLORS[0]) + '15' }}
+   399→                          >
+   400→                            <FolderKanban className="w-5 h-5" style={{ color: project.color || PROJECT_COLORS[0] }} />
+   401→                          </div>
+   402→                          <div className="flex items-center gap-1">
+   403→                            <button
+   404→                              onClick={(e) => { e.stopPropagation(); toggleFavorite(project); }}
+   405→                              className="p-1 rounded hover:bg-accent"
+   406→                              aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+   407→                            >
+   408→                              <Star
+   409→                                className={`w-4 h-4 ${project.isFavorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground'}`}
+   410→                              />
+   411→                            </button>
+   412→                            <DropdownMenu>
+   413→                              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+   414→                                <button className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity" aria-label="Project options">
+   415→                                  <MoreHorizontal className="w-4 h-4" />
+   416→                                </button>
+   417→                              </DropdownMenuTrigger>
+   418→                              <DropdownMenuContent align="end">
+   419→                                <DropdownMenuItem
+   420→                                  onClick={(e) => { e.stopPropagation(); setProjectToArchive(project); setArchiveDialogOpen(true); }}
+   421→                                >
+   422→                                  <Archive className="w-4 h-4 mr-2" />Archive
+   423→                                </DropdownMenuItem>
+   424→                                <DropdownMenuItem
+   425→                                  className="text-destructive"
+   426→                                  onClick={(e) => { e.stopPropagation(); deleteProject(project.id); }}
+   427→                                >
+   428→                                  <Trash2 className="w-4 h-4 mr-2" />Delete
+   429→                                </DropdownMenuItem>
+   430→                              </DropdownMenuContent>
+   431→                            </DropdownMenu>
+   432→                          </div>
+   433→                        </div>
+   434→                        <h3 className="font-semibold text-sm mb-1 truncate">{project.name}</h3>
+   435→                        {project.description && (
+   436→                          <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{project.description}</p>
+   437→                        )}
+   438→                        {/* Item count badges */}
+   439→                        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+   440→                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   441→                            <MessageSquare className="w-2.5 h-2.5" />{project._count?.chats ?? 0}
+   442→                          </Badge>
+   443→                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   444→                            <FileText className="w-2.5 h-2.5" />{project._count?.documents ?? 0}
+   445→                          </Badge>
+   446→                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   447→                            <ImageIcon className="w-2.5 h-2.5" />{project._count?.images ?? 0}
+   448→                          </Badge>
+   449→                        </div>
+   450→                        {/* Bottom row: member avatars + last updated */}
+   451→                        <div className="flex items-center justify-between">
+   452→                          <div className="flex -space-x-1.5">
+   453→                            {MEMBER_COLORS.slice(0, 3).map((mc, mi) => (
+   454→                              <Tooltip key={mi}>
+   455→                                <TooltipTrigger asChild>
+   456→                                  <div
+   457→                                    className="w-5 h-5 rounded-full border-2 border-background flex items-center justify-center text-[8px] font-bold text-white"
+   458→                                    style={{ backgroundColor: mc }}
+   459→                                  >
+   460→                                    {String.fromCharCode(65 + mi)}
+   461→                                  </div>
+   462→                                </TooltipTrigger>
+   463→                                <TooltipContent side="bottom" className="text-[10px]">
+   464→                                  Team Member {mi + 1}
+   465→                                </TooltipContent>
+   466→                              </Tooltip>
+   467→                            ))}
+   468→                            {(project._count?.chats ?? 0) > 0 && (
+   469→                              <div className="w-5 h-5 rounded-full border-2 border-background bg-muted flex items-center justify-center text-[8px] text-muted-foreground">
+   470→                                +
+   471→                              </div>
+   472→                            )}
+   473→                          </div>
+   474→                          <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   475→                            <Clock className="w-2.5 h-2.5" />
+   476→                            {formatRelativeTime(project.updatedAt)}
+   477→                          </span>
+   478→                        </div>
+   479→                      </CardContent>
+   480→                    </Card>
+   481→                  </motion.div>
+   482→                ))}
+   483→              </motion.div>
+   484→            ) : (
+   485→              <motion.div
+   486→                key="list"
+   487→                initial={{ opacity: 0 }}
+   488→                animate={{ opacity: 1 }}
+   489→                exit={{ opacity: 0 }}
+   490→                className="space-y-2"
+   491→              >
+   492→                {filteredAndSorted.map((project, i) => (
+   493→                  <motion.div
+   494→                    key={project.id}
+   495→                    initial={{ opacity: 0, x: -10 }}
+   496→                    animate={{ opacity: 1, x: 0 }}
+   497→                    transition={{ delay: i * 0.02 }}
+   498→                  >
+   499→                    <Card
+   500→                      className="border-border/50 hover:border-border hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group"
+   501→                      onClick={() => openProject(project)}
+   502→                    >
+   503→                      <CardContent className="p-3">
+   504→                        <div className="flex items-center gap-4">
+   505→                          {/* Color dot + icon */}
+   506→                          <div
+   507→                            className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+   508→                            style={{ backgroundColor: (project.color || PROJECT_COLORS[0]) + '15' }}
+   509→                          >
+   510→                            <FolderKanban className="w-4 h-4" style={{ color: project.color || PROJECT_COLORS[0] }} />
+   511→                          </div>
+   512→                          {/* Name + description */}
+   513→                          <div className="flex-1 min-w-0">
+   514→                            <h3 className="font-semibold text-sm truncate">{project.name}</h3>
+   515→                            {project.description && (
+   516→                              <p className="text-xs text-muted-foreground truncate">{project.description}</p>
+   517→                            )}
+   518→                          </div>
+   519→                          {/* Badges */}
+   520→                          <div className="hidden sm:flex items-center gap-2">
+   521→                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   522→                              <MessageSquare className="w-2.5 h-2.5" />{project._count?.chats ?? 0}
+   523→                            </Badge>
+   524→                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   525→                              <FileText className="w-2.5 h-2.5" />{project._count?.documents ?? 0}
+   526→                            </Badge>
+   527→                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   528→                              <ImageIcon className="w-2.5 h-2.5" />{project._count?.images ?? 0}
+   529→                            </Badge>
+   530→                          </div>
+   531→                          {/* Member avatars */}
+   532→                          <div className="hidden md:flex -space-x-1.5">
+   533→                            {MEMBER_COLORS.slice(0, 3).map((mc, mi) => (
+   534→                              <div
+   535→                                key={mi}
+   536→                                className="w-5 h-5 rounded-full border-2 border-background flex items-center justify-center text-[8px] font-bold text-white"
+   537→                                style={{ backgroundColor: mc }}
+   538→                              >
+   539→                                {String.fromCharCode(65 + mi)}
+   540→                              </div>
+   541→                            ))}
+   542→                          </div>
+   543→                          {/* Last updated */}
+   544→                          <span className="text-[10px] text-muted-foreground flex items-center gap-1 shrink-0 hidden lg:flex">
+   545→                            <Clock className="w-2.5 h-2.5" />
+   546→                            {formatRelativeTime(project.updatedAt)}
+   547→                          </span>
+   548→                          {/* Favorite + menu */}
+   549→                          <div className="flex items-center gap-1 shrink-0">
+   550→                            <button
+   551→                              onClick={(e) => { e.stopPropagation(); toggleFavorite(project); }}
+   552→                              className="p-1 rounded hover:bg-accent"
+   553→                              aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+   554→                            >
+   555→                              <Star
+   556→                                className={`w-4 h-4 ${project.isFavorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground'}`}
+   557→                              />
+   558→                            </button>
+   559→                            <DropdownMenu>
+   560→                              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+   561→                                <button className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity" aria-label="Project options">
+   562→                                  <MoreHorizontal className="w-4 h-4" />
+   563→                                </button>
+   564→                              </DropdownMenuTrigger>
+   565→                              <DropdownMenuContent align="end">
+   566→                                <DropdownMenuItem
+   567→                                  onClick={(e) => { e.stopPropagation(); setProjectToArchive(project); setArchiveDialogOpen(true); }}
+   568→                                >
+   569→                                  <Archive className="w-4 h-4 mr-2" />Archive
+   570→                                </DropdownMenuItem>
+   571→                                <DropdownMenuItem
+   572→                                  className="text-destructive"
+   573→                                  onClick={(e) => { e.stopPropagation(); deleteProject(project.id); }}
+   574→                                >
+   575→                                  <Trash2 className="w-4 h-4 mr-2" />Delete
+   576→                                </DropdownMenuItem>
+   577→                              </DropdownMenuContent>
+   578→                            </DropdownMenu>
+   579→                          </div>
+   580→                        </div>
+   581→                      </CardContent>
+   582→                    </Card>
+   583→                  </motion.div>
+   584→                ))}
+   585→              </motion.div>
+   586→            )}
+   587→          </AnimatePresence>
+   588→        )}
+   589→
+   590→        {/* Archive Confirmation Dialog */}
+   591→        <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
+   592→          <AlertDialogContent>
+   593→            <AlertDialogHeader>
+   594→              <AlertDialogTitle>Archive Project</AlertDialogTitle>
+   595→              <AlertDialogDescription>
+   596→                Are you sure you want to archive &quot;{projectToArchive?.name}&quot;? This will remove it from your active projects list. You can restore it later from the archive.
+   597→              </AlertDialogDescription>
+   598→            </AlertDialogHeader>
+   599→            <AlertDialogFooter>
+   600→              <AlertDialogCancel>Cancel</AlertDialogCancel>
+   601→              <AlertDialogAction
+   602→                onClick={() => {
+   603→                  if (projectToArchive) archiveProject(projectToArchive);
+   604→                  setArchiveDialogOpen(false);
+   605→                  setProjectToArchive(null);
+   606→                }}
+   607→                className="bg-nova text-nova-foreground hover:bg-nova/90"
+   608→              >
+   609→                Archive
+   610→              </AlertDialogAction>
+   611→            </AlertDialogFooter>
+   612→          </AlertDialogContent>
+   613→        </AlertDialog>
+   614→      </div>
+   615→    </div>
+   616→  );
+   617→}
+   618→

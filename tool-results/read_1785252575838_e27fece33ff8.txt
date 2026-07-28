@@ -1,0 +1,1241 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useCallback, useRef } from 'react';
+     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→import {
+     6→  GitBranch,
+     7→  Play,
+     8→  Plus,
+     9→  MoreVertical,
+    10→  Clock,
+    11→  CheckCircle2,
+    12→  AlertCircle,
+    13→  Pause,
+    14→  Trash2,
+    15→  Copy,
+    16→  Edit,
+    17→  Workflow,
+    18→  Loader2,
+    19→  Zap,
+    20→  FileText,
+    21→  Image,
+    22→  MessageSquare,
+    23→  Database,
+    24→  Mail,
+    25→  Webhook,
+    26→  Settings2,
+    27→  GripVertical,
+    28→  Sparkles,
+    29→  Code,
+    30→  BarChart3,
+    31→  Headphones,
+    32→  ChevronDown,
+    33→  ChevronRight,
+    34→  XCircle,
+    35→  Circle,
+    36→  Cpu,
+    37→  Network,
+    38→  HardDrive,
+    39→  Send,
+    40→  TrendingUp,
+    41→  Timer,
+    42→  Layers,
+    43→  PackageOpen,
+    44→  ArrowRight,
+    45→  History,
+    46→} from 'lucide-react';
+    47→import { toast } from 'sonner';
+    48→import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+    49→import { Button } from '@/components/ui/button';
+    50→import { Badge } from '@/components/ui/badge';
+    51→import { Input } from '@/components/ui/input';
+    52→import { Separator } from '@/components/ui/separator';
+    53→import {
+    54→  Dialog,
+    55→  DialogContent,
+    56→  DialogDescription,
+    57→  DialogFooter,
+    58→  DialogHeader,
+    59→  DialogTitle,
+    60→} from '@/components/ui/dialog';
+    61→import {
+    62→  DropdownMenu,
+    63→  DropdownMenuContent,
+    64→  DropdownMenuItem,
+    65→  DropdownMenuSeparator,
+    66→  DropdownMenuTrigger,
+    67→} from '@/components/ui/dropdown-menu';
+    68→import { Switch } from '@/components/ui/switch';
+    69→import { Textarea } from '@/components/ui/textarea';
+    70→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    71→import { ScrollArea } from '@/components/ui/scroll-area';
+    72→import { WORKFLOW_TEMPLATES } from '@/lib/constants';
+    73→
+    74→/* ------------------------------------------------------------------ */
+    75→/*  Node Type Definitions                                              */
+    76→/* ------------------------------------------------------------------ */
+    77→
+    78→const NODE_CATEGORIES = [
+    79→  { id: 'ai', label: 'AI Models', icon: Cpu },
+    80→  { id: 'logic', label: 'Logic & Flow', icon: Network },
+    81→  { id: 'data', label: 'Data Sources', icon: HardDrive },
+    82→  { id: 'output', label: 'Output', icon: Send },
+    83→] as const;
+    84→
+    85→const NODE_TYPES = [
+    86→  { id: 'ai-chat', label: 'AI Chat', icon: MessageSquare, category: 'ai', color: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800' },
+    87→  { id: 'generate-text', label: 'Generate Text', icon: FileText, category: 'ai', color: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800' },
+    88→  { id: 'generate-image', label: 'Generate Image', icon: Image, category: 'ai', color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800' },
+    89→  { id: 'condition', label: 'Condition', icon: GitBranch, category: 'logic', color: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800' },
+    90→  { id: 'delay', label: 'Delay', icon: Clock, category: 'logic', color: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800' },
+    91→  { id: 'data-query', label: 'Data Query', icon: Database, category: 'data', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800' },
+    92→  { id: 'webhook', label: 'Webhook', icon: Webhook, category: 'data', color: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800' },
+    93→  { id: 'send-email', label: 'Send Email', icon: Mail, category: 'output', color: 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-200 dark:border-pink-800' },
+    94→];
+    95→
+    96→/* ------------------------------------------------------------------ */
+    97→/*  Status Configurations                                              */
+    98→/* ------------------------------------------------------------------ */
+    99→
+   100→type NodeStatus = 'idle' | 'running' | 'completed' | 'failed';
+   101→
+   102→const NODE_STATUS_CONFIG: Record<NodeStatus, { icon: React.ComponentType<{ className?: string }>; color: string; bg: string; label: string; animate?: boolean }> = {
+   103→  idle: { icon: Circle, color: 'text-muted-foreground', bg: 'bg-muted', label: 'Idle' },
+   104→  running: { icon: Loader2, color: 'text-nova', bg: 'bg-nova/10', label: 'Running', animate: true },
+   105→  completed: { icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/10', label: 'Completed' },
+   106→  failed: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-500/10', label: 'Failed' },
+   107→};
+   108→
+   109→const WORKFLOW_STATUS_CONFIG: Record<string, { icon: React.ComponentType<{ className?: string }>; color: string; bg: string; label: string }> = {
+   110→  active: { icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/10', label: 'Active' },
+   111→  paused: { icon: Pause, color: 'text-amber-500', bg: 'bg-amber-500/10', label: 'Paused' },
+   112→  error: { icon: AlertCircle, color: 'text-red-500', bg: 'bg-red-500/10', label: 'Error' },
+   113→};
+   114→
+   115→/* ------------------------------------------------------------------ */
+   116→/*  Template Helpers                                                   */
+   117→/* ------------------------------------------------------------------ */
+   118→
+   119→const TEMPLATE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+   120→  FileText,
+   121→  Code,
+   122→  BarChart3,
+   123→  Headphones,
+   124→  Mail,
+   125→};
+   126→
+   127→const TEMPLATE_NODES_MAP: Record<string, { type: string; name: string; config: Record<string, string> }[]> = {
+   128→  'content-pipeline': [
+   129→    { type: 'webhook', name: 'Content Request', config: {} },
+   130→    { type: 'ai-chat', name: 'Research Topics', config: { prompt: 'Find trending topics in {{topic}}' } },
+   131→    { type: 'generate-text', name: 'Draft Article', config: { model: 'gpt-4o' } },
+   132→    { type: 'send-email', name: 'Publish & Notify', config: {} },
+   133→  ],
+   134→  'code-review': [
+   135→    { type: 'webhook', name: 'PR Event Hook', config: {} },
+   136→    { type: 'ai-chat', name: 'Code Review', config: { prompt: 'Review this code for bugs, performance, and best practices' } },
+   137→    { type: 'condition', name: 'Approval Gate', config: {} },
+   138→  ],
+   139→  'data-analysis': [
+   140→    { type: 'data-query', name: 'Fetch Raw Data', config: {} },
+   141→    { type: 'data-query', name: 'Clean & Transform', config: {} },
+   142→    { type: 'ai-chat', name: 'Analyze Trends', config: { prompt: 'Identify key patterns and insights' } },
+   143→    { type: 'generate-text', name: 'Generate Report', config: { model: 'claude-3.5' } },
+   144→  ],
+   145→  'customer-support': [
+   146→    { type: 'webhook', name: 'New Ticket', config: {} },
+   147→    { type: 'condition', name: 'Classify Priority', config: {} },
+   148→    { type: 'ai-chat', name: 'Draft Response', config: { prompt: 'Write a helpful, empathetic response' } },
+   149→    { type: 'send-email', name: 'Send Reply', config: {} },
+   150→  ],
+   151→  'email-campaign': [
+   152→    { type: 'generate-text', name: 'Create Email Copy', config: { model: 'gpt-4o' } },
+   153→    { type: 'ai-chat', name: 'Personalize Content', config: { prompt: 'Personalize this email for {{recipient}}' } },
+   154→    { type: 'send-email', name: 'Send Batch', config: {} },
+   155→  ],
+   156→};
+   157→
+   158→/* ------------------------------------------------------------------ */
+   159→/*  Types                                                              */
+   160→/* ------------------------------------------------------------------ */
+   161→
+   162→interface WorkflowNode {
+   163→  id: string;
+   164→  type: string;
+   165→  name: string;
+   166→  config: Record<string, string>;
+   167→}
+   168→
+   169→interface RunRecord {
+   170→  id: string;
+   171→  status: 'success' | 'failed';
+   172→  duration: string;
+   173→  timestamp: string;
+   174→}
+   175→
+   176→interface WorkflowItem {
+   177→  id: string;
+   178→  name: string;
+   179→  description: string;
+   180→  status: 'active' | 'paused' | 'error';
+   181→  nodes: number;
+   182→  lastRun: string;
+   183→  runs: number;
+   184→  icon: React.ComponentType<{ className?: string }>;
+   185→  runHistory: RunRecord[];
+   186→  nodeList: WorkflowNode[];
+   187→}
+   188→
+   189→/* ------------------------------------------------------------------ */
+   190→/*  Mock Data                                                          */
+   191→/* ------------------------------------------------------------------ */
+   192→
+   193→const SAMPLE_WORKFLOWS: WorkflowItem[] = [
+   194→  {
+   195→    id: '1',
+   196→    name: 'Content Pipeline',
+   197→    description: 'Generate blog post ideas, create outlines, and draft content',
+   198→    status: 'active',
+   199→    nodes: 5,
+   200→    lastRun: '2 hours ago',
+   201→    runs: 142,
+   202→    icon: FileText,
+   203→    nodeList: [
+   204→      { id: 'n1', type: 'webhook', name: 'Content Request', config: {} },
+   205→      { id: 'n2', type: 'ai-chat', name: 'Research Topics', config: { prompt: 'Find trending topics' } },
+   206→      { id: 'n3', type: 'generate-text', name: 'Draft Article', config: { model: 'gpt-4o' } },
+   207→      { id: 'n4', type: 'generate-text', name: 'Edit & Refine', config: { model: 'claude-3.5' } },
+   208→      { id: 'n5', type: 'send-email', name: 'Publish', config: {} },
+   209→    ],
+   210→    runHistory: [
+   211→      { id: 'r1', status: 'success', duration: '4.2s', timestamp: 'Jan 15, 2:30 PM' },
+   212→      { id: 'r2', status: 'success', duration: '3.8s', timestamp: 'Jan 15, 12:15 PM' },
+   213→      { id: 'r3', status: 'failed', duration: '6.1s', timestamp: 'Jan 15, 10:00 AM' },
+   214→      { id: 'r4', status: 'success', duration: '4.5s', timestamp: 'Jan 14, 10:45 PM' },
+   215→      { id: 'r5', status: 'success', duration: '3.9s', timestamp: 'Jan 14, 6:30 PM' },
+   216→    ],
+   217→  },
+   218→  {
+   219→    id: '2',
+   220→    name: 'Image Generation Batch',
+   221→    description: 'Batch process image generation requests with style presets',
+   222→    status: 'active',
+   223→    nodes: 3,
+   224→    lastRun: '30 min ago',
+   225→    runs: 89,
+   226→    icon: Image,
+   227→    nodeList: [
+   228→      { id: 'n1', type: 'webhook', name: 'Batch Trigger', config: {} },
+   229→      { id: 'n2', type: 'generate-image', name: 'Generate Images', config: {} },
+   230→      { id: 'n3', type: 'send-email', name: 'Deliver Results', config: {} },
+   231→    ],
+   232→    runHistory: [
+   233→      { id: 'r1', status: 'success', duration: '8.3s', timestamp: 'Jan 15, 3:00 PM' },
+   234→      { id: 'r2', status: 'success', duration: '7.1s', timestamp: 'Jan 15, 1:30 PM' },
+   235→      { id: 'r3', status: 'success', duration: '9.0s', timestamp: 'Jan 15, 11:00 AM' },
+   236→      { id: 'r4', status: 'failed', duration: '12.4s', timestamp: 'Jan 14, 8:20 PM' },
+   237→      { id: 'r5', status: 'success', duration: '7.8s', timestamp: 'Jan 14, 4:00 PM' },
+   238→    ],
+   239→  },
+   240→  {
+   241→    id: '3',
+   242→    name: 'Customer Support Auto-Reply',
+   243→    description: 'Classify support tickets and generate contextual responses',
+   244→    status: 'paused',
+   245→    nodes: 4,
+   246→    lastRun: '1 day ago',
+   247→    runs: 567,
+   248→    icon: MessageSquare,
+   249→    nodeList: [
+   250→      { id: 'n1', type: 'webhook', name: 'New Ticket', config: {} },
+   251→      { id: 'n2', type: 'condition', name: 'Classify Priority', config: {} },
+   252→      { id: 'n3', type: 'ai-chat', name: 'Draft Response', config: { prompt: 'Write a helpful response' } },
+   253→      { id: 'n4', type: 'send-email', name: 'Reply to Customer', config: {} },
+   254→    ],
+   255→    runHistory: [
+   256→      { id: 'r1', status: 'success', duration: '2.1s', timestamp: 'Jan 14, 5:00 PM' },
+   257→      { id: 'r2', status: 'success', duration: '1.8s', timestamp: 'Jan 14, 3:45 PM' },
+   258→      { id: 'r3', status: 'success', duration: '2.4s', timestamp: 'Jan 14, 1:20 PM' },
+   259→      { id: 'r4', status: 'success', duration: '1.9s', timestamp: 'Jan 14, 11:00 AM' },
+   260→      { id: 'r5', status: 'failed', duration: '5.2s', timestamp: 'Jan 14, 8:30 AM' },
+   261→    ],
+   262→  },
+   263→  {
+   264→    id: '4',
+   265→    name: 'Daily Report Generator',
+   266→    description: 'Compile data and generate daily summary reports',
+   267→    status: 'active',
+   268→    nodes: 6,
+   269→    lastRun: '5 hours ago',
+   270→    runs: 45,
+   271→    icon: Zap,
+   272→    nodeList: [
+   273→      { id: 'n1', type: 'webhook', name: 'Schedule Trigger', config: {} },
+   274→      { id: 'n2', type: 'data-query', name: 'Fetch Metrics', config: {} },
+   275→      { id: 'n3', type: 'data-query', name: 'Fetch Logs', config: {} },
+   276→      { id: 'n4', type: 'ai-chat', name: 'Summarize Data', config: { prompt: 'Create a concise summary' } },
+   277→      { id: 'n5', type: 'generate-text', name: 'Format Report', config: { model: 'gpt-4o' } },
+   278→      { id: 'n6', type: 'send-email', name: 'Distribute Report', config: {} },
+   279→    ],
+   280→    runHistory: [
+   281→      { id: 'r1', status: 'success', duration: '5.7s', timestamp: 'Jan 15, 8:00 AM' },
+   282→      { id: 'r2', status: 'success', duration: '5.2s', timestamp: 'Jan 14, 8:00 AM' },
+   283→      { id: 'r3', status: 'success', duration: '6.0s', timestamp: 'Jan 13, 8:00 AM' },
+   284→      { id: 'r4', status: 'success', duration: '5.5s', timestamp: 'Jan 12, 8:00 AM' },
+   285→      { id: 'r5', status: 'failed', duration: '11.3s', timestamp: 'Jan 11, 8:00 AM' },
+   286→    ],
+   287→  },
+   288→];
+   289→
+   290→/* ------------------------------------------------------------------ */
+   291→/*  Animated Connection Line Component                                  */
+   292→/* ------------------------------------------------------------------ */
+   293→
+   294→function AnimatedConnection({ active = true }: { active?: boolean }) {
+   295→  return (
+   296→    <div className="flex justify-center py-1">
+   297→      <svg width="20" height="28" viewBox="0 0 20 28" className="overflow-visible">
+   298→        <motion.line
+   299→          x1="10"
+   300→          y1="0"
+   301→          x2="10"
+   302→          y2="28"
+   303→          stroke="currentColor"
+   304→          strokeWidth="2"
+   305→          strokeDasharray="6 4"
+   306→          strokeLinecap="round"
+   307→          className={active ? 'text-nova/40' : 'text-border'}
+   308→          animate={active ? { strokeDashoffset: [0, -20] } : {}}
+   309→          transition={active ? { duration: 1.5, repeat: Infinity, ease: 'linear' } : {}}
+   310→        />
+   311→        {active && (
+   312→          <motion.circle
+   313→            cx="10"
+   314→            r="3"
+   315→            fill="currentColor"
+   316→            className="text-nova"
+   317→            animate={{ cy: [0, 28] }}
+   318→            transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+   319→          />
+   320→        )}
+   321→      </svg>
+   322→    </div>
+   323→  );
+   324→}
+   325→
+   326→/* ------------------------------------------------------------------ */
+   327→/*  Node Status Indicator Component                                    */
+   328→/* ------------------------------------------------------------------ */
+   329→
+   330→function NodeStatusIndicator({ status }: { status: NodeStatus }) {
+   331→  const cfg = NODE_STATUS_CONFIG[status];
+   332→  const Icon = cfg.icon;
+   333→  return (
+   334→    <div
+   335→      className={`w-6 h-6 rounded-full flex items-center justify-center ${cfg.bg}`}
+   336→      title={cfg.label}
+   337→    >
+   338→      <Icon className={`w-3.5 h-3.5 ${cfg.color} ${cfg.animate ? 'animate-spin' : ''}`} />
+   339→    </div>
+   340→  );
+   341→}
+   342→
+   343→/* ------------------------------------------------------------------ */
+   344→/*  Main Component                                                     */
+   345→/* ------------------------------------------------------------------ */
+   346→
+   347→export default function WorkflowsView() {
+   348→  const [workflows, setWorkflows] = useState<WorkflowItem[]>(SAMPLE_WORKFLOWS);
+   349→  const [showTemplateSelector, setShowTemplateSelector] = useState(false);
+   350→  const [showBuilder, setShowBuilder] = useState(false);
+   351→  const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowItem | null>(null);
+   352→  const [builderNodes, setBuilderNodes] = useState<WorkflowNode[]>([]);
+   353→  const [nodeStatuses, setNodeStatuses] = useState<Record<string, NodeStatus>>({});
+   354→  const [isBuilderRunning, setIsBuilderRunning] = useState(false);
+   355→  const [isRunning, setIsRunning] = useState<string | null>(null);
+   356→  const [expandedHistory, setExpandedHistory] = useState<string | null>(null);
+   357→  const [showShortcuts, setShowShortcuts] = useState(false);
+   358→  const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+   359→
+   360→  // Cleanup timeouts on unmount
+   361→  useEffect(() => {
+   362→    return () => {
+   363→      timeoutRefs.current.forEach(clearTimeout);
+   364→    };
+   365→  }, []);
+   366→
+   367→  // Compute stats from mock data
+   368→  const allRunRecords = workflows.flatMap((w) => w.runHistory);
+   369→  const successCount = allRunRecords.filter((r) => r.status === 'success').length;
+   370→  const totalRunsCount = allRunRecords.length;
+   371→  const successRate = totalRunsCount > 0 ? Math.round((successCount / totalRunsCount) * 100) : 0;
+   372→  const avgDuration =
+   373→    totalRunsCount > 0
+   374→      ? (allRunRecords.reduce((a, r) => a + parseFloat(r.duration), 0) / totalRunsCount).toFixed(1)
+   375→      : '0';
+   376→
+   377→  /* ---- Handlers ---- */
+   378→
+   379→  const handleRun = useCallback((id: string) => {
+   380→    setIsRunning(id);
+   381→    setTimeout(() => {
+   382→      setIsRunning(null);
+   383→      const success = Math.random() > 0.15;
+   384→      const duration = (Math.random() * 8 + 1).toFixed(1);
+   385→      setWorkflows((prev) =>
+   386→        prev.map((w) =>
+   387→          w.id === id
+   388→            ? {
+   389→                ...w,
+   390→                lastRun: 'Just now',
+   391→                runs: w.runs + 1,
+   392→                runHistory: [
+   393→                  {
+   394→                    id: `r${Date.now()}`,
+   395→                    status: success ? 'success' : 'failed',
+   396→                    duration: `${duration}s`,
+   397→                    timestamp: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+   398→                  },
+   399→                  ...w.runHistory.slice(0, 4),
+   400→                ],
+   401→              }
+   402→            : w
+   403→        )
+   404→      );
+   405→    }, 2000);
+   406→  }, []);
+   407→
+   408→  const handleToggleStatus = useCallback((id: string) => {
+   409→    setWorkflows((prev) =>
+   410→      prev.map((w) =>
+   411→        w.id === id
+   412→          ? { ...w, status: w.status === 'active' ? ('paused' as const) : ('active' as const) }
+   413→          : w
+   414→      )
+   415→    );
+   416→  }, []);
+   417→
+   418→  const handleDelete = useCallback((id: string) => {
+   419→    setWorkflows((prev) => prev.filter((w) => w.id !== id));
+   420→  }, []);
+   421→
+   422→  const handleDuplicate = useCallback((wf: WorkflowItem) => {
+   423→    setWorkflows((prev) => [
+   424→      ...prev,
+   425→      { ...wf, id: Date.now().toString(), name: `${wf.name} (Copy)`, runHistory: [] },
+   426→    ]);
+   427→    toast.success('Workflow duplicated!');
+   428→  }, []);
+   429→
+   430→  const addNode = useCallback((type: string) => {
+   431→    const typeInfo = NODE_TYPES.find((t) => t.id === type);
+   432→    setBuilderNodes((prev) => [
+   433→      ...prev,
+   434→      {
+   435→        id: `n${Date.now()}`,
+   436→        type,
+   437→        name: typeInfo?.label || 'New Node',
+   438→        config: {},
+   439→      },
+   440→    ]);
+   441→  }, []);
+   442→
+   443→  const removeNode = useCallback((id: string) => {
+   444→    setBuilderNodes((prev) => {
+   445→      if (prev.length <= 1) return prev;
+   446→      return prev.filter((n) => n.id !== id);
+   447→    });
+   448→  }, []);
+   449→
+   450→  const openBuilder = useCallback(
+   451→    (wf: WorkflowItem) => {
+   452→      setSelectedWorkflow(wf);
+   453→      setBuilderNodes(wf.nodeList.length > 0 ? [...wf.nodeList.map((n) => ({ ...n }))] : [
+   454→        { id: 'n1', type: 'ai-chat', name: 'User Input', config: { prompt: '' } },
+   455→        { id: 'n2', type: 'generate-text', name: 'AI Response', config: { model: 'gpt-4o' } },
+   456→      ]);
+   457→      const statuses: Record<string, NodeStatus> = {};
+   458→      (wf.nodeList.length > 0 ? wf.nodeList : [
+   459→        { id: 'n1' }, { id: 'n2' },
+   460→      ]).forEach((n) => {
+   461→        statuses[n.id] = 'idle';
+   462→      });
+   463→      setNodeStatuses(statuses);
+   464→      setIsBuilderRunning(false);
+   465→      setShowBuilder(true);
+   466→    },
+   467→    []
+   468→  );
+   469→
+   470→  const runBuilderSimulation = useCallback(() => {
+   471→    if (isBuilderRunning || builderNodes.length === 0) return;
+   472→    timeoutRefs.current.forEach(clearTimeout);
+   473→    timeoutRefs.current = [];
+   474→
+   475→    const statuses: Record<string, NodeStatus> = {};
+   476→    builderNodes.forEach((n) => {
+   477→      statuses[n.id] = 'idle';
+   478→    });
+   479→    setNodeStatuses({ ...statuses });
+   480→    setIsBuilderRunning(true);
+   481→
+   482→    const runNode = (index: number) => {
+   483→      if (index >= builderNodes.length) {
+   484→        const t = setTimeout(() => setIsBuilderRunning(false), 500);
+   485→        timeoutRefs.current.push(t);
+   486→        return;
+   487→      }
+   488→
+   489→      const nodeId = builderNodes[index].id;
+   490→      setNodeStatuses((prev) => ({ ...prev, [nodeId]: 'running' }));
+   491→
+   492→      const delay = 800 + Math.random() * 600;
+   493→      const t = setTimeout(() => {
+   494→        const failed = Math.random() < 0.12;
+   495→        setNodeStatuses((prev) => ({
+   496→          ...prev,
+   497→          [nodeId]: failed ? 'failed' : 'completed',
+   498→        }));
+   499→
+   500→        if (failed) {
+   501→          const t2 = setTimeout(() => setIsBuilderRunning(false), 600);
+   502→          timeoutRefs.current.push(t2);
+   503→        } else {
+   504→          runNode(index + 1);
+   505→        }
+   506→      }, delay);
+   507→      timeoutRefs.current.push(t);
+   508→    };
+   509→
+   510→    runNode(0);
+   511→  }, [isBuilderRunning, builderNodes]);
+   512→
+   513→  const createWorkflowFromTemplate = useCallback(
+   514→    (templateId: string) => {
+   515→      const template = WORKFLOW_TEMPLATES.find((t) => t.id === templateId);
+   516→      if (!template) return;
+   517→
+   518→      const icon = TEMPLATE_ICON_MAP[template.icon] || Workflow;
+   519→      const nodeList = TEMPLATE_NODES_MAP[templateId] || [
+   520→        { type: 'ai-chat', name: 'Start', config: {} },
+   521→        { type: 'generate-text', name: 'Process', config: {} },
+   522→      ];
+   523→
+   524→      const newWf: WorkflowItem = {
+   525→        id: Date.now().toString(),
+   526→        name: template.name,
+   527→        description: template.description,
+   528→        status: 'active',
+   529→        nodes: nodeList.length,
+   530→        lastRun: 'Never',
+   531→        runs: 0,
+   532→        icon,
+   533→        runHistory: [],
+   534→        nodeList: nodeList.map((n, i) => ({ ...n, id: `n${i + 1}` })),
+   535→      };
+   536→
+   537→      setWorkflows((prev) => [...prev, newWf]);
+   538→      setShowTemplateSelector(false);
+   539→    },
+   540→    []
+   541→  );
+   542→
+   543→  const createBlankWorkflow = useCallback(() => {
+   544→    const newWf: WorkflowItem = {
+   545→      id: Date.now().toString(),
+   546→      name: 'Untitled Workflow',
+   547→      description: 'A new blank workflow',
+   548→      status: 'active',
+   549→      nodes: 2,
+   550→      lastRun: 'Never',
+   551→      runs: 0,
+   552→      icon: Workflow,
+   553→      runHistory: [],
+   554→      nodeList: [
+   555→        { id: 'n1', type: 'ai-chat', name: 'Start', config: { prompt: '' } },
+   556→        { id: 'n2', type: 'generate-text', name: 'Process', config: { model: 'gpt-4o' } },
+   557→      ],
+   558→    };
+   559→    setWorkflows((prev) => [...prev, newWf]);
+   560→    setShowTemplateSelector(false);
+   561→  }, []);
+   562→
+   563→  /* ---- Render ---- */
+   564→
+   565→  return (
+   566→    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+   567→      {/* ====== Header ====== */}
+   568→      <motion.div
+   569→        initial={{ opacity: 0, y: -10 }}
+   570→        animate={{ opacity: 1, y: 0 }}
+   571→        className="flex items-center justify-between"
+   572→      >
+   573→        <div>
+   574→          <h1 className="text-2xl font-bold tracking-tight">Workflows</h1>
+   575→          <p className="text-muted-foreground mt-1">Automate multi-step AI tasks with visual workflow builder</p>
+   576→        </div>
+   577→        <Button
+   578→          onClick={() => setShowTemplateSelector(true)}
+   579→          className="bg-nova hover:bg-nova/90 text-nova-foreground"
+   580→        >
+   581→          <Plus className="w-4 h-4 mr-2" />
+   582→          New Workflow
+   583→        </Button>
+   584→      </motion.div>
+   585→
+   586→      {/* ====== Stats Grid ====== */}
+   587→      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+   588→        {[
+   589→          { label: 'Total Workflows', value: workflows.length, icon: Workflow },
+   590→          { label: 'Active', value: workflows.filter((w) => w.status === 'active').length, icon: Play },
+   591→          { label: 'Total Runs', value: workflows.reduce((a, w) => a + w.runs, 0), icon: Zap },
+   592→          { label: 'Total Nodes', value: workflows.reduce((a, w) => a + w.nodes, 0), icon: GitBranch },
+   593→          { label: 'Success Rate', value: `${successRate}%`, icon: TrendingUp },
+   594→          { label: 'Avg Duration', value: `${avgDuration}s`, icon: Timer },
+   595→        ].map((stat, i) => (
+   596→          <motion.div
+   597→            key={stat.label}
+   598→            initial={{ opacity: 0, y: 10 }}
+   599→            animate={{ opacity: 1, y: 0 }}
+   600→            transition={{ delay: 0.05 + i * 0.04 }}
+   601→          >
+   602→            <Card className="hover:shadow-md transition-shadow">
+   603→              <CardContent className="p-4">
+   604→                <div className="flex items-center justify-between">
+   605→                  <div>
+   606→                    <p className="text-xs text-muted-foreground">{stat.label}</p>
+   607→                    <p className="text-xl font-bold mt-1">{stat.value}</p>
+   608→                  </div>
+   609→                  <div className="p-2 rounded-lg bg-nova/10">
+   610→                    <stat.icon className="w-4 h-4 text-nova" />
+   611→                  </div>
+   612→                </div>
+   613→              </CardContent>
+   614→            </Card>
+   615→          </motion.div>
+   616→        ))}
+   617→      </div>
+   618→
+   619→      {/* ====== Empty State ====== */}
+   620→      {workflows.length === 0 && (
+   621→        <motion.div
+   622→          initial={{ opacity: 0, y: 20 }}
+   623→          animate={{ opacity: 1, y: 0 }}
+   624→          className="flex flex-col items-center justify-center py-16"
+   625→        >
+   626→          <div className="w-20 h-20 rounded-2xl bg-nova/10 flex items-center justify-center mb-6">
+   627→            <PackageOpen className="w-10 h-10 text-nova/50" />
+   628→          </div>
+   629→          <h2 className="text-xl font-semibold mb-2">No workflows yet</h2>
+   630→          <p className="text-muted-foreground text-center max-w-md mb-8">
+   631→            Get started by choosing a template below, or create a blank workflow to build from scratch.
+   632→          </p>
+   633→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full max-w-3xl">
+   634→            {WORKFLOW_TEMPLATES.map((tmpl) => {
+   635→              const TmplIcon = TEMPLATE_ICON_MAP[tmpl.icon] || Workflow;
+   636→              return (
+   637→                <motion.button
+   638→                  key={tmpl.id}
+   639→                  whileHover={{ scale: 1.02 }}
+   640→                  whileTap={{ scale: 0.98 }}
+   641→                  onClick={() => createWorkflowFromTemplate(tmpl.id)}
+   642→                  className="text-left rounded-xl border border-border hover:border-nova/40 hover:shadow-md transition-all p-4 bg-card"
+   643→                >
+   644→                  <div className="flex items-start gap-3">
+   645→                    <div className="p-2 rounded-lg bg-nova/10 shrink-0">
+   646→                      <TmplIcon className="w-5 h-5 text-nova" />
+   647→                    </div>
+   648→                    <div className="min-w-0">
+   649→                      <h3 className="font-medium text-sm truncate">{tmpl.name}</h3>
+   650→                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tmpl.description}</p>
+   651→                      <div className="flex items-center gap-2 mt-2">
+   652→                        <Badge variant="outline" className="text-[10px] border-nova/20 text-nova">
+   653→                          {tmpl.nodeCount} nodes
+   654→                        </Badge>
+   655→                        <Badge variant="secondary" className="text-[10px]">
+   656→                          {tmpl.category}
+   657→                        </Badge>
+   658→                      </div>
+   659→                    </div>
+   660→                  </div>
+   661→                </motion.button>
+   662→              );
+   663→            })}
+   664→          </div>
+   665→          <Button
+   666→            variant="outline"
+   667→            className="mt-6 border-nova/20 text-nova hover:bg-nova/10"
+   668→            onClick={createBlankWorkflow}
+   669→          >
+   670→            <Plus className="w-4 h-4 mr-2" />
+   671→            Start Blank
+   672→          </Button>
+   673→        </motion.div>
+   674→      )}
+   675→
+   676→      {/* ====== Workflow List ====== */}
+   677→      <div className="space-y-3">
+   678→        {workflows.map((wf, i) => {
+   679→          const statusCfg = WORKFLOW_STATUS_CONFIG[wf.status] || WORKFLOW_STATUS_CONFIG.active;
+   680→          const StatusIcon = statusCfg.icon;
+   681→          const WfIcon = wf.icon;
+   682→          const isExpanded = expandedHistory === wf.id;
+   683→
+   684→          return (
+   685→            <motion.div
+   686→              key={wf.id}
+   687→              initial={{ opacity: 0, y: 10 }}
+   688→              animate={{ opacity: 1, y: 0 }}
+   689→              transition={{ delay: 0.1 + i * 0.04 }}
+   690→            >
+   691→              <Card className="hover:shadow-md transition-all group">
+   692→                <CardContent className="p-4">
+   693→                  <div className="flex items-start gap-4">
+   694→                    {/* Icon */}
+   695→                    <div className="p-2.5 rounded-xl bg-nova/10 shrink-0">
+   696→                      <WfIcon className="w-5 h-5 text-nova" />
+   697→                    </div>
+   698→
+   699→                    {/* Info */}
+   700→                    <div className="flex-1 min-w-0">
+   701→                      <div className="flex items-center gap-2 flex-wrap">
+   702→                        <div className="flex items-center gap-2"><div className={`w-2 h-2 rounded-full ${wf.status === 'active' ? 'bg-emerald-500' : wf.status === 'error' ? 'bg-rose-500' : 'bg-muted-foreground/40'}`} /><h3 className="font-medium truncate">{wf.name}</h3><span className={`text-[10px] ${wf.status === 'active' ? 'text-emerald-500' : wf.status === 'error' ? 'text-rose-500' : 'text-muted-foreground'}`}>{wf.status === 'active' ? 'Active' : wf.status === 'error' ? 'Error' : 'Draft'}</span></div>
+   703→                        <Badge
+   704→                          variant="outline"
+   705→                          className={`${statusCfg.bg} ${statusCfg.color} border-0 text-[10px] shrink-0`}
+   706→                        >
+   707→                          <StatusIcon className="w-3 h-3 mr-1" />
+   708→                          {statusCfg.label}
+   709→                        </Badge>
+   710→                      </div>
+   711→                      <p className="text-sm text-muted-foreground truncate mt-0.5">{wf.description}</p>
+   712→                      <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground flex-wrap">
+   713→                        <Badge variant="secondary" className="text-[10px] gap-1 h-5"><Play className="w-2.5 h-2.5" />Ran {wf.runs} times</Badge>
+   714→                        <span className="flex items-center gap-1">
+   715→                          <GitBranch className="w-3 h-3" />
+   716→                          {wf.nodes} nodes
+   717→                        </span>
+   718→                        <span className="flex items-center gap-1">
+   719→                          <Clock className="w-3 h-3" />
+   720→                          {wf.lastRun}
+   721→                        </span>
+   722→                      </div>
+   723→
+   724→                      {/* Run History Toggle */}
+   725→                      {wf.runHistory.length > 0 && (
+   726→                        <Button
+   727→                          variant="ghost"
+   728→                          size="sm"
+   729→                          className="h-6 text-xs text-muted-foreground hover:text-nova mt-1 px-0"
+   730→                          onClick={() => setExpandedHistory(isExpanded ? null : wf.id)}
+   731→                        >
+   732→                          <History className="w-3 h-3 mr-1" />
+   733→                          Run History
+   734→                          <ChevronDown
+   735→                            className={`w-3 h-3 ml-1 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+   736→                          />
+   737→                        </Button>
+   738→                      )}
+   739→
+   740→                      {/* Expandable Run History */}
+   741→                      <AnimatePresence>
+   742→                        {isExpanded && (
+   743→                          <motion.div
+   744→                            initial={{ height: 0, opacity: 0 }}
+   745→                            animate={{ height: 'auto', opacity: 1 }}
+   746→                            exit={{ height: 0, opacity: 0 }}
+   747→                            transition={{ duration: 0.2 }}
+   748→                            className="overflow-hidden"
+   749→                          >
+   750→                            <div className="border-t mt-2 pt-2 space-y-1.5">
+   751→                              <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+   752→                                Last {wf.runHistory.length} Runs
+   753→                              </p>
+   754→                              <ScrollArea className="max-h-36">
+   755→                                <div className="space-y-1">
+   756→                                  {wf.runHistory.map((run) => (
+   757→                                    <div
+   758→                                      key={run.id}
+   759→                                      className="flex items-center gap-2 text-xs py-1 px-2 rounded-md hover:bg-muted/50 transition-colors"
+   760→                                    >
+   761→                                      {run.status === 'success' ? (
+   762→                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+   763→                                      ) : (
+   764→                                        <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+   765→                                      )}
+   766→                                      <Badge
+   767→                                        variant="outline"
+   768→                                        className={`text-[10px] border-0 shrink-0 ${
+   769→                                          run.status === 'success'
+   770→                                            ? 'bg-emerald-500/10 text-emerald-600'
+   771→                                            : 'bg-red-500/10 text-red-600'
+   772→                                        }`}
+   773→                                      >
+   774→                                        {run.status === 'success' ? 'Success' : 'Failed'}
+   775→                                      </Badge>
+   776→                                      <span className="text-muted-foreground flex items-center gap-1">
+   777→                                        <Timer className="w-3 h-3" />
+   778→                                        {run.duration}
+   779→                                      </span>
+   780→                                      <span className="text-muted-foreground ml-auto shrink-0">{run.timestamp}</span>
+   781→                                    </div>
+   782→                                  ))}
+   783→                                </div>
+   784→                              </ScrollArea>
+   785→                            </div>
+   786→                          </motion.div>
+   787→                        )}
+   788→                      </AnimatePresence>
+   789→                    </div>
+   790→
+   791→                    {/* Actions */}
+   792→                    <div className="flex items-center gap-2 shrink-0">
+   793→                      <Switch
+   794→                        checked={wf.status === 'active'}
+   795→                        onCheckedChange={() => handleToggleStatus(wf.id)}
+   796→                      />
+   797→                      <Button
+   798→                        size="sm"
+   799→                        onClick={() => handleRun(wf.id)}
+   800→                        disabled={isRunning === wf.id || wf.status !== 'active'}
+   801→                        className="bg-nova hover:bg-nova/90 text-nova-foreground"
+   802→                      >
+   803→                        {isRunning === wf.id ? (
+   804→                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+   805→                        ) : (
+   806→                          <Play className="w-3.5 h-3.5 mr-1.5" />
+   807→                        )}
+   808→                        Run
+   809→                      </Button>
+   810→                      <Button
+   811→                        size="sm"
+   812→                        variant="outline"
+   813→                        onClick={() => openBuilder(wf)}
+   814→                        className="hover:border-nova/40 hover:text-nova"
+   815→                      >
+   816→                        <Settings2 className="w-3.5 h-3.5" />
+   817→                      </Button>
+   818→                      <DropdownMenu>
+   819→                        <DropdownMenuTrigger asChild>
+   820→                          <Button variant="ghost" size="icon" className="h-8 w-8">
+   821→                            <MoreVertical className="w-4 h-4" />
+   822→                          </Button>
+   823→                        </DropdownMenuTrigger>
+   824→                        <DropdownMenuContent align="end">
+   825→                          <DropdownMenuItem onClick={() => openBuilder(wf)}>
+   826→                            <Edit className="w-4 h-4 mr-2" /> Edit
+   827→                          </DropdownMenuItem>
+   828→                          <DropdownMenuItem onClick={() => handleDuplicate(wf)}>
+   829→                            <Copy className="w-4 h-4 mr-2" /> Duplicate
+   830→                          </DropdownMenuItem>
+   831→                          <DropdownMenuSeparator />
+   832→                          <DropdownMenuItem onClick={() => handleDelete(wf.id)} className="text-red-500">
+   833→                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+   834→                          </DropdownMenuItem>
+   835→                        </DropdownMenuContent>
+   836→                      </DropdownMenu>
+   837→                    </div>
+   838→                  </div>
+   839→                </CardContent>
+   840→              </Card>
+   841→            </motion.div>
+   842→          );
+   843→        })}
+   844→      </div>
+   845→
+   846→      {/* ====== Template Selector Dialog ====== */}
+   847→      <Dialog open={showTemplateSelector} onOpenChange={setShowTemplateSelector}>
+   848→        <DialogContent className="max-w-2xl max-h-[85vh]">
+   849→          <DialogHeader>
+   850→            <DialogTitle>Create New Workflow</DialogTitle>
+   851→            <DialogDescription>Choose a template to get started quickly, or start from scratch</DialogDescription>
+   852→          </DialogHeader>
+   853→
+   854→          <ScrollArea className="max-h-[60vh] pr-3">
+   855→            <div className="space-y-4 pb-2">
+   856→              {/* Blank option */}
+   857→              <button
+   858→                onClick={createBlankWorkflow}
+   859→                className="w-full text-left rounded-xl border-2 border-dashed border-border hover:border-nova/40 hover:bg-nova/5 transition-all p-4 group"
+   860→              >
+   861→                <div className="flex items-center gap-3">
+   862→                  <div className="p-2.5 rounded-xl bg-muted group-hover:bg-nova/10 transition-colors shrink-0">
+   863→                    <Plus className="w-5 h-5 text-muted-foreground group-hover:text-nova transition-colors" />
+   864→                  </div>
+   865→                  <div className="min-w-0">
+   866→                    <h3 className="font-medium group-hover:text-nova transition-colors">Blank Workflow</h3>
+   867→                    <p className="text-sm text-muted-foreground">Start from scratch and build your workflow step by step</p>
+   868→                  </div>
+   869→                  <ArrowRight className="w-4 h-4 text-muted-foreground ml-auto shrink-0 group-hover:text-nova group-hover:translate-x-1 transition-all" />
+   870→                </div>
+   871→              </button>
+   872→
+   873→              <Separator />
+   874→
+   875→              {/* Template cards */}
+   876→              <p className="text-sm font-medium text-muted-foreground">Templates</p>
+   877→              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   878→                {WORKFLOW_TEMPLATES.map((tmpl) => {
+   879→                  const TmplIcon = TEMPLATE_ICON_MAP[tmpl.icon] || Workflow;
+   880→                  return (
+   881→                    <motion.button
+   882→                      key={tmpl.id}
+   883→                      whileHover={{ scale: 1.01 }}
+   884→                      whileTap={{ scale: 0.99 }}
+   885→                      onClick={() => createWorkflowFromTemplate(tmpl.id)}
+   886→                      className="text-left rounded-xl border border-border hover:border-nova/40 hover:shadow-md transition-all p-4 bg-card group"
+   887→                    >
+   888→                      <div className="flex items-start gap-3">
+   889→                        <div className="p-2 rounded-lg bg-nova/10 shrink-0 group-hover:bg-nova/20 transition-colors">
+   890→                          <TmplIcon className="w-5 h-5 text-nova" />
+   891→                        </div>
+   892→                        <div className="flex-1 min-w-0">
+   893→                          <div className="flex items-center gap-2">
+   894→                            <h3 className="font-medium text-sm truncate group-hover:text-nova transition-colors">
+   895→                              {tmpl.name}
+   896→                            </h3>
+   897→                          </div>
+   898→                          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tmpl.description}</p>
+   899→                          <div className="flex items-center gap-2 mt-2">
+   900→                            <Badge variant="outline" className="text-[10px] border-nova/20 text-nova">
+   901→                              <Layers className="w-2.5 h-2.5 mr-1" />
+   902→                              {tmpl.nodeCount} nodes
+   903→                            </Badge>
+   904→                            <Badge variant="secondary" className="text-[10px]">
+   905→                              {tmpl.category}
+   906→                            </Badge>
+   907→                          </div>
+   908→                        </div>
+   909→                        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 opacity-0 group-hover:opacity-100 group-hover:text-nova group-hover:translate-x-1 transition-all mt-1" />
+   910→                      </div>
+   911→                    </motion.button>
+   912→                  );
+   913→                })}
+   914→              </div>
+   915→            </div>
+   916→          </ScrollArea>
+   917→
+   918→          <DialogFooter>
+   919→            <Button variant="outline" onClick={() => setShowTemplateSelector(false)}>
+   920→              Cancel
+   921→            </Button>
+   922→          </DialogFooter>
+   923→        </DialogContent>
+   924→      </Dialog>
+   925→
+   926→      {/* ====== Workflow Builder Dialog ====== */}
+   927→      <Dialog open={showBuilder} onOpenChange={(open) => { if (!open) { setShowBuilder(false); setIsBuilderRunning(false); } }}>
+   928→        <DialogContent className="max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
+   929→          <DialogHeader>
+   930→            <DialogTitle className="flex items-center gap-2">
+   931→              <Settings2 className="w-5 h-5 text-nova" />
+   932→              Workflow Builder
+   933→              {selectedWorkflow && (
+   934→                <span className="text-muted-foreground font-normal text-sm">— {selectedWorkflow.name}</span>
+   935→              )}
+   936→            </DialogTitle>
+   937→            <DialogDescription>Design your workflow by adding and configuring nodes</DialogDescription>
+   938→          </DialogHeader>
+   939→
+   940→          <div className="flex-1 overflow-hidden flex gap-4">
+   941→            {/* ---- Node Palette (grouped by category) ---- */}
+   942→            <div className="w-56 shrink-0 border rounded-xl p-3 bg-muted/30 hidden md:block">
+   943→              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+   944→                Node Palette
+   945→              </p>
+   946→              <ScrollArea className="h-[calc(90vh-220px)]">
+   947→                <div className="space-y-4 pr-2">
+   948→                  {NODE_CATEGORIES.map((cat) => {
+   949→                    const CatIcon = cat.icon;
+   950→                    const catNodes = NODE_TYPES.filter((nt) => nt.category === cat.id);
+   951→                    return (
+   952→                      <div key={cat.id}>
+   953→                        <div className="flex items-center gap-1.5 mb-1.5">
+   954→                          <CatIcon className="w-3 h-3 text-nova" />
+   955→                          <span className="text-xs font-medium">{cat.label}</span>
+   956→                          <span className="text-[10px] text-muted-foreground">({catNodes.length})</span>
+   957→                        </div>
+   958→                        <div className="space-y-1">
+   959→                          {catNodes.map((nt) => (
+   960→                            <button
+   961→                              key={nt.id}
+   962→                              onClick={() => addNode(nt.id)}
+   963→                              disabled={isBuilderRunning}
+   964→                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs border border-transparent hover:border-nova/30 hover:bg-nova/5 transition-all text-left disabled:opacity-50"
+   965→                            >
+   966→                              <div className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${nt.color}`}>
+   967→                                <nt.icon className="w-3 h-3" />
+   968→                              </div>
+   969→                              <span className="truncate">{nt.label}</span>
+   970→                            </button>
+   971→                          ))}
+   972→                        </div>
+   973→                      </div>
+   974→                    );
+   975→                  })}
+   976→                </div>
+   977→              </ScrollArea>
+   978→            </div>
+   979→
+   980→            {/* ---- Visual Workflow Canvas ---- */}
+   981→            <div className="flex-1 overflow-hidden flex flex-col">
+   982→              {/* Mobile node palette (compact) */}
+   983→              <div className="md:hidden mb-3">
+   984→                <p className="text-xs font-medium text-muted-foreground mb-2">Add Node</p>
+   985→                <ScrollArea className="w-full">
+   986→                  <div className="flex flex-wrap gap-1.5 pb-1">
+   987→                    {NODE_TYPES.map((nt) => (
+   988→                      <Button
+   989→                        key={nt.id}
+   990→                        variant="outline"
+   991→                        size="sm"
+   992→                        className="h-7 gap-1 text-xs"
+   993→                        onClick={() => addNode(nt.id)}
+   994→                        disabled={isBuilderRunning}
+   995→                      >
+   996→                        <nt.icon className="w-3 h-3" />
+   997→                        {nt.label}
+   998→                      </Button>
+   999→                    ))}
+  1000→                  </div>
+  1001→                </ScrollArea>
+  1002→              </div>
+  1003→
+  1004→              {/* Workflow nodes */}
+  1005→              <ScrollArea className="flex-1">
+  1006→                <div className="space-y-0 pr-3 pb-4">
+  1007→                  {builderNodes.map((node, i) => {
+  1008→                    const nodeType = NODE_TYPES.find((nt) => nt.id === node.type);
+  1009→                    const NodeIcon = nodeType?.icon || Settings2;
+  1010→                    const nodeStatus: NodeStatus = nodeStatuses[node.id] || 'idle';
+  1011→
+  1012→                    return (
+  1013→                      <motion.div
+  1014→                        key={node.id}
+  1015→                        initial={{ opacity: 0, scale: 0.95 }}
+  1016→                        animate={{ opacity: 1, scale: 1 }}
+  1017→                        className="relative"
+  1018→                      >
+  1019→                        {/* Animated connection line */}
+  1020→                        {i > 0 && <AnimatedConnection active={!isBuilderRunning || (nodeStatuses[builderNodes[i - 1]?.id] === 'completed')} />}
+  1021→
+  1022→                        {/* Node card */}
+  1023→                        <Card
+  1024→                          className={`transition-all ${nodeType?.color || 'border-border'} ${
+  1025→                            nodeStatus === 'running'
+  1026→                              ? 'ring-2 ring-nova/50 shadow-lg shadow-nova/10'
+  1027→                              : nodeStatus === 'failed'
+  1028→                              ? 'ring-2 ring-red-500/50'
+  1029→                              : ''
+  1030→                          }`}
+  1031→                        >
+  1032→                          <CardContent className="p-3">
+  1033→                            <div className="flex items-center gap-3">
+  1034→                              {/* Status indicator */}
+  1035→                              <NodeStatusIndicator status={nodeStatus} />
+  1036→
+  1037→                              {/* Drag handle */}
+  1038→                              <GripVertical className="w-4 h-4 text-muted-foreground cursor-grab shrink-0" />
+  1039→
+  1040→                              {/* Node icon */}
+  1041→                              <NodeIcon className="w-4 h-4 shrink-0" />
+  1042→
+  1043→                              {/* Name input */}
+  1044→                              <div className="flex-1 min-w-0">
+  1045→                                <Input
+  1046→                                  value={node.name}
+  1047→                                  onChange={(e) =>
+  1048→                                    setBuilderNodes((prev) =>
+  1049→                                      prev.map((n) => (n.id === node.id ? { ...n, name: e.target.value } : n))
+  1050→                                    )
+  1051→                                  }
+  1052→                                  disabled={isBuilderRunning}
+  1053→                                  className="h-7 text-sm border-0 bg-transparent p-0 focus-visible:ring-0 shadow-none disabled:opacity-70"
+  1054→                                />
+  1055→                              </div>
+  1056→
+  1057→                              {/* Step badge */}
+  1058→                              <Badge variant="outline" className="text-[10px] shrink-0">
+  1059→                                Step {i + 1}
+  1060→                              </Badge>
+  1061→
+  1062→                              {/* Delete */}
+  1063→                              <Button
+  1064→                                variant="ghost"
+  1065→                                size="icon"
+  1066→                                className="h-6 w-6 shrink-0"
+  1067→                                onClick={() => removeNode(node.id)}
+  1068→                                disabled={builderNodes.length <= 1 || isBuilderRunning}
+  1069→                              >
+  1070→                                <Trash2 className="w-3 h-3 text-muted-foreground hover:text-red-500" />
+  1071→                              </Button>
+  1072→                            </div>
+  1073→
+  1074→                            {/* Node-specific config */}
+  1075→                            {node.type === 'ai-chat' && (
+  1076→                              <div className="mt-2 ml-16">
+  1077→                                <Textarea
+  1078→                                  placeholder="Enter prompt template..."
+  1079→                                  className="min-h-[56px] text-xs"
+  1080→                                  onChange={(e) =>
+  1081→                                    setBuilderNodes((prev) =>
+  1082→                                      prev.map((n) =>
+  1083→                                        n.id === node.id ? { ...n, config: { ...n.config, prompt: e.target.value } } : n
+  1084→                                      )
+  1085→                                    )
+  1086→                                  }
+  1087→                                  disabled={isBuilderRunning}
+  1088→                                />
+  1089→                              </div>
+  1090→                            )}
+  1091→                            {node.type === 'generate-text' && (
+  1092→                              <div className="mt-2 ml-16">
+  1093→                                <Select
+  1094→                                  onValueChange={(val) =>
+  1095→                                    setBuilderNodes((prev) =>
+  1096→                                      prev.map((n) =>
+  1097→                                        n.id === node.id ? { ...n, config: { ...n.config, model: val } } : n
+  1098→                                      )
+  1099→                                    )
+  1100→                                  }
+  1101→                                  disabled={isBuilderRunning}
+  1102→                                >
+  1103→                                  <SelectTrigger className="h-8 text-xs">
+  1104→                                    <SelectValue placeholder="Select model" />
+  1105→                                  </SelectTrigger>
+  1106→                                  <SelectContent>
+  1107→                                    <SelectItem value="gpt-4o">GPT-4o</SelectItem>
+  1108→                                    <SelectItem value="claude-3.5">Claude 3.5</SelectItem>
+  1109→                                    <SelectItem value="gemini-pro">Gemini Pro</SelectItem>
+  1110→                                  </SelectContent>
+  1111→                                </Select>
+  1112→                              </div>
+  1113→                            )}
+  1114→                          </CardContent>
+  1115→                        </Card>
+  1116→                      </motion.div>
+  1117→                    );
+  1118→                  })}
+  1119→
+  1120→                  {/* Add node placeholder */}
+  1121→                  {!isBuilderRunning && (
+  1122→                    <motion.div
+  1123→                      initial={{ opacity: 0 }}
+  1124→                      animate={{ opacity: 1 }}
+  1125→                      className="flex justify-center mt-2"
+  1126→                    >
+  1127→                      <Button
+  1128→                        variant="ghost"
+  1129→                        size="sm"
+  1130→                        className="text-xs text-muted-foreground hover:text-nova border border-dashed border-border hover:border-nova/30"
+  1131→                        onClick={() => addNode('ai-chat')}
+  1132→                      >
+  1133→                        <Plus className="w-3 h-3 mr-1" />
+  1134→                        Add Node
+  1135→                      </Button>
+  1136→                    </motion.div>
+  1137→                  )}
+  1138→                </div>
+  1139→              </ScrollArea>
+  1140→            </div>
+  1141→          </div>
+  1142→
+  1143→          <DialogFooter className="border-t pt-4 mt-2">
+  1144→            <div className="flex items-center gap-2 w-full justify-between">
+  1145→              <div className="flex items-center gap-2">
+  1146→                {/* Node status legend */}
+  1147→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1148→                  <NodeStatusIndicator status="idle" />
+  1149→                  <span>Idle</span>
+  1150→                </div>
+  1151→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1152→                  <NodeStatusIndicator status="running" />
+  1153→                  <span>Running</span>
+  1154→                </div>
+  1155→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1156→                  <NodeStatusIndicator status="completed" />
+  1157→                  <span>Done</span>
+  1158→                </div>
+  1159→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1160→                  <NodeStatusIndicator status="failed" />
+  1161→                  <span>Failed</span>
+  1162→                </div>
+  1163→              </div>
+  1164→
+  1165→              <div className="flex items-center gap-2">
+  1166→                <Button variant="outline" onClick={() => { setShowBuilder(false); setIsBuilderRunning(false); }}>
+  1167→                  Cancel
+  1168→                </Button>
+  1169→                <Button
+  1170→                  variant="outline"
+  1171→                  onClick={runBuilderSimulation}
+  1172→                  disabled={isBuilderRunning || builderNodes.length === 0}
+  1173→                  className="hover:border-nova/40 hover:text-nova"
+  1174→                >
+  1175→                  {isBuilderRunning ? (
+  1176→                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+  1177→                  ) : (
+  1178→                    <Play className="w-4 h-4 mr-2" />
+  1179→                  )}
+  1180→                  {isBuilderRunning ? 'Running...' : 'Test Run'}
+  1181→                </Button>
+  1182→                <Button
+  1183→                  className="bg-nova hover:bg-nova/90 text-nova-foreground"
+  1184→                  onClick={() => {
+  1185→                    if (selectedWorkflow) {
+  1186→                      setWorkflows((prev) =>
+  1187→                        prev.map((w) =>
+  1188→                          w.id === selectedWorkflow.id
+  1189→                            ? { ...w, nodes: builderNodes.length, nodeList: builderNodes.map((n) => ({ ...n })) }
+  1190→                            : w
+  1191→                        )
+  1192→                      );
+  1193→                    }
+  1194→                    setShowBuilder(false);
+  1195→                    setIsBuilderRunning(false);
+  1196→                  }}
+  1197→                >
+  1198→                  <Sparkles className="w-4 h-4 mr-2" />
+  1199→                  Save Workflow
+  1200→                </Button>
+  1201→              </div>
+  1202→            </div>
+  1203→          </DialogFooter>
+  1204→        </DialogContent>
+  1205→      </Dialog>
+  1206→
+  1207→      {/* ====== Keyboard Shortcuts ====== */}
+  1208→      <Card className="border-border/50">
+  1209→        <CardHeader className="pb-2">
+  1210→          <div className="flex items-center justify-between">
+  1211→            <CardTitle className="text-sm flex items-center gap-2">
+  1212→              <Zap className="w-4 h-4 text-nova" />
+  1213→              Keyboard Shortcuts
+  1214→            </CardTitle>
+  1215→            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowShortcuts(!showShortcuts)}>
+  1216→              {showShortcuts ? 'Hide' : 'Show'}
+  1217→            </Button>
+  1218→          </div>
+  1219→        </CardHeader>
+  1220→        {showShortcuts && (
+  1221→          <CardContent className="pt-0">
+  1222→            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+  1223→              {[
+  1224→                { keys: 'Ctrl+S', label: 'Save' },
+  1225→                { keys: 'Ctrl+Z', label: 'Undo' },
+  1226→                { keys: 'Ctrl+Shift+Z', label: 'Redo' },
+  1227→                { keys: 'Delete', label: 'Remove Node' },
+  1228→                { keys: 'Ctrl+A', label: 'Select All' },
+  1229→              ].map((shortcut) => (
+  1230→                <div key={shortcut.keys} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
+  1231→                  <kbd className="px-2 py-0.5 rounded bg-background border border-border text-[10px] font-mono">{shortcut.keys}</kbd>
+  1232→                  <span className="text-xs text-muted-foreground">{shortcut.label}</span>
+  1233→                </div>
+  1234→              ))}
+  1235→            </div>
+  1236→          </CardContent>
+  1237→        )}
+  1238→      </Card>
+  1239→    </div>
+  1240→  );
+  1241→}

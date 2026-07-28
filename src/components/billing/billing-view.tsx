@@ -346,6 +346,23 @@ export function BillingView() {
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground">Compared to last month</p>
+                  <div className="h-8 w-full mt-3">
+                    <svg viewBox="0 0 120 32" className="w-full h-full" preserveAspectRatio="none">
+                      <polygon
+                        points="0,28 20,18 40,24 60,10 80,20 100,14 120,26 120,32 0,32"
+                        fill="oklch(0.696 0.17 162.48)"
+                        fillOpacity="0.1"
+                      />
+                      <polyline
+                        points="0,28 20,18 40,24 60,10 80,20 100,14 120,26"
+                        fill="none"
+                        stroke="oklch(0.696 0.17 162.48)"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
                 </CardContent>
               </Card>
               <Card>
@@ -397,6 +414,23 @@ export function BillingView() {
               </CardContent>
             </Card>
 
+            {/* Payment Method */}
+            <Card>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-3 bg-muted/30 rounded-lg p-3">
+                  <CreditCard className="w-5 h-5 text-muted-foreground" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">Visa ending in 4242</p>
+                    <p className="text-xs text-muted-foreground">Expires 12/26</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="text-[10px] bg-nova/5 text-nova border-nova/20">Default</Badge>
+                    <Button variant="ghost" size="sm" className="text-xs" onClick={() => toast.info('Update payment method coming soon!')}>Update</Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Billing History */}
             <Card>
               <CardHeader>
@@ -410,7 +444,8 @@ export function BillingView() {
                       <TableHead>Date</TableHead>
                       <TableHead>Description</TableHead>
                       <TableHead>Amount</TableHead>
-                      <TableHead className="text-right">Status</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -421,7 +456,7 @@ export function BillingView() {
                         <TableCell className={`text-sm font-medium ${item.amount.startsWith('+') ? 'text-emerald-600' : 'text-foreground'}`}>
                           {item.amount}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell>
                           <Badge
                             variant="outline"
                             className={`text-[10px] ${
@@ -432,6 +467,11 @@ export function BillingView() {
                           >
                             {item.status}
                           </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => toast.success('Invoice downloaded')}>
+                            <Download className="w-3.5 h-3.5" />
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

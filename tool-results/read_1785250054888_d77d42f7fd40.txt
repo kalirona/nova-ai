@@ -1,0 +1,680 @@
+   560→
+   561→  /* ---- Render ---- */
+   562→
+   563→  return (
+   564→    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+   565→      {/* ====== Header ====== */}
+   566→      <motion.div
+   567→        initial={{ opacity: 0, y: -10 }}
+   568→        animate={{ opacity: 1, y: 0 }}
+   569→        className="flex items-center justify-between"
+   570→      >
+   571→        <div>
+   572→          <h1 className="text-2xl font-bold tracking-tight">Workflows</h1>
+   573→          <p className="text-muted-foreground mt-1">Automate multi-step AI tasks with visual workflow builder</p>
+   574→        </div>
+   575→        <Button
+   576→          onClick={() => setShowTemplateSelector(true)}
+   577→          className="bg-nova hover:bg-nova/90 text-nova-foreground"
+   578→        >
+   579→          <Plus className="w-4 h-4 mr-2" />
+   580→          New Workflow
+   581→        </Button>
+   582→      </motion.div>
+   583→
+   584→      {/* ====== Stats Grid ====== */}
+   585→      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+   586→        {[
+   587→          { label: 'Total Workflows', value: workflows.length, icon: Workflow },
+   588→          { label: 'Active', value: workflows.filter((w) => w.status === 'active').length, icon: Play },
+   589→          { label: 'Total Runs', value: workflows.reduce((a, w) => a + w.runs, 0), icon: Zap },
+   590→          { label: 'Total Nodes', value: workflows.reduce((a, w) => a + w.nodes, 0), icon: GitBranch },
+   591→          { label: 'Success Rate', value: `${successRate}%`, icon: TrendingUp },
+   592→          { label: 'Avg Duration', value: `${avgDuration}s`, icon: Timer },
+   593→        ].map((stat, i) => (
+   594→          <motion.div
+   595→            key={stat.label}
+   596→            initial={{ opacity: 0, y: 10 }}
+   597→            animate={{ opacity: 1, y: 0 }}
+   598→            transition={{ delay: 0.05 + i * 0.04 }}
+   599→          >
+   600→            <Card className="hover:shadow-md transition-shadow">
+   601→              <CardContent className="p-4">
+   602→                <div className="flex items-center justify-between">
+   603→                  <div>
+   604→                    <p className="text-xs text-muted-foreground">{stat.label}</p>
+   605→                    <p className="text-xl font-bold mt-1">{stat.value}</p>
+   606→                  </div>
+   607→                  <div className="p-2 rounded-lg bg-nova/10">
+   608→                    <stat.icon className="w-4 h-4 text-nova" />
+   609→                  </div>
+   610→                </div>
+   611→              </CardContent>
+   612→            </Card>
+   613→          </motion.div>
+   614→        ))}
+   615→      </div>
+   616→
+   617→      {/* ====== Empty State ====== */}
+   618→      {workflows.length === 0 && (
+   619→        <motion.div
+   620→          initial={{ opacity: 0, y: 20 }}
+   621→          animate={{ opacity: 1, y: 0 }}
+   622→          className="flex flex-col items-center justify-center py-16"
+   623→        >
+   624→          <div className="w-20 h-20 rounded-2xl bg-nova/10 flex items-center justify-center mb-6">
+   625→            <PackageOpen className="w-10 h-10 text-nova/50" />
+   626→          </div>
+   627→          <h2 className="text-xl font-semibold mb-2">No workflows yet</h2>
+   628→          <p className="text-muted-foreground text-center max-w-md mb-8">
+   629→            Get started by choosing a template below, or create a blank workflow to build from scratch.
+   630→          </p>
+   631→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full max-w-3xl">
+   632→            {WORKFLOW_TEMPLATES.map((tmpl) => {
+   633→              const TmplIcon = TEMPLATE_ICON_MAP[tmpl.icon] || Workflow;
+   634→              return (
+   635→                <motion.button
+   636→                  key={tmpl.id}
+   637→                  whileHover={{ scale: 1.02 }}
+   638→                  whileTap={{ scale: 0.98 }}
+   639→                  onClick={() => createWorkflowFromTemplate(tmpl.id)}
+   640→                  className="text-left rounded-xl border border-border hover:border-nova/40 hover:shadow-md transition-all p-4 bg-card"
+   641→                >
+   642→                  <div className="flex items-start gap-3">
+   643→                    <div className="p-2 rounded-lg bg-nova/10 shrink-0">
+   644→                      <TmplIcon className="w-5 h-5 text-nova" />
+   645→                    </div>
+   646→                    <div className="min-w-0">
+   647→                      <h3 className="font-medium text-sm truncate">{tmpl.name}</h3>
+   648→                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tmpl.description}</p>
+   649→                      <div className="flex items-center gap-2 mt-2">
+   650→                        <Badge variant="outline" className="text-[10px] border-nova/20 text-nova">
+   651→                          {tmpl.nodeCount} nodes
+   652→                        </Badge>
+   653→                        <Badge variant="secondary" className="text-[10px]">
+   654→                          {tmpl.category}
+   655→                        </Badge>
+   656→                      </div>
+   657→                    </div>
+   658→                  </div>
+   659→                </motion.button>
+   660→              );
+   661→            })}
+   662→          </div>
+   663→          <Button
+   664→            variant="outline"
+   665→            className="mt-6 border-nova/20 text-nova hover:bg-nova/10"
+   666→            onClick={createBlankWorkflow}
+   667→          >
+   668→            <Plus className="w-4 h-4 mr-2" />
+   669→            Start Blank
+   670→          </Button>
+   671→        </motion.div>
+   672→      )}
+   673→
+   674→      {/* ====== Workflow List ====== */}
+   675→      <div className="space-y-3">
+   676→        {workflows.map((wf, i) => {
+   677→          const statusCfg = WORKFLOW_STATUS_CONFIG[wf.status] || WORKFLOW_STATUS_CONFIG.active;
+   678→          const StatusIcon = statusCfg.icon;
+   679→          const WfIcon = wf.icon;
+   680→          const isExpanded = expandedHistory === wf.id;
+   681→
+   682→          return (
+   683→            <motion.div
+   684→              key={wf.id}
+   685→              initial={{ opacity: 0, y: 10 }}
+   686→              animate={{ opacity: 1, y: 0 }}
+   687→              transition={{ delay: 0.1 + i * 0.04 }}
+   688→            >
+   689→              <Card className="hover:shadow-md transition-all group">
+   690→                <CardContent className="p-4">
+   691→                  <div className="flex items-start gap-4">
+   692→                    {/* Icon */}
+   693→                    <div className="p-2.5 rounded-xl bg-nova/10 shrink-0">
+   694→                      <WfIcon className="w-5 h-5 text-nova" />
+   695→                    </div>
+   696→
+   697→                    {/* Info */}
+   698→                    <div className="flex-1 min-w-0">
+   699→                      <div className="flex items-center gap-2 flex-wrap">
+   700→                        <h3 className="font-medium truncate">{wf.name}</h3>
+   701→                        <Badge
+   702→                          variant="outline"
+   703→                          className={`${statusCfg.bg} ${statusCfg.color} border-0 text-[10px] shrink-0`}
+   704→                        >
+   705→                          <StatusIcon className="w-3 h-3 mr-1" />
+   706→                          {statusCfg.label}
+   707→                        </Badge>
+   708→                      </div>
+   709→                      <p className="text-sm text-muted-foreground truncate mt-0.5">{wf.description}</p>
+   710→                      <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground flex-wrap">
+   711→                        <Badge variant="secondary" className="text-[10px] gap-1 h-5"><Play className="w-2.5 h-2.5" />Ran {wf.runs} times</Badge>
+   712→                        <span className="flex items-center gap-1">
+   713→                          <GitBranch className="w-3 h-3" />
+   714→                          {wf.nodes} nodes
+   715→                        </span>
+   716→                        <span className="flex items-center gap-1">
+   717→                          <Clock className="w-3 h-3" />
+   718→                          {wf.lastRun}
+   719→                        </span>
+   720→                      </div>
+   721→
+   722→                      {/* Run History Toggle */}
+   723→                      {wf.runHistory.length > 0 && (
+   724→                        <Button
+   725→                          variant="ghost"
+   726→                          size="sm"
+   727→                          className="h-6 text-xs text-muted-foreground hover:text-nova mt-1 px-0"
+   728→                          onClick={() => setExpandedHistory(isExpanded ? null : wf.id)}
+   729→                        >
+   730→                          <History className="w-3 h-3 mr-1" />
+   731→                          Run History
+   732→                          <ChevronDown
+   733→                            className={`w-3 h-3 ml-1 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+   734→                          />
+   735→                        </Button>
+   736→                      )}
+   737→
+   738→                      {/* Expandable Run History */}
+   739→                      <AnimatePresence>
+   740→                        {isExpanded && (
+   741→                          <motion.div
+   742→                            initial={{ height: 0, opacity: 0 }}
+   743→                            animate={{ height: 'auto', opacity: 1 }}
+   744→                            exit={{ height: 0, opacity: 0 }}
+   745→                            transition={{ duration: 0.2 }}
+   746→                            className="overflow-hidden"
+   747→                          >
+   748→                            <div className="border-t mt-2 pt-2 space-y-1.5">
+   749→                              <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+   750→                                Last {wf.runHistory.length} Runs
+   751→                              </p>
+   752→                              <ScrollArea className="max-h-36">
+   753→                                <div className="space-y-1">
+   754→                                  {wf.runHistory.map((run) => (
+   755→                                    <div
+   756→                                      key={run.id}
+   757→                                      className="flex items-center gap-2 text-xs py-1 px-2 rounded-md hover:bg-muted/50 transition-colors"
+   758→                                    >
+   759→                                      {run.status === 'success' ? (
+   760→                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+   761→                                      ) : (
+   762→                                        <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+   763→                                      )}
+   764→                                      <Badge
+   765→                                        variant="outline"
+   766→                                        className={`text-[10px] border-0 shrink-0 ${
+   767→                                          run.status === 'success'
+   768→                                            ? 'bg-emerald-500/10 text-emerald-600'
+   769→                                            : 'bg-red-500/10 text-red-600'
+   770→                                        }`}
+   771→                                      >
+   772→                                        {run.status === 'success' ? 'Success' : 'Failed'}
+   773→                                      </Badge>
+   774→                                      <span className="text-muted-foreground flex items-center gap-1">
+   775→                                        <Timer className="w-3 h-3" />
+   776→                                        {run.duration}
+   777→                                      </span>
+   778→                                      <span className="text-muted-foreground ml-auto shrink-0">{run.timestamp}</span>
+   779→                                    </div>
+   780→                                  ))}
+   781→                                </div>
+   782→                              </ScrollArea>
+   783→                            </div>
+   784→                          </motion.div>
+   785→                        )}
+   786→                      </AnimatePresence>
+   787→                    </div>
+   788→
+   789→                    {/* Actions */}
+   790→                    <div className="flex items-center gap-2 shrink-0">
+   791→                      <Switch
+   792→                        checked={wf.status === 'active'}
+   793→                        onCheckedChange={() => handleToggleStatus(wf.id)}
+   794→                      />
+   795→                      <Button
+   796→                        size="sm"
+   797→                        onClick={() => handleRun(wf.id)}
+   798→                        disabled={isRunning === wf.id || wf.status !== 'active'}
+   799→                        className="bg-nova hover:bg-nova/90 text-nova-foreground"
+   800→                      >
+   801→                        {isRunning === wf.id ? (
+   802→                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+   803→                        ) : (
+   804→                          <Play className="w-3.5 h-3.5 mr-1.5" />
+   805→                        )}
+   806→                        Run
+   807→                      </Button>
+   808→                      <Button
+   809→                        size="sm"
+   810→                        variant="outline"
+   811→                        onClick={() => openBuilder(wf)}
+   812→                        className="hover:border-nova/40 hover:text-nova"
+   813→                      >
+   814→                        <Settings2 className="w-3.5 h-3.5" />
+   815→                      </Button>
+   816→                      <DropdownMenu>
+   817→                        <DropdownMenuTrigger asChild>
+   818→                          <Button variant="ghost" size="icon" className="h-8 w-8">
+   819→                            <MoreVertical className="w-4 h-4" />
+   820→                          </Button>
+   821→                        </DropdownMenuTrigger>
+   822→                        <DropdownMenuContent align="end">
+   823→                          <DropdownMenuItem onClick={() => openBuilder(wf)}>
+   824→                            <Edit className="w-4 h-4 mr-2" /> Edit
+   825→                          </DropdownMenuItem>
+   826→                          <DropdownMenuItem onClick={() => handleDuplicate(wf)}>
+   827→                            <Copy className="w-4 h-4 mr-2" /> Duplicate
+   828→                          </DropdownMenuItem>
+   829→                          <DropdownMenuSeparator />
+   830→                          <DropdownMenuItem onClick={() => handleDelete(wf.id)} className="text-red-500">
+   831→                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+   832→                          </DropdownMenuItem>
+   833→                        </DropdownMenuContent>
+   834→                      </DropdownMenu>
+   835→                    </div>
+   836→                  </div>
+   837→                </CardContent>
+   838→              </Card>
+   839→            </motion.div>
+   840→          );
+   841→        })}
+   842→      </div>
+   843→
+   844→      {/* ====== Template Selector Dialog ====== */}
+   845→      <Dialog open={showTemplateSelector} onOpenChange={setShowTemplateSelector}>
+   846→        <DialogContent className="max-w-2xl max-h-[85vh]">
+   847→          <DialogHeader>
+   848→            <DialogTitle>Create New Workflow</DialogTitle>
+   849→            <DialogDescription>Choose a template to get started quickly, or start from scratch</DialogDescription>
+   850→          </DialogHeader>
+   851→
+   852→          <ScrollArea className="max-h-[60vh] pr-3">
+   853→            <div className="space-y-4 pb-2">
+   854→              {/* Blank option */}
+   855→              <button
+   856→                onClick={createBlankWorkflow}
+   857→                className="w-full text-left rounded-xl border-2 border-dashed border-border hover:border-nova/40 hover:bg-nova/5 transition-all p-4 group"
+   858→              >
+   859→                <div className="flex items-center gap-3">
+   860→                  <div className="p-2.5 rounded-xl bg-muted group-hover:bg-nova/10 transition-colors shrink-0">
+   861→                    <Plus className="w-5 h-5 text-muted-foreground group-hover:text-nova transition-colors" />
+   862→                  </div>
+   863→                  <div className="min-w-0">
+   864→                    <h3 className="font-medium group-hover:text-nova transition-colors">Blank Workflow</h3>
+   865→                    <p className="text-sm text-muted-foreground">Start from scratch and build your workflow step by step</p>
+   866→                  </div>
+   867→                  <ArrowRight className="w-4 h-4 text-muted-foreground ml-auto shrink-0 group-hover:text-nova group-hover:translate-x-1 transition-all" />
+   868→                </div>
+   869→              </button>
+   870→
+   871→              <Separator />
+   872→
+   873→              {/* Template cards */}
+   874→              <p className="text-sm font-medium text-muted-foreground">Templates</p>
+   875→              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   876→                {WORKFLOW_TEMPLATES.map((tmpl) => {
+   877→                  const TmplIcon = TEMPLATE_ICON_MAP[tmpl.icon] || Workflow;
+   878→                  return (
+   879→                    <motion.button
+   880→                      key={tmpl.id}
+   881→                      whileHover={{ scale: 1.01 }}
+   882→                      whileTap={{ scale: 0.99 }}
+   883→                      onClick={() => createWorkflowFromTemplate(tmpl.id)}
+   884→                      className="text-left rounded-xl border border-border hover:border-nova/40 hover:shadow-md transition-all p-4 bg-card group"
+   885→                    >
+   886→                      <div className="flex items-start gap-3">
+   887→                        <div className="p-2 rounded-lg bg-nova/10 shrink-0 group-hover:bg-nova/20 transition-colors">
+   888→                          <TmplIcon className="w-5 h-5 text-nova" />
+   889→                        </div>
+   890→                        <div className="flex-1 min-w-0">
+   891→                          <div className="flex items-center gap-2">
+   892→                            <h3 className="font-medium text-sm truncate group-hover:text-nova transition-colors">
+   893→                              {tmpl.name}
+   894→                            </h3>
+   895→                          </div>
+   896→                          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tmpl.description}</p>
+   897→                          <div className="flex items-center gap-2 mt-2">
+   898→                            <Badge variant="outline" className="text-[10px] border-nova/20 text-nova">
+   899→                              <Layers className="w-2.5 h-2.5 mr-1" />
+   900→                              {tmpl.nodeCount} nodes
+   901→                            </Badge>
+   902→                            <Badge variant="secondary" className="text-[10px]">
+   903→                              {tmpl.category}
+   904→                            </Badge>
+   905→                          </div>
+   906→                        </div>
+   907→                        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 opacity-0 group-hover:opacity-100 group-hover:text-nova group-hover:translate-x-1 transition-all mt-1" />
+   908→                      </div>
+   909→                    </motion.button>
+   910→                  );
+   911→                })}
+   912→              </div>
+   913→            </div>
+   914→          </ScrollArea>
+   915→
+   916→          <DialogFooter>
+   917→            <Button variant="outline" onClick={() => setShowTemplateSelector(false)}>
+   918→              Cancel
+   919→            </Button>
+   920→          </DialogFooter>
+   921→        </DialogContent>
+   922→      </Dialog>
+   923→
+   924→      {/* ====== Workflow Builder Dialog ====== */}
+   925→      <Dialog open={showBuilder} onOpenChange={(open) => { if (!open) { setShowBuilder(false); setIsBuilderRunning(false); } }}>
+   926→        <DialogContent className="max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
+   927→          <DialogHeader>
+   928→            <DialogTitle className="flex items-center gap-2">
+   929→              <Settings2 className="w-5 h-5 text-nova" />
+   930→              Workflow Builder
+   931→              {selectedWorkflow && (
+   932→                <span className="text-muted-foreground font-normal text-sm">— {selectedWorkflow.name}</span>
+   933→              )}
+   934→            </DialogTitle>
+   935→            <DialogDescription>Design your workflow by adding and configuring nodes</DialogDescription>
+   936→          </DialogHeader>
+   937→
+   938→          <div className="flex-1 overflow-hidden flex gap-4">
+   939→            {/* ---- Node Palette (grouped by category) ---- */}
+   940→            <div className="w-56 shrink-0 border rounded-xl p-3 bg-muted/30 hidden md:block">
+   941→              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+   942→                Node Palette
+   943→              </p>
+   944→              <ScrollArea className="h-[calc(90vh-220px)]">
+   945→                <div className="space-y-4 pr-2">
+   946→                  {NODE_CATEGORIES.map((cat) => {
+   947→                    const CatIcon = cat.icon;
+   948→                    const catNodes = NODE_TYPES.filter((nt) => nt.category === cat.id);
+   949→                    return (
+   950→                      <div key={cat.id}>
+   951→                        <div className="flex items-center gap-1.5 mb-1.5">
+   952→                          <CatIcon className="w-3 h-3 text-nova" />
+   953→                          <span className="text-xs font-medium">{cat.label}</span>
+   954→                          <span className="text-[10px] text-muted-foreground">({catNodes.length})</span>
+   955→                        </div>
+   956→                        <div className="space-y-1">
+   957→                          {catNodes.map((nt) => (
+   958→                            <button
+   959→                              key={nt.id}
+   960→                              onClick={() => addNode(nt.id)}
+   961→                              disabled={isBuilderRunning}
+   962→                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs border border-transparent hover:border-nova/30 hover:bg-nova/5 transition-all text-left disabled:opacity-50"
+   963→                            >
+   964→                              <div className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${nt.color}`}>
+   965→                                <nt.icon className="w-3 h-3" />
+   966→                              </div>
+   967→                              <span className="truncate">{nt.label}</span>
+   968→                            </button>
+   969→                          ))}
+   970→                        </div>
+   971→                      </div>
+   972→                    );
+   973→                  })}
+   974→                </div>
+   975→              </ScrollArea>
+   976→            </div>
+   977→
+   978→            {/* ---- Visual Workflow Canvas ---- */}
+   979→            <div className="flex-1 overflow-hidden flex flex-col">
+   980→              {/* Mobile node palette (compact) */}
+   981→              <div className="md:hidden mb-3">
+   982→                <p className="text-xs font-medium text-muted-foreground mb-2">Add Node</p>
+   983→                <ScrollArea className="w-full">
+   984→                  <div className="flex flex-wrap gap-1.5 pb-1">
+   985→                    {NODE_TYPES.map((nt) => (
+   986→                      <Button
+   987→                        key={nt.id}
+   988→                        variant="outline"
+   989→                        size="sm"
+   990→                        className="h-7 gap-1 text-xs"
+   991→                        onClick={() => addNode(nt.id)}
+   992→                        disabled={isBuilderRunning}
+   993→                      >
+   994→                        <nt.icon className="w-3 h-3" />
+   995→                        {nt.label}
+   996→                      </Button>
+   997→                    ))}
+   998→                  </div>
+   999→                </ScrollArea>
+  1000→              </div>
+  1001→
+  1002→              {/* Workflow nodes */}
+  1003→              <ScrollArea className="flex-1">
+  1004→                <div className="space-y-0 pr-3 pb-4">
+  1005→                  {builderNodes.map((node, i) => {
+  1006→                    const nodeType = NODE_TYPES.find((nt) => nt.id === node.type);
+  1007→                    const NodeIcon = nodeType?.icon || Settings2;
+  1008→                    const nodeStatus: NodeStatus = nodeStatuses[node.id] || 'idle';
+  1009→
+  1010→                    return (
+  1011→                      <motion.div
+  1012→                        key={node.id}
+  1013→                        initial={{ opacity: 0, scale: 0.95 }}
+  1014→                        animate={{ opacity: 1, scale: 1 }}
+  1015→                        className="relative"
+  1016→                      >
+  1017→                        {/* Animated connection line */}
+  1018→                        {i > 0 && <AnimatedConnection active={!isBuilderRunning || (nodeStatuses[builderNodes[i - 1]?.id] === 'completed')} />}
+  1019→
+  1020→                        {/* Node card */}
+  1021→                        <Card
+  1022→                          className={`transition-all ${nodeType?.color || 'border-border'} ${
+  1023→                            nodeStatus === 'running'
+  1024→                              ? 'ring-2 ring-nova/50 shadow-lg shadow-nova/10'
+  1025→                              : nodeStatus === 'failed'
+  1026→                              ? 'ring-2 ring-red-500/50'
+  1027→                              : ''
+  1028→                          }`}
+  1029→                        >
+  1030→                          <CardContent className="p-3">
+  1031→                            <div className="flex items-center gap-3">
+  1032→                              {/* Status indicator */}
+  1033→                              <NodeStatusIndicator status={nodeStatus} />
+  1034→
+  1035→                              {/* Drag handle */}
+  1036→                              <GripVertical className="w-4 h-4 text-muted-foreground cursor-grab shrink-0" />
+  1037→
+  1038→                              {/* Node icon */}
+  1039→                              <NodeIcon className="w-4 h-4 shrink-0" />
+  1040→
+  1041→                              {/* Name input */}
+  1042→                              <div className="flex-1 min-w-0">
+  1043→                                <Input
+  1044→                                  value={node.name}
+  1045→                                  onChange={(e) =>
+  1046→                                    setBuilderNodes((prev) =>
+  1047→                                      prev.map((n) => (n.id === node.id ? { ...n, name: e.target.value } : n))
+  1048→                                    )
+  1049→                                  }
+  1050→                                  disabled={isBuilderRunning}
+  1051→                                  className="h-7 text-sm border-0 bg-transparent p-0 focus-visible:ring-0 shadow-none disabled:opacity-70"
+  1052→                                />
+  1053→                              </div>
+  1054→
+  1055→                              {/* Step badge */}
+  1056→                              <Badge variant="outline" className="text-[10px] shrink-0">
+  1057→                                Step {i + 1}
+  1058→                              </Badge>
+  1059→
+  1060→                              {/* Delete */}
+  1061→                              <Button
+  1062→                                variant="ghost"
+  1063→                                size="icon"
+  1064→                                className="h-6 w-6 shrink-0"
+  1065→                                onClick={() => removeNode(node.id)}
+  1066→                                disabled={builderNodes.length <= 1 || isBuilderRunning}
+  1067→                              >
+  1068→                                <Trash2 className="w-3 h-3 text-muted-foreground hover:text-red-500" />
+  1069→                              </Button>
+  1070→                            </div>
+  1071→
+  1072→                            {/* Node-specific config */}
+  1073→                            {node.type === 'ai-chat' && (
+  1074→                              <div className="mt-2 ml-16">
+  1075→                                <Textarea
+  1076→                                  placeholder="Enter prompt template..."
+  1077→                                  className="min-h-[56px] text-xs"
+  1078→                                  onChange={(e) =>
+  1079→                                    setBuilderNodes((prev) =>
+  1080→                                      prev.map((n) =>
+  1081→                                        n.id === node.id ? { ...n, config: { ...n.config, prompt: e.target.value } } : n
+  1082→                                      )
+  1083→                                    )
+  1084→                                  }
+  1085→                                  disabled={isBuilderRunning}
+  1086→                                />
+  1087→                              </div>
+  1088→                            )}
+  1089→                            {node.type === 'generate-text' && (
+  1090→                              <div className="mt-2 ml-16">
+  1091→                                <Select
+  1092→                                  onValueChange={(val) =>
+  1093→                                    setBuilderNodes((prev) =>
+  1094→                                      prev.map((n) =>
+  1095→                                        n.id === node.id ? { ...n, config: { ...n.config, model: val } } : n
+  1096→                                      )
+  1097→                                    )
+  1098→                                  }
+  1099→                                  disabled={isBuilderRunning}
+  1100→                                >
+  1101→                                  <SelectTrigger className="h-8 text-xs">
+  1102→                                    <SelectValue placeholder="Select model" />
+  1103→                                  </SelectTrigger>
+  1104→                                  <SelectContent>
+  1105→                                    <SelectItem value="gpt-4o">GPT-4o</SelectItem>
+  1106→                                    <SelectItem value="claude-3.5">Claude 3.5</SelectItem>
+  1107→                                    <SelectItem value="gemini-pro">Gemini Pro</SelectItem>
+  1108→                                  </SelectContent>
+  1109→                                </Select>
+  1110→                              </div>
+  1111→                            )}
+  1112→                          </CardContent>
+  1113→                        </Card>
+  1114→                      </motion.div>
+  1115→                    );
+  1116→                  })}
+  1117→
+  1118→                  {/* Add node placeholder */}
+  1119→                  {!isBuilderRunning && (
+  1120→                    <motion.div
+  1121→                      initial={{ opacity: 0 }}
+  1122→                      animate={{ opacity: 1 }}
+  1123→                      className="flex justify-center mt-2"
+  1124→                    >
+  1125→                      <Button
+  1126→                        variant="ghost"
+  1127→                        size="sm"
+  1128→                        className="text-xs text-muted-foreground hover:text-nova border border-dashed border-border hover:border-nova/30"
+  1129→                        onClick={() => addNode('ai-chat')}
+  1130→                      >
+  1131→                        <Plus className="w-3 h-3 mr-1" />
+  1132→                        Add Node
+  1133→                      </Button>
+  1134→                    </motion.div>
+  1135→                  )}
+  1136→                </div>
+  1137→              </ScrollArea>
+  1138→            </div>
+  1139→          </div>
+  1140→
+  1141→          <DialogFooter className="border-t pt-4 mt-2">
+  1142→            <div className="flex items-center gap-2 w-full justify-between">
+  1143→              <div className="flex items-center gap-2">
+  1144→                {/* Node status legend */}
+  1145→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1146→                  <NodeStatusIndicator status="idle" />
+  1147→                  <span>Idle</span>
+  1148→                </div>
+  1149→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1150→                  <NodeStatusIndicator status="running" />
+  1151→                  <span>Running</span>
+  1152→                </div>
+  1153→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1154→                  <NodeStatusIndicator status="completed" />
+  1155→                  <span>Done</span>
+  1156→                </div>
+  1157→                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+  1158→                  <NodeStatusIndicator status="failed" />
+  1159→                  <span>Failed</span>
+  1160→                </div>
+  1161→              </div>
+  1162→
+  1163→              <div className="flex items-center gap-2">
+  1164→                <Button variant="outline" onClick={() => { setShowBuilder(false); setIsBuilderRunning(false); }}>
+  1165→                  Cancel
+  1166→                </Button>
+  1167→                <Button
+  1168→                  variant="outline"
+  1169→                  onClick={runBuilderSimulation}
+  1170→                  disabled={isBuilderRunning || builderNodes.length === 0}
+  1171→                  className="hover:border-nova/40 hover:text-nova"
+  1172→                >
+  1173→                  {isBuilderRunning ? (
+  1174→                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+  1175→                  ) : (
+  1176→                    <Play className="w-4 h-4 mr-2" />
+  1177→                  )}
+  1178→                  {isBuilderRunning ? 'Running...' : 'Test Run'}
+  1179→                </Button>
+  1180→                <Button
+  1181→                  className="bg-nova hover:bg-nova/90 text-nova-foreground"
+  1182→                  onClick={() => {
+  1183→                    if (selectedWorkflow) {
+  1184→                      setWorkflows((prev) =>
+  1185→                        prev.map((w) =>
+  1186→                          w.id === selectedWorkflow.id
+  1187→                            ? { ...w, nodes: builderNodes.length, nodeList: builderNodes.map((n) => ({ ...n })) }
+  1188→                            : w
+  1189→                        )
+  1190→                      );
+  1191→                    }
+  1192→                    setShowBuilder(false);
+  1193→                    setIsBuilderRunning(false);
+  1194→                  }}
+  1195→                >
+  1196→                  <Sparkles className="w-4 h-4 mr-2" />
+  1197→                  Save Workflow
+  1198→                </Button>
+  1199→              </div>
+  1200→            </div>
+  1201→          </DialogFooter>
+  1202→        </DialogContent>
+  1203→      </Dialog>
+  1204→
+  1205→      {/* ====== Keyboard Shortcuts ====== */}
+  1206→      <Card className="border-border/50">
+  1207→        <CardHeader className="pb-2">
+  1208→          <div className="flex items-center justify-between">
+  1209→            <CardTitle className="text-sm flex items-center gap-2">
+  1210→              <Zap className="w-4 h-4 text-nova" />
+  1211→              Keyboard Shortcuts
+  1212→            </CardTitle>
+  1213→            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowShortcuts(!showShortcuts)}>
+  1214→              {showShortcuts ? 'Hide' : 'Show'}
+  1215→            </Button>
+  1216→          </div>
+  1217→        </CardHeader>
+  1218→        {showShortcuts && (
+  1219→          <CardContent className="pt-0">
+  1220→            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+  1221→              {[
+  1222→                { keys: 'Ctrl+S', label: 'Save' },
+  1223→                { keys: 'Ctrl+Z', label: 'Undo' },
+  1224→                { keys: 'Ctrl+Shift+Z', label: 'Redo' },
+  1225→                { keys: 'Delete', label: 'Remove Node' },
+  1226→                { keys: 'Ctrl+A', label: 'Select All' },
+  1227→              ].map((shortcut) => (
+  1228→                <div key={shortcut.keys} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
+  1229→                  <kbd className="px-2 py-0.5 rounded bg-background border border-border text-[10px] font-mono">{shortcut.keys}</kbd>
+  1230→                  <span className="text-xs text-muted-foreground">{shortcut.label}</span>
+  1231→                </div>
+  1232→              ))}
+  1233→            </div>
+  1234→          </CardContent>
+  1235→        )}
+  1236→      </Card>
+  1237→    </div>
+  1238→  );
+  1239→}

@@ -14,7 +14,7 @@ import { Separator } from '@/components/ui/separator';
 import {
   Image as ImageIcon, Sparkles, Loader2, Download, Trash2,
   Info, X, Wand2, Calendar, Ruler, Palette, Cpu, Layers,
-  ChevronRight, ZoomIn, Grid3X3, Heart, Check,
+  ChevronRight, ZoomIn, Grid3X3, Heart, Check, Mountain, Building2, Flower2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -91,88 +91,44 @@ function ShimmerProgress() {
   );
 }
 
-// Empty state with gradient placeholders
-function EmptyGallery() {
+// Empty state with CSS art illustration
+function EmptyGallery({ onPromptFill }: { onPromptFill: (p: string) => void }) {
+  const inspirations = [
+    { label: 'Mountain landscape', icon: <Mountain className="w-3.5 h-3.5" />, prompt: 'A majestic mountain landscape at sunset with snow-capped peaks' },
+    { label: 'Futuristic city', icon: <Building2 className="w-3.5 h-3.5" />, prompt: 'A futuristic city skyline with flying cars and neon lights' },
+    { label: 'Watercolor garden', icon: <Flower2 className="w-3.5 h-3.5" />, prompt: 'A beautiful watercolor painting of a garden in full bloom' },
+  ];
   return (
-    <div className="flex flex-col items-center justify-center py-16 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center max-w-md"
-      >
-        <div className="relative w-48 h-48 mx-auto mb-6">
-          {/* Gradient placeholder cards */}
-          <motion.div
-            className="absolute top-0 left-0 w-24 h-24 rounded-xl bg-gradient-to-br from-nova/20 to-emerald-500/20 border border-nova/10 shadow-sm"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.1 }}
-          />
-          <motion.div
-            className="absolute top-4 right-0 w-20 h-20 rounded-xl bg-gradient-to-br from-violet-500/20 to-pink-500/20 border border-violet-500/10 shadow-sm"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.2 }}
-          />
-          <motion.div
-            className="absolute bottom-0 left-8 w-28 h-20 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-500/10 shadow-sm"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.3 }}
-          />
-          <motion.div
-            className="absolute top-12 left-12 w-16 h-16 rounded-xl bg-gradient-to-br from-sky-500/20 to-cyan-500/20 border border-sky-500/10 shadow-sm"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.4 }}
-          />
-          {/* Center sparkles icon */}
-          <motion.div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-14 h-14 rounded-2xl nova-gradient flex items-center justify-center shadow-lg"
-            animate={{ scale: [1, 1.05, 1] }}
-            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            <Sparkles className="w-7 h-7 text-white" />
-          </motion.div>
+    <motion.div 
+      initial={{ opacity: 0, y: 10 }} 
+      animate={{ opacity: 1, y: 0 }}
+      className="flex flex-col items-center justify-center py-16 text-center"
+    >
+      {/* CSS Art - 3 overlapping image frames */}
+      <div className="relative w-[120px] h-[120px] mb-6">
+        <div className="absolute bottom-0 left-0 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/[0.03] -rotate-6" />
+        <div className="absolute bottom-1 right-0 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/5 rotate-3" />
+        <div className="absolute top-0 left-5 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/10 rotate-1">
+          <div className="flex items-center justify-center h-full">
+            <ImageIcon className="w-5 h-5 text-nova/30" />
+          </div>
         </div>
-
-        <motion.h3
-          className="text-lg font-semibold mb-2"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-        >
-          Your gallery is empty
-        </motion.h3>
-        <motion.p
-          className="text-sm text-muted-foreground mb-6"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.6 }}
-        >
-          Describe what you want to see and let Nova bring your vision to life.
-        </motion.p>
-        <motion.div
-          className="flex flex-wrap justify-center gap-2"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.7 }}
-        >
-          {['A serene mountain landscape', 'Futuristic city skyline', 'Abstract digital art', 'Cute robot character'].map((example, i) => (
-            <button
-              key={i}
-              onClick={() => {
-                const input = document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="Describe"]');
-                if (input) { input.value = example; input.dispatchEvent(new Event('input', { bubbles: true })); }
-              }}
-              className="px-3 py-1.5 rounded-full border border-border/50 bg-background/80 text-xs text-muted-foreground hover:text-foreground hover:border-nova/30 hover:bg-nova/5 transition-all"
-            >
-              {example}
-            </button>
-          ))}
-        </motion.div>
-      </motion.div>
-    </div>
+      </div>
+      <h3 className="text-lg font-semibold mb-2">Your gallery is empty</h3>
+      <p className="text-sm text-muted-foreground max-w-md mb-6">Generate your first image using the form above</p>
+      <div className="flex flex-wrap justify-center gap-2 max-w-xl mx-auto">
+        {inspirations.map((item) => (
+          <button
+            key={item.label}
+            onClick={() => onPromptFill(item.prompt)}
+            className="rounded-lg border border-border/50 px-3 py-2 text-xs hover:bg-nova/10 hover:border-nova/30 cursor-pointer transition-all flex items-center gap-1.5"
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
+    </motion.div>
   );
 }
 
@@ -589,7 +545,7 @@ export function ImagesView() {
         </div>
         <ScrollArea className="flex-1 px-6 pb-6">
           {images.length === 0 ? (
-            <EmptyGallery />
+            <EmptyGallery onPromptFill={setPrompt} />
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
               {images.map((img, i) => (

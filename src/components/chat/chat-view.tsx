@@ -669,67 +669,36 @@ export function ChatView() {
                   animate={{ opacity: 1, scale: 1 }}
                   className="max-w-lg w-full text-center relative z-10"
                 >
-                  <motion.div
-                    className="w-16 h-16 rounded-2xl nova-gradient flex items-center justify-center mx-auto mb-6 relative"
-                    animate={{ rotate: [0, 5, -5, 0] }}
-                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                  >
-                    <Sparkles className="w-7 h-7 text-white" />
-                    <motion.div
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-nova/30"
-                      animate={{ scale: [1, 1.4, 1], opacity: [0.4, 0.8, 0.4] }}
-                      transition={{ duration: 2, repeat: Infinity }}
-                    />
-                    <motion.div
-                      className="absolute -bottom-1 -left-2 w-3.5 h-3.5 rounded-full bg-nova/20"
-                      animate={{ scale: [1, 1.5, 1], opacity: [0.3, 0.7, 0.3] }}
-                      transition={{ duration: 2.5, repeat: Infinity, delay: 0.7 }}
-                    />
-                  </motion.div>
-                  <motion.h3
-                    className="text-2xl font-bold mb-2 bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent"
-                    initial={{ opacity: 0, y: 10 }}
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10 }} 
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1 }}
+                    className="flex flex-col items-center justify-center py-16 text-center"
                   >
-                    How can I help you today?
-                  </motion.h3>
-                  <motion.p
-                    className="text-sm text-muted-foreground mb-8"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 }}
-                  >
-                    Start a conversation or try a template below.
-                  </motion.p>
-                  <motion.div
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.3 }}
-                  >
-                    {[
-                      { label: 'Help me write', icon: <Zap className="w-4 h-4 text-amber-500" /> },
-                      { label: "Explain like I'm 5", icon: <Lightbulb className="w-4 h-4 text-yellow-500" /> },
-                      { label: 'Code review', icon: <Code className="w-4 h-4 text-emerald-500" /> },
-                      { label: 'Summarize this', icon: <BookOpen className="w-4 h-4 text-sky-500" /> },
-                      { label: 'Translate to', icon: <Star className="w-4 h-4 text-violet-500" /> },
-                      { label: 'Brainstorm ideas', icon: <Sparkles className="w-4 h-4 text-pink-500" /> },
-                    ].map((t) => {
-                      const template = CHAT_TEMPLATES.find((ct) => ct.label === t.label);
-                      return (
+                    {/* CSS Art - 3 overlapping chat bubbles */}
+                    <div className="relative w-[120px] h-[120px] mb-6">
+                      <div className="absolute bottom-0 left-0 w-16 h-14 rounded-2xl bg-nova/[0.03] border border-nova/10 -rotate-6" />
+                      <div className="absolute bottom-2 right-0 w-16 h-14 rounded-2xl bg-nova/5 border border-nova/10 rotate-3" />
+                      <div className="absolute top-0 left-4 w-16 h-14 rounded-2xl bg-nova/10 border border-nova/15 rotate-2">
+                        <div className="flex items-center justify-center gap-1.5 pt-5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-nova/40" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-nova/30" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-nova/20" />
+                        </div>
+                      </div>
+                    </div>
+                    <h3 className="text-lg font-semibold mb-2 gradient-text">Start a Conversation</h3>
+                    <p className="text-sm text-muted-foreground max-w-md mb-6">Ask AI anything — write code, analyze data, brainstorm ideas, or just chat</p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {['✨ Write a blog post', '🧠 Explain quantum computing', '🐛 Help me debug code'].map((chip) => (
                         <button
-                          key={t.label}
-                          onClick={() => { if (template) { setInput(template.prompt); inputRef.current?.focus(); } }}
-                          className="flex items-center gap-3 p-3.5 rounded-xl border border-border/50 hover:border-nova/30 hover:bg-nova/5 transition-all text-sm group"
+                          key={chip}
+                          onClick={() => { setInput(chip.replace(/^[^\s]+\s/, '')); inputRef.current?.focus(); }}
+                          className="rounded-full border border-border/50 px-4 py-2 text-sm hover:bg-nova/10 hover:border-nova/30 cursor-pointer transition-all"
                         >
-                          <div className="w-8 h-8 rounded-lg bg-background flex items-center justify-center shrink-0 border border-border/50 group-hover:border-nova/20 transition-colors">
-                            {t.icon}
-                          </div>
-                          <span className="text-muted-foreground group-hover:text-foreground transition-colors">{t.label}</span>
+                          {chip}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </motion.div>
 
                   {/* Recent Chats section */}

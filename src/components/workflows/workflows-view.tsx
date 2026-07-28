@@ -44,6 +44,7 @@ import {
   ArrowRight,
   History,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -423,6 +424,7 @@ export default function WorkflowsView() {
       ...prev,
       { ...wf, id: Date.now().toString(), name: `${wf.name} (Copy)`, runHistory: [] },
     ]);
+    toast.success('Workflow duplicated!');
   }, []);
 
   const addNode = useCallback((type: string) => {
@@ -697,7 +699,7 @@ export default function WorkflowsView() {
                     {/* Info */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-medium truncate">{wf.name}</h3>
+                        <div className="flex items-center gap-2"><div className={`w-2 h-2 rounded-full ${wf.status === 'active' ? 'bg-emerald-500' : wf.status === 'error' ? 'bg-rose-500' : 'bg-muted-foreground/40'}`} /><h3 className="font-medium truncate">{wf.name}</h3><span className={`text-[10px] ${wf.status === 'active' ? 'text-emerald-500' : wf.status === 'error' ? 'text-rose-500' : 'text-muted-foreground'}`}>{wf.status === 'active' ? 'Active' : wf.status === 'error' ? 'Error' : 'Draft'}</span></div>
                         <Badge
                           variant="outline"
                           className={`${statusCfg.bg} ${statusCfg.color} border-0 text-[10px] shrink-0`}
@@ -717,6 +719,12 @@ export default function WorkflowsView() {
                           <Clock className="w-3 h-3" />
                           {wf.lastRun}
                         </span>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-0.5">
+                          <TrendingUp className="w-2.5 h-2.5 text-nova" />
+                          {wf.runHistory.length > 0
+                            ? `${Math.round((wf.runHistory.filter(r => r.status === 'success').length / wf.runHistory.length) * 100)}% success`
+                            : 'No runs'}
+                        </Badge>
                       </div>
 
                       {/* Run History Toggle */}
@@ -812,6 +820,14 @@ export default function WorkflowsView() {
                         className="hover:border-nova/40 hover:text-nova"
                       >
                         <Settings2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7"
+                        onClick={() => handleDuplicate(wf)}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
                       </Button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

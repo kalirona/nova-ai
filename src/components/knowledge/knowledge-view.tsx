@@ -477,11 +477,25 @@ export function KnowledgeView() {
         )}
 
         {items.length === 0 ? (
-          <div className="text-center py-16">
-            <Brain className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-            <h3 className="font-medium">No knowledge yet</h3>
-            <p className="text-sm text-muted-foreground mt-1">Upload documents to build your knowledge base.</p>
-          </div>
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }} 
+            animate={{ opacity: 1, y: 0 }}
+            className="flex flex-col items-center justify-center py-16 text-center"
+          >
+            {/* CSS Art - brain-like overlapping circles */}
+            <div className="relative w-[120px] h-[120px] mb-6">
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-20 h-20 rounded-full bg-nova/10 border border-nova/15" />
+              <div className="absolute bottom-2 left-4 w-14 h-14 rounded-full bg-nova/5 border border-nova/10" />
+              <div className="absolute bottom-2 right-4 w-14 h-14 rounded-full bg-nova/5 border border-nova/10" />
+            </div>
+            <h3 className="text-lg font-semibold mb-2">Build your knowledge base</h3>
+            <p className="text-sm text-muted-foreground max-w-md mb-6">Upload documents to give AI context about your business, products, or research</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {['.txt', '.md', '.json', '.csv', '.pdf'].map((ext) => (
+                <span key={ext} className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">{ext}</span>
+              ))}
+            </div>
+          </motion.div>
         ) : filteredItems.length === 0 ? (
           <div className="text-center py-16">
             <Search className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />

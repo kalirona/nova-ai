@@ -507,6 +507,24 @@ export default function MarketplaceView() {
         </Badge>
       </motion.div>
 
+      {/* Plugin of the Week Banner */}
+      <div className="bg-gradient-to-r from-nova/10 via-teal-500/5 to-emerald-500/10 border border-nova/20 rounded-xl p-4 mb-4">
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 text-amber-500 bg-amber-500/10 p-2.5 rounded-xl shrink-0">
+            <Star className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-amber-600 font-medium">Plugin of the Week</p>
+            <p className="text-sm font-semibold">NovaPDF Pro</p>
+            <p className="text-xs text-muted-foreground">Professional PDF generation with AI-powered formatting</p>
+          </div>
+          <Button variant="outline" size="sm" className="text-xs shrink-0" onClick={() => { const item = items.find(i => i.featured); if (item) openDetail(item); }}>
+            View
+            <ChevronRight className="w-3 h-3 ml-1" />
+          </Button>
+        </div>
+      </div>
+
       {/* Featured Banner */}
       {featuredItem && (
         <motion.div
@@ -779,6 +797,10 @@ export default function MarketplaceView() {
                       <span className="flex items-center gap-1">
                         <Download className="w-3 h-3" />
                         {item.downloads.toLocaleString()}
+                      </span>
+                      <span className="flex items-center gap-1 text-emerald-500">
+                        <TrendingUp className="w-3 h-3" />
+                        +{(item.downloads % 15 + 3)}%
                       </span>
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />

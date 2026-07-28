@@ -169,6 +169,7 @@ export default function VideoView() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [filter, setFilter] = useState('all');
   const [duration, setDuration] = useState([5]);
+  const [selectedResolution, setSelectedResolution] = useState('1080p');
 
   const handleGenerate = () => {
     if (!prompt.trim() || isGenerating) return;
@@ -365,6 +366,67 @@ export default function VideoView() {
                   <span className="text-2xl font-bold text-nova">{selectedDuration}</span>
                   <span className="text-sm text-muted-foreground ml-2">credits</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Resolution Selector + Estimated Time */}
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex-1 space-y-2">
+                <label className="text-sm font-medium flex items-center gap-1.5">
+                  <Monitor className="w-3.5 h-3.5" />
+                  Resolution
+                </label>
+                <div className="flex gap-2">
+                  {['720p', '1080p', '4K'].map((res) => (
+                    <button
+                      key={res}
+                      onClick={() => setSelectedResolution(res)}
+                      className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
+                        selectedResolution === res
+                          ? 'bg-nova text-nova-foreground'
+                          : 'border border-border/50 hover:border-border text-muted-foreground'
+                      }`}
+                    >
+                      {res}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex-1 space-y-2">
+                <label className="text-sm font-medium flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  Est. Time
+                </label>
+                <div className="flex items-center h-10">
+                  <span className="text-lg font-bold text-nova">~{selectedDuration <= 15 ? '30s' : selectedDuration <= 30 ? '1m' : selectedDuration <= 45 ? '2m' : '3m'}</span>
+                  <span className="text-xs text-muted-foreground ml-2">generation</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Video Templates */}
+            <div>
+              <p className="text-sm font-medium mb-3">Templates</p>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                {[
+                  { id: 'product-demo', label: 'Product Demo', icon: MonitorPlay, desc: 'Showcase your product', duration: '30s', promptText: 'A sleek product showcase video with smooth camera movements, dramatic lighting, and clean background. The product rotates slowly revealing all angles.' },
+                  { id: 'social-media', label: 'Social Media', icon: Share2, desc: 'Engaging short clips', duration: '15s', promptText: 'A short-form vertical video optimized for social media with dynamic transitions, trendy text overlays, vibrant colors, and engaging motion graphics.' },
+                  { id: 'tutorial', label: 'Tutorial', icon: GraduationCap, desc: 'Step-by-step guide', duration: '60s', promptText: 'An animated tutorial video with clean illustrations, smooth transitions between scenes, clear visual metaphors, and professional pacing.' },
+                  { id: 'presentation', label: 'Presentation', icon: Presentation, desc: 'Professional slides', duration: '45s', promptText: 'A professional presentation-style video with clean slide transitions, data visualizations, corporate color scheme, and polished motion design.' },
+                ].map((tmpl) => (
+                  <button
+                    key={tmpl.id}
+                    onClick={() => { setPrompt(tmpl.promptText); setSelectedStyle('cinematic'); }}
+                    className="border border-border/50 rounded-lg p-3 hover:border-nova/30 hover:bg-nova/5 cursor-pointer transition-all text-left"
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <tmpl.icon className="w-4 h-4 text-nova" />
+                      <span className="text-xs font-medium">{tmpl.label}</span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">{tmpl.desc}</p>
+                    <span className="inline-block mt-1.5 text-[9px] bg-muted rounded px-1.5">{tmpl.duration}</span>
+                  </button>
+                ))}
               </div>
             </div>
 

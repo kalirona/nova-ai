@@ -19,7 +19,7 @@ import {
   Plus, FolderKanban, MessageSquare, FileText, Image as ImageIcon, Star,
   MoreHorizontal, Trash2, Search, LayoutGrid, List, Folder,
   Code, Megaphone, FlaskConical, Clock, ArrowUpDown, Sparkles,
-  ChevronRight, Archive,
+  ChevronRight, Archive, MapPin, BookOpen,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -354,22 +354,49 @@ export function ProjectsView() {
 
         {/* Empty State */}
         {filteredAndSorted.length === 0 ? (
-          <div className="text-center py-16">
-            <FolderKanban className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
-            <h3 className="font-semibold text-lg mb-2">
-              {projects.length === 0 ? 'No projects found' : 'No matching projects'}
-            </h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              {projects.length === 0
-                ? 'Create your first project to get started.'
-                : 'Try adjusting your search or filters.'}
-            </p>
-            {projects.length === 0 && (
-              <Button onClick={() => setOpen(true)} className="bg-nova hover:bg-nova/90 text-nova-foreground">
-                <Plus className="w-4 h-4 mr-2" />Create your first project
-              </Button>
-            )}
-          </div>
+          projects.length === 0 ? (
+            <motion.div 
+              initial={{ opacity: 0, y: 10 }} 
+              animate={{ opacity: 1, y: 0 }}
+              className="flex flex-col items-center justify-center py-16 text-center"
+            >
+              {/* CSS Art - 2 overlapping folder shapes */}
+              <div className="relative w-[120px] h-[120px] mb-6">
+                <div className="absolute bottom-2 left-0 w-20 h-16 rounded-xl bg-nova/5 border border-nova/10 -rotate-6" />
+                <div className="absolute top-0 right-0 w-20 h-16 rounded-xl bg-nova/10 border border-nova/15 rotate-3">
+                  <div className="w-5 h-4 rounded-sm bg-nova/15 mx-auto mt-3" />
+                </div>
+              </div>
+              <h3 className="text-lg font-semibold mb-2">No projects yet</h3>
+              <p className="text-sm text-muted-foreground max-w-md mb-6">Create your first project to organize your work</p>
+              {/* Template project cards */}
+              <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto">
+                {[
+                  { name: 'Marketing Campaign', icon: <Megaphone className="w-5 h-5 text-nova" />, desc: 'Plan and track campaigns' },
+                  { name: 'Product Roadmap', icon: <MapPin className="w-5 h-5 text-nova" />, desc: 'Feature planning and milestones' },
+                  { name: 'Research Notes', icon: <BookOpen className="w-5 h-5 text-nova" />, desc: 'Organize research findings' },
+                ].map((tmpl) => (
+                  <button
+                    key={tmpl.name}
+                    onClick={() => { setName(tmpl.name); createProject(); }}
+                    className="border border-dashed border-border rounded-xl p-4 text-center hover:border-nova/40 hover:bg-nova/5 transition-all cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-nova/10 flex items-center justify-center mx-auto mb-2">
+                      {tmpl.icon}
+                    </div>
+                    <p className="text-xs font-medium mb-0.5">{tmpl.name}</p>
+                    <p className="text-[10px] text-muted-foreground">{tmpl.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          ) : (
+            <div className="text-center py-16">
+              <FolderKanban className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+              <h3 className="font-semibold text-lg mb-2">No matching projects</h3>
+              <p className="text-sm text-muted-foreground mb-4">Try adjusting your search or filters.</p>
+            </div>
+          )
         ) : (
           <AnimatePresence mode="wait">
             {viewMode === 'grid' ? (
