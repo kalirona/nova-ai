@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+import { validateSession } from '@/lib/auth';
+
+export async function GET(request: NextRequest) {
+  try {
+    const token = request.headers.get('authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const session = await validateSession(token);
+    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    const images = await db.generatedImage.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return NextResponse.json(images);
+  } catch (error) {
+    console.error('Images GET error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const token = request.headers.get('authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const session = await validateSession(token);
+    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    if (session.user.credits < 5) {
+      return NextResponse.json({ error: 'Insufficient credits (5 required)' }, { status: 402 });
+    }
+
+    const { prompt, style, width, height, projectId } = await request.json();
+    if (!prompt) return NextResponse.json({ error: 'Prompt required' }, { status: 400 });
+
+    const { generateImage } = await import('z-ai-web-dev-sdk');
+    const result = await generateImage({
+      prompt: `${prompt}, ${style || 'realistic'} style, high quality`,
+      width: width || 1024,
+      height: height || 1024,
+    });
+
+    const imageUrl = typeof result === 'string' ? result : (result as any).url || (result as any).images?.[0]?.url || null;
+
+    const image = await db.generatedImage.create({
+      data: { userId: session.user.id, prompt, url: imageUrl, style: style || 'realistic', width: width || 1024, height: height || 1024, projectId: projectId || null },
+    });
+
+    await db.user.update({ where: { id: session.user.id }, data: { credits: { decrement: 5 } } });
+    await db.activity.create({ userId: session.user.id, type: 'image_generated', description: `Generated image: "${prompt.slice(0, 50)}"` });
+
+    return NextResponse.json(image, { status: 201 });
+  } catch (error) {
+    console.error('Images POST error:', error);
+    return NextResponse.json({ error: 'Failed to generate image' }, { status: 500 });
+  }
+}
