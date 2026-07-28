@@ -353,6 +353,7 @@ export default function WorkflowsView() {
   const [isBuilderRunning, setIsBuilderRunning] = useState(false);
   const [isRunning, setIsRunning] = useState<string | null>(null);
   const [expandedHistory, setExpandedHistory] = useState<string | null>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Cleanup timeouts on unmount
@@ -707,13 +708,10 @@ export default function WorkflowsView() {
                       </div>
                       <p className="text-sm text-muted-foreground truncate mt-0.5">{wf.description}</p>
                       <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground flex-wrap">
+                        <Badge variant="secondary" className="text-[10px] gap-1 h-5"><Play className="w-2.5 h-2.5" />Ran {wf.runs} times</Badge>
                         <span className="flex items-center gap-1">
                           <GitBranch className="w-3 h-3" />
                           {wf.nodes} nodes
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Play className="w-3 h-3" />
-                          {wf.runs} runs
                         </span>
                         <span className="flex items-center gap-1">
                           <Clock className="w-3 h-3" />
@@ -1203,6 +1201,39 @@ export default function WorkflowsView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ====== Keyboard Shortcuts ====== */}
+      <Card className="border-border/50">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Zap className="w-4 h-4 text-nova" />
+              Keyboard Shortcuts
+            </CardTitle>
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowShortcuts(!showShortcuts)}>
+              {showShortcuts ? 'Hide' : 'Show'}
+            </Button>
+          </div>
+        </CardHeader>
+        {showShortcuts && (
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {[
+                { keys: 'Ctrl+S', label: 'Save' },
+                { keys: 'Ctrl+Z', label: 'Undo' },
+                { keys: 'Ctrl+Shift+Z', label: 'Redo' },
+                { keys: 'Delete', label: 'Remove Node' },
+                { keys: 'Ctrl+A', label: 'Select All' },
+              ].map((shortcut) => (
+                <div key={shortcut.keys} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
+                  <kbd className="px-2 py-0.5 rounded bg-background border border-border text-[10px] font-mono">{shortcut.keys}</kbd>
+                  <span className="text-xs text-muted-foreground">{shortcut.label}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        )}
+      </Card>
     </div>
   );
 }

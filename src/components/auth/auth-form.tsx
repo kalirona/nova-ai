@@ -83,7 +83,7 @@ export function AuthForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background relative overflow-hidden">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-background relative overflow-hidden dot-pattern">
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 -right-40 w-96 h-96 bg-nova/5 rounded-full blur-3xl" />
         <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-nova/3 rounded-full blur-3xl" />
@@ -327,9 +327,13 @@ export function AuthForm() {
           </AnimatePresence>
         </Card>
 
-        <p className="text-center text-xs text-muted-foreground mt-6">
-          By continuing, you agree to our Terms of Service and Privacy Policy
-        </p>
+        <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground/60 mt-6">
+          <a href="#" className="hover:text-nova transition-colors">Terms</a>
+          <span>·</span>
+          <a href="#" className="hover:text-nova transition-colors">Privacy</a>
+          <span>·</span>
+          <a href="#" className="hover:text-nova transition-colors">Docs</a>
+        </div>
       </motion.div>
     </div>
   );

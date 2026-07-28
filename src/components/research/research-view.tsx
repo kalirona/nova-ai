@@ -145,12 +145,14 @@ export default function ResearchView() {
   const [deepQuery, setDeepQuery] = useState('');
   const [deepProgress, setDeepProgress] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [citationMode, setCitationMode] = useState<'summary' | 'detailed' | 'citations'>('summary');
+  const [savedResearches, setSavedResearches] = useState<Array<{ id: string; query: string; timestamp: string }>>([]);
   const [history, setHistory] = useState<ResearchSession[]>([
     { id: 'h1', query: 'Transformer architecture evolution', mode: 'deep', timestamp: '2025-01-12T10:30:00Z', resultCount: 12 },
     { id: 'h2', query: 'RAG best practices 2025', mode: 'quick', timestamp: '2025-01-11T14:20:00Z', resultCount: 8 },
     { id: 'h3', query: 'Prompt engineering techniques', mode: 'quick', timestamp: '2025-01-10T09:15:00Z', resultCount: 6 },
   ]);
-  const [hasSearched, setHasSearched] = useState(true);
+  const [hasSearched, setHasSearched] = useState(false);
   const progressInterval = useRef<ReturnType<typeof setInterval>>();
 
   const handleSearch = () => {
@@ -303,7 +305,7 @@ export default function ResearchView() {
               </Button>
             </div>
             <div className="flex gap-2 mt-3 flex-wrap">
-              {['Latest AI trends', 'RAG best practices', 'Prompt engineering guide', 'MLOps pipeline'].map((s) => (
+              {['Latest AI trends 2026', 'Climate change solutions', 'Quantum computing breakthroughs', 'Space exploration missions', 'RAG best practices'].map((s) => (
                 <Badge
                   key={s}
                   variant="secondary"
@@ -437,12 +439,65 @@ export default function ResearchView() {
 
           {/* Search Results Tab */}
           <TabsContent value="search" className="mt-4 space-y-3">
+            {/* Citation Format Toggle */}
+            {hasSearched && !isSearching && results.length > 0 && (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">View:</span>
+                  {(['summary', 'detailed', 'citations'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => setCitationMode(mode)}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                        citationMode === mode
+                          ? 'bg-nova text-nova-foreground'
+                          : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                      }`}
+                    >
+                      {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1.5"
+                  onClick={() => {
+                    if (query.trim()) {
+                      setSavedResearches((prev) => [
+                        ...prev,
+                        { id: `sr-${Date.now()}`, query: query.trim(), timestamp: new Date().toISOString() },
+                      ]);
+                      toast.success('Research saved!');
+                    }
+                  }}
+                >
+                  <Bookmark className="w-3.5 h-3.5" />
+                  Save Research
+                  {savedResearches.length > 0 && (
+                    <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 ml-1 h-4 border-0">
+                      {savedResearches.length}
+                    </Badge>
+                  )}
+                </Button>
+              </div>
+            )}
             {!hasSearched ? (
               <div className="text-center py-16">
-                <div className="w-16 h-16 rounded-2xl bg-nova/10 flex items-center justify-center mx-auto mb-4">
-                  <FlaskConical className="w-8 h-8 text-nova/50" />
+                {/* Animated sparkles */}
+                <div className="flex items-center justify-center gap-3 mb-6">
+                  {[0, 1, 2].map((i) => (
+                    <motion.div
+                      key={i}
+                      className="w-3 h-3 rounded-full bg-nova"
+                      animate={{ y: [0, -8, 0] }}
+                      transition={{ duration: 2, repeat: Infinity, delay: i * 0.3, ease: 'easeInOut' }}
+                    />
+                  ))}
                 </div>
-                <h3 className="text-lg font-semibold mb-1">Ready to research</h3>
+                <h3 className="text-lg font-semibold mb-1">
+                  <span className="gradient-text">Discover insights with AI-powered research</span>
+                </h3>
                 <p className="text-sm text-muted-foreground max-w-sm mx-auto">
                   Enter a query above or choose a suggested topic to start your AI-powered research. Deep Research mode provides more comprehensive results.
                 </p>
@@ -507,7 +562,7 @@ export default function ResearchView() {
                               {Math.round(result.relevance * 100)}% relevant
                             </Badge>
                           </div>
-                          <p className="text-sm text-muted-foreground line-clamp-2">{result.snippet}</p>
+                          <p className={`text-sm text-muted-foreground ${citationMode === 'summary' ? 'line-clamp-2' : citationMode === 'detailed' ? 'line-clamp-4' : ''}`}>{citationMode === 'citations' ? `${result.snippet} [Source: ${result.source}, ${result.date}]` : result.snippet}</p>
                           <p className="text-xs text-muted-foreground/60 mt-1 truncate flex items-center gap-1">
                             <Globe className="w-2.5 h-2.5" />
                             {result.url}
@@ -539,10 +594,34 @@ export default function ResearchView() {
                     <Sparkles className="w-5 h-5 text-nova" />
                     <CardTitle className="text-lg">AI-Generated Analysis</CardTitle>
                   </div>
-                  <Button variant="outline" size="sm" onClick={exportResults}>
-                    <Copy className="w-3.5 h-3.5 mr-1.5" />
-                    Copy
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1.5"
+                      onClick={() => {
+                        if (query.trim()) {
+                          setSavedResearches((prev) => [
+                            ...prev,
+                            { id: `sr-${Date.now()}`, query: query.trim(), timestamp: new Date().toISOString() },
+                          ]);
+                          toast.success('Analysis saved!');
+                        }
+                      }}
+                    >
+                      <Bookmark className="w-3.5 h-3.5" />
+                      Save Research
+                      {savedResearches.length > 0 && (
+                        <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 ml-1 h-4 border-0">
+                          {savedResearches.length}
+                        </Badge>
+                      )}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={exportResults}>
+                      <Copy className="w-3.5 h-3.5 mr-1.5" />
+                      Copy
+                    </Button>
+                  </div>
                 </div>
                 <CardDescription>Synthesized from {results.length} sources</CardDescription>
               </CardHeader>

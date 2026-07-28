@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import {
   Plus, MessageSquare, Pin, Trash2, Search, Send, Paperclip,
   Copy, Check, RotateCcw, Sparkles, MoreHorizontal, X, ChevronLeft,
-  Square, ArrowDown, Zap, Star, Code, BookOpen, Lightbulb,
+  Square, ArrowDown, Zap, Star, Code, BookOpen, Lightbulb, Download,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -143,26 +143,22 @@ function generateSuggestions(content: string, userMessage?: string): string[] {
   const lower = content.toLowerCase();
   const suggestions: string[] = [];
 
-  // Code-related suggestions
   if (lower.includes('```') || lower.includes('function') || lower.includes('const ') || lower.includes('class ')) {
     suggestions.push('Can you explain this code step by step?');
     suggestions.push('What are the edge cases I should handle?');
     suggestions.push('Can you add error handling to this code?');
   }
-  // Writing-related
   else if (lower.includes('here is') || lower.includes('here\'s') || lower.includes('draft') || lower.includes('article') || lower.includes('email')) {
     suggestions.push('Can you make it more concise?');
     suggestions.push('Add more specific examples');
     suggestions.push('Rewrite in a different tone');
   }
-  // Explanatory
   else if (lower.includes('therefore') || lower.includes('because') || lower.includes('first') || lower.includes('important')) {
     suggestions.push('Can you simplify this further?');
     suggestions.push('What are the key takeaways?');
     suggestions.push('Can you provide an example?');
   }
 
-  // Fill with generic suggestions if not enough
   const genericSuggestions = [
     'Tell me more about this',
     'How can I apply this in practice?',
@@ -177,7 +173,6 @@ function generateSuggestions(content: string, userMessage?: string): string[] {
     suggestions.push(remaining[suggestions.length % remaining.length]);
   }
 
-  // If user message was a question, add follow-up
   if (userMessage && userMessage.includes('?')) {
     const followUps = [
       'Can you give me a concrete example?',
@@ -214,6 +209,7 @@ export function ChatView() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [lastAssistantContent, setLastAssistantContent] = useState('');
   const [lastUserMessage, setLastUserMessage] = useState('');
+  const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<string>>(new Set());
 
   // Current model info
   const currentModelInfo = useMemo(
@@ -230,6 +226,16 @@ export function ChatView() {
     return Math.ceil(input.length / 4);
   }, [input]);
 
+  // Pinned messages count
+  const pinnedCount = pinnedMessageIds.size;
+
+  // Current chat title for export
+  const currentChatTitle = useMemo(() => {
+    if (!selectedChatId) return 'chat';
+    const chat = chats.find(c => c.id === selectedChatId);
+    return chat?.title || 'chat';
+  }, [selectedChatId, chats]);
+
   // Load chats list
   const loadChats = useCallback(() => {
     fetch(`/api/chats${selectedProjectId ? `?projectId=${selectedProjectId}` : ''}`, { headers: authHeaders() })
@@ -244,7 +250,6 @@ export function ChatView() {
       .then((r) => r.json())
       .then((data) => {
         setMessages(data.messages || []);
-        // Generate suggestions from last assistant message
         const msgs = data.messages || [];
         const lastAssistant = [...msgs].reverse().find((m: Message) => m.role === 'assistant');
         const lastUser = [...msgs].reverse().find((m: Message) => m.role === 'user');
@@ -277,7 +282,7 @@ export function ChatView() {
   useEffect(() => { loadChats(); }, [loadChats]);
   useEffect(() => {
     if (selectedChatId) loadMessages(selectedChatId);
-    else { setMessages([]); setSuggestions([]); setLastAssistantContent(''); }
+    else { setMessages([]); setSuggestions([]); setLastAssistantContent(''); setPinnedMessageIds(new Set()); }
   }, [selectedChatId, loadMessages]);
 
   // Auto-scroll to bottom
@@ -335,7 +340,6 @@ export function ChatView() {
     setInput('');
     setSuggestions([]);
 
-    // Reset textarea height
     if (inputRef.current) {
       inputRef.current.style.height = 'auto';
     }
@@ -394,9 +398,8 @@ export function ChatView() {
         tokens: null, model: currentModel, createdAt: new Date().toISOString(), chatId: chatId || '',
       }]);
       setStreamContent('');
-      loadChats(); // Refresh titles
+      loadChats();
 
-      // Generate suggested replies
       if (full) {
         setLastAssistantContent(full);
         const newSuggestions = generateSuggestions(full, content);
@@ -412,10 +415,58 @@ export function ChatView() {
     }
   };
 
+  const regenerateLastMessage = () => {
+    // Find last user message and remove the last assistant message, then re-send
+    setMessages((prev) => {
+      const lastIdx = [...prev].reverse().findIndex((m) => m.role === 'assistant');
+      if (lastIdx === -1) return prev;
+      return prev.slice(0, prev.length - 1 - lastIdx);
+    });
+    // Re-send the last user message
+    if (lastUserMessage) {
+      setTimeout(() => sendMessage(lastUserMessage), 100);
+    }
+  };
+
+  const togglePinMessage = (messageId: string) => {
+    setPinnedMessageIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(messageId)) {
+        next.delete(messageId);
+      } else {
+        next.add(messageId);
+      }
+      return next;
+    });
+  };
+
   const deleteChat = async (id: string) => {
     await fetch(`/api/chats/${id}`, { method: 'DELETE', headers: authHeaders() });
     setChats((prev) => prev.filter((c) => c.id !== id));
     if (selectedChatId === id) { setSelectedChatId(null); setMessages([]); setSuggestions([]); }
+  };
+
+  const exportChat = () => {
+    if (messages.length === 0) {
+      toast.error('No messages to export');
+      return;
+    }
+    let md = `# ${currentChatTitle}\n\n`;
+    md += `Exported from Nova AI Workspace\n\n---\n\n`;
+    for (const msg of messages) {
+      const role = msg.role === 'user' ? '**You**' : '**Nova AI**';
+      md += `### ${role}\n\n${msg.content}\n\n---\n\n`;
+    }
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${currentChatTitle}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success('Chat exported');
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -426,9 +477,16 @@ export function ChatView() {
     setInput(suggestion);
     setSuggestions([]);
     inputRef.current?.focus();
-    // Auto-send the suggestion
     sendMessage(suggestion);
   };
+
+  // Find last assistant message index for regenerate button
+  const lastAssistantMsgIndex = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'assistant') return i;
+    }
+    return -1;
+  }, [messages]);
 
   return (
     <div className="flex-1 flex h-screen overflow-hidden">
@@ -459,7 +517,6 @@ export function ChatView() {
               </div>
               <ScrollArea className="flex-1 px-2">
                 {chats.length === 0 ? (
-                  /* Empty chat list illustration */
                   <div className="flex flex-col items-center justify-center py-16 px-4">
                     <motion.div
                       initial={{ opacity: 0, scale: 0.8 }}
@@ -561,6 +618,13 @@ export function ChatView() {
             </Select>
           </div>
           <div className="flex items-center gap-1.5">
+            {/* Pinned messages badge */}
+            {pinnedCount > 0 && (
+              <Badge variant="outline" className="text-[10px] h-6 px-2 gap-1 font-medium border-amber-400/30 bg-amber-400/5 text-amber-600">
+                <Star className="w-3 h-3" />
+                {pinnedCount} pinned
+              </Badge>
+            )}
             {/* Prominent model badge */}
             {currentModelInfo && (
               <Badge className={`text-[10px] h-6 px-2.5 gap-1.5 font-medium border ${
@@ -570,6 +634,22 @@ export function ChatView() {
                 <Sparkles className="w-3 h-3" />
                 {currentModelInfo.name}
               </Badge>
+            )}
+            {/* Export chat button */}
+            {selectedChatId && messages.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="w-8 h-8 text-muted-foreground hover:text-foreground"
+                    onClick={exportChat}
+                  >
+                    <Download className="w-4 h-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="text-xs">Export as Markdown</TooltipContent>
+              </Tooltip>
             )}
           </div>
         </div>
@@ -582,7 +662,6 @@ export function ChatView() {
                 <p className="text-sm text-muted-foreground">Loading...</p>
               </div>
             ) : !selectedChatId ? (
-              /* Enhanced empty state with animated sparkles */
               <div className="flex flex-col items-center justify-center h-full px-4 py-8 relative">
                 <FloatingSparkles />
                 <motion.div
@@ -686,11 +765,18 @@ export function ChatView() {
               </div>
             ) : (
               <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
-                {messages.map((msg) => (
-                  <MessageBubble key={msg.id} message={msg} />
+                {messages.map((msg, idx) => (
+                  <MessageBubble
+                    key={msg.id}
+                    message={msg}
+                    isLastAssistant={idx === lastAssistantMsgIndex && !streaming}
+                    isPinned={pinnedMessageIds.has(msg.id)}
+                    onTogglePin={() => togglePinMessage(msg.id)}
+                    onRegenerate={regenerateLastMessage}
+                  />
                 ))}
 
-                {/* Suggested replies - show after streaming completes */}
+                {/* Suggested replies */}
                 <AnimatePresence>
                   {!streaming && suggestions.length > 0 && (
                     <motion.div
@@ -716,7 +802,7 @@ export function ChatView() {
                   )}
                 </AnimatePresence>
 
-                {/* Typing indicator: show when streaming but no content yet */}
+                {/* Typing indicator */}
                 {streaming && !streamContent && <TypingIndicator />}
                 {streamContent && (
                   <div className="flex gap-3">
@@ -771,20 +857,27 @@ export function ChatView() {
                 </TooltipTrigger>
                 <TooltipContent side="top" className="text-xs">Attach file</TooltipContent>
               </Tooltip>
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Send a message..."
-                rows={1}
-                maxLength={10000}
-                className="flex-1 resize-none bg-transparent text-sm outline-none px-2 py-1.5 min-h-[36px] max-h-[120px]"
-                style={{ height: 'auto', minHeight: '36px' }}
-                onInput={(e) => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; }}
-              />
+              <div className="flex-1 relative">
+                <textarea
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Send a message..."
+                  rows={1}
+                  maxLength={10000}
+                  className="w-full resize-none bg-transparent text-sm outline-none px-2 py-1.5 min-h-[36px] max-h-[120px]"
+                  style={{ height: 'auto', minHeight: '36px' }}
+                  onInput={(e) => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; }}
+                />
+                {/* Character counter */}
+                {input.length > 0 && (
+                  <span className={`absolute bottom-1 right-1 text-[10px] pointer-events-none ${input.length > 2000 ? 'text-rose-500' : 'text-muted-foreground/50'}`}>
+                    {input.length.toLocaleString()} chars
+                  </span>
+                )}
+              </div>
               {streaming ? (
-                /* Stop generating button */
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -834,7 +927,15 @@ export function ChatView() {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+interface MessageBubbleProps {
+  message: Message;
+  isLastAssistant?: boolean;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  onRegenerate?: () => void;
+}
+
+function MessageBubble({ message, isLastAssistant, isPinned, onTogglePin, onRegenerate }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === 'user';
   const isSystem = message.role === 'system';
@@ -845,7 +946,7 @@ function MessageBubble({ message }: { message: Message }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // System message - centered, muted style
+  // System message
   if (isSystem) {
     return (
       <motion.div
@@ -874,12 +975,48 @@ function MessageBubble({ message }: { message: Message }) {
       <div className={`flex-1 min-w-0 ${isUser ? 'flex flex-col items-end' : ''}`}>
         <div className={`text-xs font-medium mb-1 ${isUser ? 'text-right' : ''}`}>{isUser ? 'You' : 'Nova AI'}</div>
         {isUser ? (
-          <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%] bg-gradient-to-br from-nova/10 to-nova/5 border border-nova/10">
+          <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%] bg-gradient-to-br from-nova/[0.08] to-nova/[0.03] border border-nova/10 border-l-2 border-l-nova/30">
             <p className="whitespace-pre-wrap">{message.content}</p>
           </div>
         ) : (
           <div className="group relative">
-            <div className="prose-nova text-sm border-l-2 border-nova/20 pl-4">
+            {/* Regenerate button - only on last assistant message */}
+            {isLastAssistant && onRegenerate && (
+              <div className="absolute -top-2 right-0 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="w-7 h-7 text-muted-foreground hover:text-foreground"
+                      onClick={onRegenerate}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="text-xs">Regenerate response</TooltipContent>
+                </Tooltip>
+              </div>
+            )}
+            {/* Pin/Bookmark button */}
+            {onTogglePin && (
+              <div className={`absolute -top-2 ${isLastAssistant ? 'right-9' : 'right-0'} opacity-0 group-hover:opacity-100 transition-opacity z-10`}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className={`w-7 h-7 ${isPinned ? 'text-amber-500 hover:text-amber-600' : 'text-muted-foreground hover:text-foreground'}`}
+                      onClick={onTogglePin}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="text-xs">{isPinned ? 'Unpin message' : 'Pin message'}</TooltipContent>
+                </Tooltip>
+              </div>
+            )}
+            <div className={`prose-nova text-sm border-l-2 ${isPinned ? 'border-l-amber-400/50' : 'border-l-nova/20'} pl-4 rounded-r-lg hover:bg-muted/30 transition-colors duration-150 py-1 -my-1 px-2`}>
               <ReactMarkdown
                 components={{
                   code({ className, children, ...props }) {

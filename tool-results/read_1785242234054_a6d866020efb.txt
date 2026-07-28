@@ -1,0 +1,640 @@
+   354→const CATEGORIES = [
+   355→  { id: 'all', label: 'All', icon: Grid3X3 },
+   356→  { id: 'agent', label: 'Agents', icon: Bot },
+   357→  { id: 'tool', label: 'Tools', icon: Zap },
+   358→  { id: 'template', label: 'Templates', icon: FileText },
+   359→  { id: 'integration', label: 'Integrations', icon: Code },
+   360→];
+   361→
+   362→// ─── Star Rating Component ──────────────────────────────────────────────────
+   363→
+   364→function StarRating({ rating, onRate, size = 'sm' }: { rating: number; onRate?: (r: number) => void; size?: 'sm' | 'md' }) {
+   365→  const [hovered, setHovered] = useState(0);
+   366→  const iconClass = size === 'sm' ? 'w-3 h-3' : 'w-4 h-4';
+   367→
+   368→  return (
+   369→    <div className="flex items-center gap-0.5">
+   370→      {[1, 2, 3, 4, 5].map((star) => (
+   371→        <button
+   372→          key={star}
+   373→          type="button"
+   374→          className={`${onRate ? 'cursor-pointer hover:scale-110' : 'cursor-default'} transition-transform p-0`}
+   375→          onMouseEnter={() => onRate && setHovered(star)}
+   376→          onMouseLeave={() => onRate && setHovered(0)}
+   377→          onClick={() => onRate?.(star)}
+   378→          aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+   379→        >
+   380→          <Star
+   381→            className={`${iconClass} transition-colors ${
+   382→              star <= (hovered || rating)
+   383→                ? 'text-amber-500 fill-amber-500'
+   384→                : 'text-muted-foreground/30'
+   385→            }`}
+   386→          />
+   387→        </button>
+   388→      ))}
+   389→    </div>
+   390→  );
+   391→}
+   392→
+   393→// ─── Main Component ─────────────────────────────────────────────────────────
+   394→
+   395→export default function MarketplaceView() {
+   396→  const [items, setItems] = useState<MarketplaceItem[]>(MARKETPLACE_ITEMS);
+   397→  const [search, setSearch] = useState('');
+   398→  const [category, setCategory] = useState('all');
+   399→  const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
+   400→  const [showDetail, setShowDetail] = useState(false);
+   401→  const [sortBy, setSortBy] = useState<'popular' | 'newest' | 'rating'>('popular');
+   402→  const [activeTab, setActiveTab] = useState<'all' | 'trending' | 'new' | 'installed'>('all');
+   403→  const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
+   404→  const [ratingFilter, setRatingFilter] = useState<'all' | '4+' | '4.5+'>('all');
+   405→
+   406→  const featuredItem = useMemo(
+   407→    () => items.find((i) => i.featured && !i.installed) || items[0],
+   408→    [items]
+   409→  );
+   410→
+   411→  const filtered = useMemo(() => {
+   412→    let result = [...items];
+   413→
+   414→    // Tab filter
+   415→    if (activeTab === 'trending') {
+   416→      result = result.filter((i) => i.downloads >= 2000);
+   417→    } else if (activeTab === 'new') {
+   418→      const weekAgo = new Date();
+   419→      weekAgo.setDate(weekAgo.getDate() - 14);
+   420→      result = result.filter((i) => new Date(i.updatedAt) >= weekAgo);
+   421→    } else if (activeTab === 'installed') {
+   422→      result = result.filter((i) => i.installed);
+   423→    }
+   424→
+   425→    // Search
+   426→    if (search) {
+   427→      const q = search.toLowerCase();
+   428→      result = result.filter(
+   429→        (item) =>
+   430→          item.name.toLowerCase().includes(q) ||
+   431→          item.description.toLowerCase().includes(q) ||
+   432→          item.tags.some((t) => t.toLowerCase().includes(q)) ||
+   433→          item.author.toLowerCase().includes(q)
+   434→      );
+   435→    }
+   436→
+   437→    // Category
+   438→    if (category !== 'all') {
+   439→      result = result.filter((item) => item.category === category);
+   440→    }
+   441→
+   442→    // Price filter
+   443→    if (priceFilter !== 'all') {
+   444→      result = result.filter((item) => item.price === priceFilter);
+   445→    }
+   446→
+   447→    // Rating filter
+   448→    if (ratingFilter === '4+') {
+   449→      result = result.filter((item) => item.rating >= 4);
+   450→    } else if (ratingFilter === '4.5+') {
+   451→      result = result.filter((item) => item.rating >= 4.5);
+   452→    }
+   453→
+   454→    // Sort
+   455→    if (sortBy === 'popular') result.sort((a, b) => b.downloads - a.downloads);
+   456→    else if (sortBy === 'rating') result.sort((a, b) => b.rating - a.rating);
+   457→    else if (sortBy === 'newest') result.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+   458→
+   459→    return result;
+   460→  }, [items, search, category, sortBy, activeTab, priceFilter, ratingFilter]);
+   461→
+   462→  const handleInstall = (id: string) => {
+   463→    setItems((prev) =>
+   464→      prev.map((item) =>
+   465→        item.id === id
+   466→          ? { ...item, installed: !item.installed, downloads: item.installed ? item.downloads - 1 : item.downloads + 1 }
+   467→          : item
+   468→      )
+   469→    );
+   470→    const item = items.find((i) => i.id === id);
+   471→    if (selectedItem?.id === id) {
+   472→      setSelectedItem((prev) => (prev ? { ...prev, installed: !prev.installed } : null));
+   473→    }
+   474→    toast.success(item?.installed ? `${item?.name} removed` : `${item?.name} installed successfully!`);
+   475→  };
+   476→
+   477→  const openDetail = (item: MarketplaceItem) => {
+   478→    setSelectedItem(item);
+   479→    setShowDetail(true);
+   480→  };
+   481→
+   482→  const handleRate = (itemId: string, rating: number) => {
+   483→    setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, userRating: rating } : item)));
+   484→    if (selectedItem?.id === itemId) {
+   485→      setSelectedItem((prev) => (prev ? { ...prev, userRating: rating } : null));
+   486→    }
+   487→    toast.success(`Rated ${rating} star${rating > 1 ? 's' : ''}!`);
+   488→  };
+   489→
+   490→  return (
+   491→    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+   492→      {/* Header */}
+   493→      <motion.div
+   494→        initial={{ opacity: 0, y: -10 }}
+   495→        animate={{ opacity: 1, y: 0 }}
+   496→        className="flex items-center justify-between"
+   497→      >
+   498→        <div>
+   499→          <h1 className="text-2xl font-bold tracking-tight">Marketplace</h1>
+   500→          <p className="text-muted-foreground mt-1">
+   501→            Discover agents, tools, and templates to supercharge your workflow
+   502→          </p>
+   503→        </div>
+   504→        <Badge variant="outline" className="gap-1.5 px-3 py-1.5">
+   505→          <Store className="w-3.5 h-3.5" />
+   506→          {items.length} items
+   507→        </Badge>
+   508→      </motion.div>
+   509→
+   510→      {/* Featured Banner */}
+   511→      {featuredItem && (
+   512→        <motion.div
+   513→          initial={{ opacity: 0, y: 10 }}
+   514→          animate={{ opacity: 1, y: 0 }}
+   515→          transition={{ delay: 0.05 }}
+   516→        >
+   517→          <Card
+   518→            className="relative overflow-hidden border-0 cursor-pointer group"
+   519→            onClick={() => openDetail(featuredItem)}
+   520→          >
+   521→            <div className="absolute inset-0 bg-gradient-to-r from-nova/90 via-nova/70 to-nova/40" />
+   522→            <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_50%,rgba(255,255,255,0.1),transparent)]" />
+   523→            <CardContent className="relative p-6 md:p-8">
+   524→              <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
+   525→                <div className="p-4 rounded-2xl bg-white/20 backdrop-blur-sm shadow-lg shrink-0">
+   526→                  <featuredItem.icon className="w-8 h-8 text-nova-foreground" />
+   527→                </div>
+   528→                <div className="flex-1 min-w-0">
+   529→                  <div className="flex items-center gap-2 mb-1">
+   530→                    <Badge className="bg-white/20 text-nova-foreground text-[10px] px-2 py-0 border-0 backdrop-blur-sm">
+   531→                      <Flame className="w-3 h-3 mr-1" />
+   532→                      Featured
+   533→                    </Badge>
+   534→                    {featuredItem.price === 'paid' && (
+   535→                      <Badge className="bg-white/20 text-nova-foreground text-[10px] px-2 py-0 border-0 backdrop-blur-sm">
+   536→                        <DollarSign className="w-3 h-3 mr-1" />
+   537→                        {featuredItem.priceAmount}
+   538→                      </Badge>
+   539→                    )}
+   540→                  </div>
+   541→                  <h2 className="text-xl md:text-2xl font-bold text-nova-foreground">{featuredItem.name}</h2>
+   542→                  <p className="text-sm text-nova-foreground/80 mt-1 line-clamp-2 max-w-2xl">
+   543→                    {featuredItem.description}
+   544→                  </p>
+   545→                  <div className="flex items-center gap-4 mt-3 text-nova-foreground/70">
+   546→                    <span className="flex items-center gap-1 text-sm">
+   547→                      <Star className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+   548→                      {featuredItem.rating}
+   549→                    </span>
+   550→                    <span className="text-sm">by {featuredItem.author}</span>
+   551→                    <span className="text-sm">{featuredItem.downloads.toLocaleString()} downloads</span>
+   552→                  </div>
+   553→                </div>
+   554→                <div className="shrink-0 flex flex-col items-end gap-3">
+   555→                  <div className="hidden md:flex gap-6 text-center text-nova-foreground">
+   556→                    <div>
+   557→                      <p className="text-2xl font-bold">{items.length}</p>
+   558→                      <p className="text-xs opacity-70">Listings</p>
+   559→                    </div>
+   560→                    <div>
+   561→                      <p className="text-2xl font-bold">
+   562→                        {items.reduce((a, b) => a + b.downloads, 0).toLocaleString()}
+   563→                      </p>
+   564→                      <p className="text-xs opacity-70">Downloads</p>
+   565→                    </div>
+   566→                  </div>
+   567→                  <Button
+   568→                    className="bg-nova-foreground/20 hover:bg-nova-foreground/30 text-nova-foreground backdrop-blur-sm border border-nova-foreground/20"
+   569→                    onClick={(e) => {
+   570→                      e.stopPropagation();
+   571→                      openDetail(featuredItem);
+   572→                    }}
+   573→                  >
+   574→                    Learn More
+   575→                    <ChevronRight className="w-4 h-4 ml-1" />
+   576→                  </Button>
+   577→                </div>
+   578→              </div>
+   579→            </CardContent>
+   580→          </Card>
+   581→        </motion.div>
+   582→      )}
+   583→
+   584→      {/* Search + Filters Row */}
+   585→      <motion.div
+   586→        initial={{ opacity: 0, y: 10 }}
+   587→        animate={{ opacity: 1, y: 0 }}
+   588→        transition={{ delay: 0.1 }}
+   589→        className="space-y-3"
+   590→      >
+   591→        <div className="flex flex-col sm:flex-row gap-3">
+   592→          <div className="relative flex-1">
+   593→            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+   594→            <Input
+   595→              placeholder="Search agents, tools, templates..."
+   596→              value={search}
+   597→              onChange={(e) => setSearch(e.target.value)}
+   598→              className="pl-10"
+   599→            />
+   600→          </div>
+   601→          <div className="flex gap-2 flex-wrap">
+   602→            {/* Price filter */}
+   603→            <Select value={priceFilter} onValueChange={(v) => setPriceFilter(v as 'all' | 'free' | 'paid')}>
+   604→              <SelectTrigger className="w-[110px] h-9 text-xs">
+   605→                <DollarSign className="w-3 h-3 mr-1" />
+   606→                <SelectValue />
+   607→              </SelectTrigger>
+   608→              <SelectContent>
+   609→                <SelectItem value="all">All Prices</SelectItem>
+   610→                <SelectItem value="free">Free</SelectItem>
+   611→                <SelectItem value="paid">Paid</SelectItem>
+   612→              </SelectContent>
+   613→            </Select>
+   614→
+   615→            {/* Rating filter */}
+   616→            <Select value={ratingFilter} onValueChange={(v) => setRatingFilter(v as 'all' | '4+' | '4.5+')}>
+   617→              <SelectTrigger className="w-[120px] h-9 text-xs">
+   618→                <Star className="w-3 h-3 mr-1" />
+   619→                <SelectValue />
+   620→              </SelectTrigger>
+   621→              <SelectContent>
+   622→                <SelectItem value="all">All Ratings</SelectItem>
+   623→                <SelectItem value="4+">4+ Stars</SelectItem>
+   624→                <SelectItem value="4.5+">4.5+ Stars</SelectItem>
+   625→              </SelectContent>
+   626→            </Select>
+   627→
+   628→            {/* Sort */}
+   629→            {(['popular', 'newest', 'rating'] as const).map((s) => (
+   630→              <Button
+   631→                key={s}
+   632→                variant={sortBy === s ? 'default' : 'outline'}
+   633→                size="sm"
+   634→                className="h-9 text-xs capitalize"
+   635→                onClick={() => setSortBy(s)}
+   636→              >
+   637→                {s === 'popular' && <TrendingUp className="w-3 h-3 mr-1.5" />}
+   638→                {s === 'rating' && <Star className="w-3 h-3 mr-1.5" />}
+   639→                {s === 'newest' && <Sparkle className="w-3 h-3 mr-1.5" />}
+   640→                {s}
+   641→              </Button>
+   642→            ))}
+   643→          </div>
+   644→        </div>
+   645→
+   646→        {/* Tab bar: All / Trending / New Arrivals / My Installations */}
+   647→        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+   648→          {([
+   649→            { id: 'all' as const, label: 'All', icon: Grid3X3 },
+   650→            { id: 'trending' as const, label: 'Trending', icon: TrendingUp },
+   651→            { id: 'new' as const, label: 'New Arrivals', icon: Sparkle },
+   652→            { id: 'installed' as const, label: 'My Installations', icon: Package },
+   653→          ]).map((tab) => (
+   654→            <Button
+   655→              key={tab.id}
+   656→              variant={activeTab === tab.id ? 'default' : 'outline'}
+   657→              size="sm"
+   658→              className="gap-1.5 shrink-0 text-xs h-8"
+   659→              onClick={() => setActiveTab(tab.id)}
+   660→            >
+   661→              <tab.icon className="w-3.5 h-3.5" />
+   662→              {tab.label}
+   663→              {tab.id === 'installed' && items.filter((i) => i.installed).length > 0 && (
+   664→                <Badge variant="secondary" className="text-[9px] px-1.5 py-0 ml-0.5 h-4">
+   665→                  {items.filter((i) => i.installed).length}
+   666→                </Badge>
+   667→              )}
+   668→            </Button>
+   669→          ))}
+   670→
+   671→          <Separator orientation="vertical" className="h-6 mx-1" />
+   672→
+   673→          {/* Category filters */}
+   674→          {CATEGORIES.map((cat) => (
+   675→            <Button
+   676→              key={cat.id}
+   677→              variant={category === cat.id ? 'secondary' : 'ghost'}
+   678→              size="sm"
+   679→              className="gap-1.5 shrink-0 text-xs h-8"
+   680→              onClick={() => setCategory(cat.id)}
+   681→            >
+   682→              <cat.icon className="w-3 h-3" />
+   683→              {cat.label}
+   684→            </Button>
+   685→          ))}
+   686→        </div>
+   687→      </motion.div>
+   688→
+   689→      {/* Results count */}
+   690→      <div className="flex items-center justify-between">
+   691→        <p className="text-xs text-muted-foreground">
+   692→          Showing {filtered.length} of {items.length} items
+   693→        </p>
+   694→        {(search || priceFilter !== 'all' || ratingFilter !== 'all' || category !== 'all' || activeTab !== 'all') && (
+   695→          <Button
+   696→            variant="ghost"
+   697→            size="sm"
+   698→            className="text-xs h-7"
+   699→            onClick={() => {
+   700→              setSearch('');
+   701→              setPriceFilter('all');
+   702→              setRatingFilter('all');
+   703→              setCategory('all');
+   704→              setActiveTab('all');
+   705→            }}
+   706→          >
+   707→            Clear Filters
+   708→          </Button>
+   709→        )}
+   710→      </div>
+   711→
+   712→      {/* Grid */}
+   713→      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+   714→        <AnimatePresence mode="popLayout">
+   715→          {filtered.map((item, i) => (
+   716→            <motion.div
+   717→              key={item.id}
+   718→              layout
+   719→              initial={{ opacity: 0, y: 10 }}
+   720→              animate={{ opacity: 1, y: 0 }}
+   721→              exit={{ opacity: 0, scale: 0.95 }}
+   722→              transition={{ delay: 0.1 + i * 0.03 }}
+   723→              whileHover={{ y: -2 }}
+   724→            >
+   725→              <Card
+   726→                className="h-full hover:shadow-lg transition-all cursor-pointer group"
+   727→                onClick={() => openDetail(item)}
+   728→              >
+   729→                <CardHeader className="pb-3">
+   730→                  <div className="flex items-start justify-between">
+   731→                    <div className="flex items-center gap-3">
+   732→                      <div className={`p-2.5 rounded-xl ${item.color}`}>
+   733→                        <item.icon className="w-5 h-5" />
+   734→                      </div>
+   735→                      <div>
+   736→                        <CardTitle className="text-base flex items-center gap-2">
+   737→                          {item.name}
+   738→                          {item.featured && (
+   739→                            <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 border-0">
+   740→                              Featured
+   741→                            </Badge>
+   742→                          )}
+   743→                          {item.price === 'paid' && (
+   744→                            <Badge variant="outline" className="text-[9px] px-1.5 py-0 text-amber-600 border-amber-500/30">
+   745→                              <DollarSign className="w-2.5 h-2.5 mr-0.5" />
+   746→                              {item.priceAmount}
+   747→                            </Badge>
+   748→                          )}
+   749→                        </CardTitle>
+   750→                        <CardDescription className="text-xs">by {item.author}</CardDescription>
+   751→                      </div>
+   752→                    </div>
+   753→                    {item.installed && (
+   754→                      <Badge variant="secondary" className="text-[10px] shrink-0">
+   755→                        <Check className="w-3 h-3 mr-1" /> Installed
+   756→                      </Badge>
+   757→                    )}
+   758→                  </div>
+   759→                </CardHeader>
+   760→                <CardContent className="pb-3">
+   761→                  <p className="text-sm text-muted-foreground line-clamp-2">{item.description}</p>
+   762→                  <div className="flex flex-wrap gap-1 mt-3">
+   763→                    {item.tags.map((tag) => (
+   764→                      <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0">
+   765→                        {tag}
+   766→                      </Badge>
+   767→                    ))}
+   768→                  </div>
+   769→                  {/* Rating stars */}
+   770→                  <div className="flex items-center gap-2 mt-3">
+   771→                    <StarRating rating={item.userRating || Math.round(item.rating)} onRate={(r) => handleRate(item.id, r)} />
+   772→                    <span className="text-xs text-muted-foreground">{item.rating}</span>
+   773→                    <span className="text-xs text-muted-foreground">({item.stars})</span>
+   774→                  </div>
+   775→                </CardContent>
+   776→                <CardFooter className="pt-0">
+   777→                  <div className="flex items-center justify-between w-full">
+   778→                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+   779→                      <span className="flex items-center gap-1">
+   780→                        <Download className="w-3 h-3" />
+   781→                        {item.downloads.toLocaleString()}
+   782→                      </span>
+   783→                      <span className="flex items-center gap-1">
+   784→                        <Clock className="w-3 h-3" />
+   785→                        {new Date(item.updatedAt).toLocaleDateString()}
+   786→                      </span>
+   787→                    </div>
+   788→                    <Button
+   789→                      size="sm"
+   790→                      variant={item.installed ? 'outline' : 'default'}
+   791→                      className={
+   792→                        item.installed ? '' : 'bg-nova hover:bg-nova/90 text-nova-foreground'
+   793→                      }
+   794→                      onClick={(e) => {
+   795→                        e.stopPropagation();
+   796→                        handleInstall(item.id);
+   797→                      }}
+   798→                    >
+   799→                      {item.installed ? (
+   800→                        'Remove'
+   801→                      ) : (
+   802→                        <>
+   803→                          <Download className="w-3.5 h-3.5 mr-1" />
+   804→                          Install
+   805→                        </>
+   806→                      )}
+   807→                    </Button>
+   808→                  </div>
+   809→                </CardFooter>
+   810→              </Card>
+   811→            </motion.div>
+   812→          ))}
+   813→        </AnimatePresence>
+   814→      </div>
+   815→
+   816→      {filtered.length === 0 && (
+   817→        <motion.div
+   818→          initial={{ opacity: 0 }}
+   819→          animate={{ opacity: 1 }}
+   820→          className="text-center py-12"
+   821→        >
+   822→          <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
+   823→            <Store className="w-8 h-8 text-muted-foreground/50" />
+   824→          </div>
+   825→          <h3 className="font-medium">No items found</h3>
+   826→          <p className="text-sm text-muted-foreground mt-1">Try adjusting your search or filters</p>
+   827→        </motion.div>
+   828→      )}
+   829→
+   830→      {/* Detail Modal */}
+   831→      <Dialog open={showDetail} onOpenChange={setShowDetail}>
+   832→        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+   833→          {selectedItem && (
+   834→            <>
+   835→              <DialogHeader>
+   836→                <div className="flex items-start gap-4">
+   837→                  <div className={`p-4 rounded-xl ${selectedItem.color} shrink-0`}>
+   838→                    <selectedItem.icon className="w-7 h-7" />
+   839→                  </div>
+   840→                  <div className="min-w-0 flex-1">
+   841→                    <div className="flex items-center gap-2 flex-wrap">
+   842→                      <DialogTitle className="text-lg">{selectedItem.name}</DialogTitle>
+   843→                      {selectedItem.featured && (
+   844→                        <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 border-0">
+   845→                          Featured
+   846→                        </Badge>
+   847→                      )}
+   848→                    </div>
+   849→                    <DialogDescription className="mt-1">
+   850→                      by {selectedItem.author} · v{selectedItem.version}
+   851→                    </DialogDescription>
+   852→                    <div className="flex items-center gap-3 mt-2">
+   853→                      <StarRating rating={Math.round(selectedItem.rating)} onRate={(r) => handleRate(selectedItem.id, r)} size="md" />
+   854→                      <span className="text-sm font-medium">{selectedItem.rating}</span>
+   855→                      <span className="text-xs text-muted-foreground">({selectedItem.stars} ratings)</span>
+   856→                      {selectedItem.price === 'paid' && (
+   857→                        <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/30 ml-2">
+   858→                          <DollarSign className="w-3 h-3 mr-0.5" />
+   859→                          {selectedItem.priceAmount}
+   860→                        </Badge>
+   861→                      )}
+   862→                    </div>
+   863→                  </div>
+   864→                </div>
+   865→              </DialogHeader>
+   866→
+   867→              <div className="space-y-5 mt-2">
+   868→                {/* Description */}
+   869→                <div>
+   870→                  <h4 className="text-sm font-semibold mb-2">About</h4>
+   871→                  <p className="text-sm text-muted-foreground leading-relaxed">
+   872→                    {selectedItem.longDescription}
+   873→                  </p>
+   874→                </div>
+   875→
+   876→                {/* Stats */}
+   877→                <div className="grid grid-cols-4 gap-3">
+   878→                  {[
+   879→                    { label: 'Downloads', value: selectedItem.downloads.toLocaleString(), icon: Download },
+   880→                    { label: 'Rating', value: selectedItem.rating.toString(), icon: Star },
+   881→                    { label: 'Stars', value: selectedItem.stars.toString(), icon: ThumbsUp },
+   882→                    { label: 'Version', value: selectedItem.version, icon: Shield },
+   883→                  ].map((stat) => (
+   884→                    <div key={stat.label} className="text-center p-3 rounded-lg bg-muted/50">
+   885→                      <stat.icon className="w-4 h-4 mx-auto text-muted-foreground mb-1" />
+   886→                      <p className="text-base font-bold">{stat.value}</p>
+   887→                      <p className="text-[10px] text-muted-foreground">{stat.label}</p>
+   888→                    </div>
+   889→                  ))}
+   890→                </div>
+   891→
+   892→                {/* Screenshots Placeholder */}
+   893→                <div>
+   894→                  <h4 className="text-sm font-semibold mb-2">Screenshots</h4>
+   895→                  <div className="grid grid-cols-3 gap-2">
+   896→                    {[1, 2, 3].map((n) => (
+   897→                      <div
+   898→                        key={n}
+   899→                        className="aspect-video rounded-lg bg-muted/50 flex items-center justify-center border border-dashed border-border/50"
+   900→                      >
+   901→                        <div className="text-center">
+   902→                          <ImageIcon className="w-6 h-6 mx-auto text-muted-foreground/30 mb-1" />
+   903→                          <p className="text-[9px] text-muted-foreground/40">Screenshot {n}</p>
+   904→                        </div>
+   905→                      </div>
+   906→                    ))}
+   907→                  </div>
+   908→                </div>
+   909→
+   910→                {/* Tags */}
+   911→                <div>
+   912→                  <h4 className="text-sm font-semibold mb-2">Tags</h4>
+   913→                  <div className="flex flex-wrap gap-1.5">
+   914→                    {selectedItem.tags.map((tag) => (
+   915→                      <Badge key={tag} variant="outline">
+   916→                        {tag}
+   917→                      </Badge>
+   918→                    ))}
+   919→                    <Badge variant="outline" className="capitalize">{selectedItem.category}</Badge>
+   920→                    <Badge variant="outline" className="capitalize">
+   921→                      {selectedItem.price === 'free' ? 'Free' : selectedItem.priceAmount}
+   922→                    </Badge>
+   923→                  </div>
+   924→                </div>
+   925→
+   926→                <Separator />
+   927→
+   928→                {/* Reviews */}
+   929→                <div>
+   930→                  <h4 className="text-sm font-semibold mb-3">Reviews</h4>
+   931→                  <div className="space-y-3">
+   932→                    {selectedItem.reviews.map((review, idx) => (
+   933→                      <div key={idx} className="p-3 rounded-lg bg-muted/30 border border-border/30">
+   934→                        <div className="flex items-center justify-between mb-1">
+   935→                          <div className="flex items-center gap-2">
+   936→                            <div className="w-6 h-6 rounded-full bg-nova/10 flex items-center justify-center">
+   937→                              <User className="w-3 h-3 text-nova" />
+   938→                            </div>
+   939→                            <span className="text-sm font-medium">{review.user}</span>
+   940→                          </div>
+   941→                          <div className="flex items-center gap-2">
+   942→                            <StarRating rating={review.rating} />
+   943→                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   944→                              <Calendar className="w-2.5 h-2.5" />
+   945→                              {new Date(review.date).toLocaleDateString()}
+   946→                            </span>
+   947→                          </div>
+   948→                        </div>
+   949→                        <p className="text-xs text-muted-foreground mt-1">{review.comment}</p>
+   950→                      </div>
+   951→                    ))}
+   952→                  </div>
+   953→                </div>
+   954→              </div>
+   955→
+   956→              <DialogFooter className="mt-4">
+   957→                <Button variant="outline" onClick={() => setShowDetail(false)}>
+   958→                  Close
+   959→                </Button>
+   960→                <Button
+   961→                  className={
+   962→                    selectedItem.installed
+   963→                      ? ''
+   964→                      : 'bg-nova hover:bg-nova/90 text-nova-foreground'
+   965→                  }
+   966→                  onClick={() => {
+   967→                    handleInstall(selectedItem.id);
+   968→                    setShowDetail(false);
+   969→                  }}
+   970→                >
+   971→                  {selectedItem.installed ? (
+   972→                    <>
+   973→                      <Check className="w-4 h-4 mr-2" />
+   974→                      Installed
+   975→                    </>
+   976→                  ) : (
+   977→                    <>
+   978→                      <Download className="w-4 h-4 mr-2" />
+   979→                      {selectedItem.price === 'paid'
+   980→                        ? `Install (${selectedItem.priceAmount})`
+   981→                        : 'Install Now'}
+   982→                    </>
+   983→                  )}
+   984→                </Button>
+   985→              </DialogFooter>
+   986→            </>
+   987→          )}
+   988→        </DialogContent>
+   989→      </Dialog>
+   990→    </div>
+   991→  );
+   992→}
+   993→

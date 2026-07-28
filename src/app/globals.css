@@ -125,6 +125,15 @@
   body {
     @apply bg-background text-foreground;
   }
+  .card {
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+  }
+  button:not(:disabled) {
+    transition: all 0.15s ease;
+  }
+  button:not(:disabled):active {
+    transform: scale(0.98);
+  }
 }
 
 /* ---- Selection ---- */
@@ -306,9 +315,24 @@
 }
 
 /* ---- Dark mode refinements ---- */
+.bg-nova:not(:disabled):hover {
+  box-shadow: 0 0 20px oklch(0.696 0.17 162.48 / 25%);
+}
+
+input:focus-visible, textarea:focus-visible {
+  box-shadow: 0 0 0 2px oklch(0.696 0.17 162.48 / 20%);
+}
+
+.dot-pattern {
+  background-image: radial-gradient(oklch(0.696 0.17 162.48 / 8%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
 .dark .prose-nova blockquote { color: oklch(0.7 0 0); }
 .dark .prose-nova li::marker { color: oklch(0.696 0.17 162.48); }
 .dark .nova-glow { box-shadow: 0 0 25px oklch(0.696 0.17 162.48 / 20%), 0 0 50px oklch(0.696 0.17 162.48 / 8%); }
 
 /* Smooth transitions for theme changes */
-*, *::before, *::after { transition-property: background-color, border-color; transition-duration: 0.2s; transition-timing-function: ease; }
+body, .glass-card, .nova-gradient {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}

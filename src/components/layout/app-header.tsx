@@ -12,6 +12,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
+import { NotificationCenter } from '@/components/layout/notification-center';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,7 +97,10 @@ export function AppHeader() {
       </div>
 
       {/* Right side: Credits + User Dropdown */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        {/* Notification Bell */}
+        <NotificationCenter />
+
         {/* Credits progress bar */}
         <div className="hidden sm:flex items-center gap-2 min-w-0">
           <div className="w-20">

@@ -54,6 +54,8 @@ import {
 } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import { toast } from 'sonner';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Upload, BookOpen, Palette, LayoutGrid } from 'lucide-react';
 
 // ─── Data ───────────────────────────────────────────────────────────────────
 

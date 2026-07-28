@@ -53,13 +53,7 @@ const OnboardingTour = dynamic(
   { ssr: false }
 );
 
-const NotificationCenter = dynamic(
-  () =>
-    import('@/components/layout/notification-center')
-      .then(m => ({ default: m.NotificationCenter }))
-      .catch(() => ({ default: FallbackNull })),
-  { ssr: false }
-);
+
 
 // ---------------------------------------------------------------------------
 // Mobile breakpoint - matches Tailwind md (768px)
@@ -226,9 +220,6 @@ export default function Home() {
 
       {/* Command palette - handles its own Cmd+K listener */}
       <CommandPalette />
-
-      {/* Notification center - renders as overlay/popover */}
-      <NotificationCenter />
     </div>
   );
 }

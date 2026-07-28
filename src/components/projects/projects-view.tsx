@@ -19,9 +19,19 @@ import {
   Plus, FolderKanban, MessageSquare, FileText, Image as ImageIcon, Star,
   MoreHorizontal, Trash2, Search, LayoutGrid, List, Folder,
   Code, Megaphone, FlaskConical, Clock, ArrowUpDown, Sparkles,
-  ChevronRight,
+  ChevronRight, Archive,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 function authHeaders() {
   return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` };
@@ -66,6 +76,9 @@ export function ProjectsView() {
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [sortBy, setSortBy] = useState<SortOption>('updated');
   const [filterColor, setFilterColor] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'all' | 'starred' | 'recent'>('all');
+  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
+  const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
 
   const loadProjects = () => {
     fetch('/api/projects', { headers: authHeaders() }).then((r) => r.json()).then(setProjects).catch(() => {});
@@ -132,6 +145,9 @@ export function ProjectsView() {
     if (filterColor) {
       list = list.filter((p) => p.color === filterColor);
     }
+    if (activeTab === 'starred') {
+      list = list.filter((p) => p.isFavorite);
+    }
     switch (sortBy) {
       case 'updated':
         list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
@@ -144,7 +160,12 @@ export function ProjectsView() {
         break;
     }
     return list;
-  }, [projects, search, filterColor, sortBy]);
+  }, [projects, search, filterColor, sortBy, activeTab]);
+
+  const archiveProject = (project: Project) => {
+    setProjects(projects.filter((p) => p.id !== project.id));
+    toast.success('Project archived');
+  };
 
   const resetDialog = () => {
     setTemplateStep(true);
@@ -246,6 +267,23 @@ export function ProjectsView() {
           </Dialog>
         </div>
 
+        {/* Filter Tabs */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {(['all', 'starred', 'recent'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                activeTab === tab
+                  ? 'bg-nova text-nova-foreground'
+                  : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              {tab === 'all' ? 'All' : tab === 'starred' ? 'Starred' : 'Recent'}
+            </button>
+          ))}
+        </div>
+
         {/* Search + Sort + View Toggle */}
         <div className="flex items-center gap-3 flex-wrap">
           <div className="relative flex-1 max-w-sm">
@@ -257,6 +295,7 @@ export function ProjectsView() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <span className="text-sm text-muted-foreground whitespace-nowrap"><span className="text-nova font-semibold">{filteredAndSorted.length}</span> projects</span>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -316,15 +355,20 @@ export function ProjectsView() {
         {/* Empty State */}
         {filteredAndSorted.length === 0 ? (
           <div className="text-center py-16">
-            <FolderKanban className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-            <h3 className="font-medium">
-              {projects.length === 0 ? 'No projects yet' : 'No matching projects'}
+            <FolderKanban className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+            <h3 className="font-semibold text-lg mb-2">
+              {projects.length === 0 ? 'No projects found' : 'No matching projects'}
             </h3>
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="text-sm text-muted-foreground mb-4">
               {projects.length === 0
                 ? 'Create your first project to get started.'
                 : 'Try adjusting your search or filters.'}
             </p>
+            {projects.length === 0 && (
+              <Button onClick={() => setOpen(true)} className="bg-nova hover:bg-nova/90 text-nova-foreground">
+                <Plus className="w-4 h-4 mr-2" />Create your first project
+              </Button>
+            )}
           </div>
         ) : (
           <AnimatePresence mode="wait">
@@ -344,7 +388,7 @@ export function ProjectsView() {
                     transition={{ delay: i * 0.03 }}
                   >
                     <Card
-                      className="border-border/50 hover:border-border transition-all cursor-pointer group"
+                      className="border-border/50 hover:border-border hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group"
                       onClick={() => openProject(project)}
                     >
                       <CardContent className="p-4">
@@ -372,6 +416,11 @@ export function ProjectsView() {
                                 </button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onClick={(e) => { e.stopPropagation(); setProjectToArchive(project); setArchiveDialogOpen(true); }}
+                                >
+                                  <Archive className="w-4 h-4 mr-2" />Archive
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                   className="text-destructive"
                                   onClick={(e) => { e.stopPropagation(); deleteProject(project.id); }}
@@ -448,7 +497,7 @@ export function ProjectsView() {
                     transition={{ delay: i * 0.02 }}
                   >
                     <Card
-                      className="border-border/50 hover:border-border transition-all cursor-pointer group"
+                      className="border-border/50 hover:border-border hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group"
                       onClick={() => openProject(project)}
                     >
                       <CardContent className="p-3">
@@ -515,6 +564,11 @@ export function ProjectsView() {
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem
+                                  onClick={(e) => { e.stopPropagation(); setProjectToArchive(project); setArchiveDialogOpen(true); }}
+                                >
+                                  <Archive className="w-4 h-4 mr-2" />Archive
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
                                   className="text-destructive"
                                   onClick={(e) => { e.stopPropagation(); deleteProject(project.id); }}
                                 >
@@ -532,6 +586,31 @@ export function ProjectsView() {
             )}
           </AnimatePresence>
         )}
+
+        {/* Archive Confirmation Dialog */}
+        <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Archive Project</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to archive &quot;{projectToArchive?.name}&quot;? This will remove it from your active projects list. You can restore it later from the archive.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  if (projectToArchive) archiveProject(projectToArchive);
+                  setArchiveDialogOpen(false);
+                  setProjectToArchive(null);
+                }}
+                className="bg-nova text-nova-foreground hover:bg-nova/90"
+              >
+                Archive
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   );

@@ -27,6 +27,7 @@ model User {
   agents        Agent[]
   activities    Activity[]
   apiKeys       ApiKey[]
+  workflows     Workflow[]
 }
 
 model Workspace {
@@ -199,6 +200,19 @@ model ApiKey {
   key         String   @unique
   lastUsedAt  DateTime?
   createdAt   DateTime @default(now())
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Workflow {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  status      String   @default("draft") // draft, active, paused, archived
+  nodes       String   @default("[]") // JSON
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)

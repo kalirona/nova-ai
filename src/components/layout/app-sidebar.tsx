@@ -123,10 +123,13 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} h-14 px-3 shrink-0`}>
         {!collapsed && (
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg nova-gradient flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg nova-gradient flex items-center justify-center nova-glow-sm">
               <Sparkles className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="font-semibold text-sm tracking-tight">Nova</span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-sm tracking-tight">Nova</span>
+              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-nova/10 text-nova leading-none">v2.0</span>
+            </div>
           </div>
         )}
         <Button

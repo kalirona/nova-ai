@@ -10,7 +10,10 @@ export async function GET(request: NextRequest) {
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
     const user = await db.user.findUnique({ where: { id: session.user.id } });
-    return NextResponse.json(user);
+    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    // Never expose passwordHash to client
+    const { passwordHash: _ph, ...safeUser } = user;
+    return NextResponse.json(safeUser);
   } catch (error) {
     console.error('Settings GET error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -29,7 +32,9 @@ export async function PUT(request: NextRequest) {
       where: { id: session.user.id },
       data: { name: data.name, image: data.image },
     });
-    return NextResponse.json(user);
+    // Never expose passwordHash to client
+    const { passwordHash: _ph, ...safeUser } = user;
+    return NextResponse.json(safeUser);
   } catch (error) {
     console.error('Settings PUT error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
