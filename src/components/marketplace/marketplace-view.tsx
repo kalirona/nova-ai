@@ -149,7 +149,7 @@ const MARKETPLACE_ITEMS: MarketplaceItem[] = [
     rating: 4.9,
     userRating: 0,
     stars: 215,
-    icon: Image,
+    icon: ImageIcon,
     color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
     tags: ['image', 'editing', 'ai'],
     featured: false,
