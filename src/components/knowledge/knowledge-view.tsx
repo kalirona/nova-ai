@@ -60,16 +60,18 @@ export function KnowledgeView() {
     setChatting(true);
     setChatResponse('');
     try {
-      const { llmChat } = await import('z-ai-web-dev-sdk');
-      const result = await llmChat({
-        model: 'openai/gpt-4o-mini',
-        messages: [
-          { role: 'system', content: `You are a helpful assistant. Answer questions based on this knowledge base context. If the answer isn't in the context, say so.\n\nContext:\n${selectedItem.content}` },
-          { role: 'user', content: chatQuery },
-        ],
-        stream: false,
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: `You are a helpful assistant. Answer questions based on this knowledge base context. If the answer isn't in the context, say so.\n\nContext:\n${selectedItem.content}` },
+            { role: 'user', content: chatQuery },
+          ],
+          model: 'openai/gpt-4o-mini',
+        }),
       });
-      setChatResponse(typeof result === 'string' ? result : JSON.stringify(result));
+      const data = await res.json();
+      setChatResponse(data.content || JSON.stringify(data));
     } catch { setChatResponse('Failed to get response.'); } finally { setChatting(false); }
   };
 

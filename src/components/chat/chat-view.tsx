@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useAppStore } from '@/lib/store';
-import { AI_MODELS, CHAT_TEMPLATES } from '@/lib/constants';
+import { AI_MODELS, CHAT_TEMPLATES } from '@/lib/types';
 import type { Chat, Message } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

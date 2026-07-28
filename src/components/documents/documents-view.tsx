@@ -49,19 +49,20 @@ export function DocumentsView() {
       const doc = await res.json();
       setSelectedDoc(doc);
 
-      // Generate content with AI
-      const { llmChat } = await import('z-ai-web-dev-sdk');
       const userPrompt = prompt || `Write a professional ${type} titled "${title}"`;
-      const result = await llmChat({
-        model: 'openai/gpt-4o-mini',
-        messages: [
-          { role: 'system', content: `You are a professional writer. Write a ${type}. Use proper formatting with headers, bullet points, and structure. Output in markdown.` },
-          { role: 'user', content: userPrompt },
-        ],
-        stream: false,
+      const aiRes = await fetch('/api/ai/chat', {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: `You are a professional writer. Write a ${type}. Use proper formatting with headers, bullet points, and structure. Output in markdown.` },
+            { role: 'user', content: userPrompt },
+          ],
+          model: 'openai/gpt-4o-mini',
+        }),
       });
-
-      const content = typeof result === 'string' ? result : JSON.stringify(result);
+      if (!aiRes.ok) { toast.error('Failed to generate'); return; }
+      const data = await aiRes.json();
+      const content = data.content || JSON.stringify(data);
       const updated = await fetch(`/api/documents/${doc.id}`, {
         method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content, status: 'completed' }),
       }).then((r) => r.json());

@@ -63,17 +63,18 @@ export function AgentsView() {
     setChatting(true);
 
     try {
-      const { llmChat } = await import('z-ai-web-dev-sdk');
-      const msgs = [...chatMessages, { role: 'user', content: userMsg }];
-      const result = await llmChat({
-        model: chatAgent.model,
-        messages: [
-          { role: 'system', content: chatAgent.instructions || 'You are a helpful assistant.' },
-          ...msgs,
-        ],
-        stream: false,
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: chatAgent.instructions || 'You are a helpful assistant.' },
+            ...msgs,
+          ],
+          model: chatAgent.model,
+        }),
       });
-      setChatMessages((prev) => [...prev, { role: 'assistant', content: typeof result === 'string' ? result : JSON.stringify(result) }]);
+      const data = await res.json();
+      setChatMessages((prev) => [...prev, { role: 'assistant', content: data.content || JSON.stringify(data) }]);
     } catch { setChatMessages((prev) => [...prev, { role: 'assistant', content: 'Failed to get response.' }]); }
     finally { setChatting(false); }
   };
