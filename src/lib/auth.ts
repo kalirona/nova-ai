@@ -1,37 +1,68 @@
 import { db } from './db';
 import type { User, Workspace, WorkspaceMember } from './types';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 const SESSION_DURATION = 30 * 24 * 60 * 60 * 1000; // 30 days
+const BCRYPT_ROUNDS = 12;
 
-function simpleHash(str: string): string {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
-  }
-  return 'h_' + Math.abs(hash).toString(36) + '_' + btoa(str.slice(0, 8)).replace(/[^a-zA-Z0-9]/g, '');
+// ---------------------------------------------------------------------------
+// Input validation helpers
+// ---------------------------------------------------------------------------
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+}
+
+/** Strip HTML tags and trim whitespace */
+function sanitize(str: string): string {
+  return str
+    .replace(/<[^>]*>/g, '')   // strip HTML tags
+    .replace(/[<>"'&]/g, '')   // strip remaining dangerous chars
+    .trim()
+    .slice(0, 200);            // limit length
+}
+
+function validatePassword(password: string): string | null {
+  if (password.length < 6) return 'Password must be at least 6 characters';
+  if (password.length > 128) return 'Password is too long';
+  return null;
 }
 
 function generateToken(): string {
-  return 'nova_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return 'nova_' + crypto.randomBytes(24).toString('base64url');
 }
 
+// ---------------------------------------------------------------------------
+// Auth functions
+// ---------------------------------------------------------------------------
+
 export async function registerUser(email: string, password: string, name?: string) {
-  const existing = await db.user.findUnique({ where: { email } });
+  // Server-side validation
+  if (!email || typeof email !== 'string') return { error: 'Email is required' };
+  if (!isValidEmail(email)) return { error: 'Invalid email address' };
+  if (email.length > 254) return { error: 'Email is too long' };
+
+  const pwdErr = validatePassword(password);
+  if (pwdErr) return { error: pwdErr };
+
+  const existing = await db.user.findUnique({ where: { email: email.toLowerCase() } });
   if (existing) {
     return { error: 'Email already registered' };
   }
 
-  const passwordHash = simpleHash(password);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const cleanName = sanitize(name || email.split('@')[0]) || 'User';
+  const cleanEmail = email.toLowerCase().trim();
+
   const user = await db.user.create({
-    data: { email, passwordHash, name: name || email.split('@')[0] },
+    data: { email: cleanEmail, passwordHash, name: cleanName },
   });
 
   // Create default workspace
-  const slug = email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '-');
+  const slug = cleanEmail.split('@')[0].replace(/[^a-z0-9]/g, '-').slice(0, 48);
   const workspace = await db.workspace.create({
-    data: { name: `${name || email.split('@')[0]}'s Workspace`, slug },
+    data: { name: `${cleanName}'s Workspace`, slug },
   });
 
   // Add user as owner
@@ -60,14 +91,51 @@ export async function registerUser(email: string, password: string, name?: strin
   };
 }
 
+// Legacy hash detection — old passwords start with 'h_'
+function isLegacyHash(hash: string): boolean {
+  return hash.startsWith('h_');
+}
+
+function legacyHash(str: string): string {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash |= 0;
+  }
+  return 'h_' + Math.abs(hash).toString(36) + '_' + btoa(str.slice(0, 8)).replace(/[^a-zA-Z0-9]/g, '');
+}
+
 export async function loginUser(email: string, password: string) {
-  const user = await db.user.findUnique({ where: { email } });
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (!cleanEmail || !password) {
+    return { error: 'Invalid email or password' };
+  }
+
+  const user = await db.user.findUnique({ where: { email: cleanEmail } });
   if (!user || !user.passwordHash) {
     return { error: 'Invalid email or password' };
   }
 
-  const passwordHash = simpleHash(password);
-  if (passwordHash !== user.passwordHash) {
+  let valid = false;
+
+  if (isLegacyHash(user.passwordHash)) {
+    // Legacy hash — compare with old method, then upgrade to bcrypt
+    const legacy = legacyHash(password);
+    if (legacy === user.passwordHash) {
+      // Upgrade to bcrypt on successful login
+      const newHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      await db.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHash },
+      });
+      valid = true;
+    }
+  } else {
+    valid = await bcrypt.compare(password, user.passwordHash);
+  }
+
+  if (!valid) {
     return { error: 'Invalid email or password' };
   }
 
@@ -78,8 +146,38 @@ export async function loginUser(email: string, password: string) {
   });
 
   if (!member) {
-    return { error: 'No workspace found' };
+    // Auto-create a workspace if missing (edge case recovery)
+    const slug = cleanEmail.split('@')[0].replace(/[^a-z0-9]/g, '-').slice(0, 48);
+    const workspace = await db.workspace.create({
+      data: { name: `${user.name || cleanEmail}'s Workspace`, slug },
+    });
+    await db.workspaceMember.create({
+      data: { userId: user.id, workspaceId: workspace.id, role: 'owner' },
+    });
+
+    const token = generateToken();
+    await db.session.create({
+      data: {
+        userId: user.id,
+        token,
+        expiresAt: new Date(Date.now() + SESSION_DURATION),
+      },
+    });
+
+    return {
+      user: formatUser(user),
+      workspace: formatWorkspace(workspace),
+      token,
+    };
   }
+
+  // Clean up expired sessions for this user
+  await db.session.deleteMany({
+    where: {
+      userId: user.id,
+      expiresAt: { lt: new Date() },
+    },
+  });
 
   const token = generateToken();
   await db.session.create({
@@ -133,7 +231,55 @@ export async function getUserFromToken(token: string): Promise<User | null> {
   return formatUser(session.user);
 }
 
-function formatUser(user: { id: string; email: string; name: string | null; image: string | null; role: string; credits: number; createdAt: Date }): User {
+// ---------------------------------------------------------------------------
+// Rate limiting (in-memory, per endpoint)
+// ---------------------------------------------------------------------------
+
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
+const RATE_LIMIT_MAX = 10; // max requests per window
+
+export function checkRateLimit(identifier: string): { allowed: boolean; retryAfter?: number } {
+  const now = Date.now();
+  let entry = rateLimitMap.get(identifier);
+
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + RATE_LIMIT_WINDOW };
+    rateLimitMap.set(identifier, entry);
+  }
+
+  entry.count++;
+
+  if (entry.count > RATE_LIMIT_MAX) {
+ return { allowed: false, retryAfter: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+
+  return { allowed: true };
+}
+
+// Clean up old rate limit entries every 5 minutes
+if (typeof globalThis !== 'undefined') {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of rateLimitMap) {
+      if (now > entry.resetAt) rateLimitMap.delete(key);
+    }
+  }, 5 * 60 * 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Formatters
+// ---------------------------------------------------------------------------
+
+function formatUser(user: {
+  id: string;
+  email: string;
+  name: string | null;
+  image: string | null;
+  role: string;
+  credits: number;
+  createdAt: Date;
+}): User {
   return {
     id: user.id,
     email: user.email,
@@ -145,7 +291,14 @@ function formatUser(user: { id: string; email: string; name: string | null; imag
   };
 }
 
-function formatWorkspace(workspace: { id: string; name: string; slug: string; image: string | null; plan: string; createdAt: Date }): Workspace {
+function formatWorkspace(workspace: {
+  id: string;
+  name: string;
+  slug: string;
+  image: string | null;
+  plan: string;
+  createdAt: Date;
+}): Workspace {
   return {
     id: workspace.id,
     name: workspace.name,
