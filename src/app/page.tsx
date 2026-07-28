@@ -1,13 +1,19 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useAppStore } from '@/lib/store';
 import { AuthForm } from '@/components/auth/auth-form';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { AppHeader } from '@/components/layout/app-header';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Menu } from 'lucide-react';
 
+// ---------------------------------------------------------------------------
+// 15 Section views - keep exact import patterns (named-export vs default)
+// ---------------------------------------------------------------------------
 const DashboardView = dynamic(() => import('@/components/dashboard/dashboard-view').then(m => ({ default: m.DashboardView })), { ssr: false });
 const ChatView = dynamic(() => import('@/components/chat/chat-view').then(m => ({ default: m.ChatView })), { ssr: false });
 const ProjectsView = dynamic(() => import('@/components/projects/projects-view').then(m => ({ default: m.ProjectsView })), { ssr: false });
@@ -24,9 +30,76 @@ const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').t
 const SettingsView = dynamic(() => import('@/components/settings/settings-view').then(m => ({ default: m.SettingsView })), { ssr: false });
 const SupportView = dynamic(() => import('@/components/support/support-view'), { ssr: false });
 
-export default function Home() {
-  const { view, currentSection, sidebarOpen, user, workspace, setUser, setWorkspace, setView, setCurrentSection, setProjects, setCurrentChats } = useAppStore();
+// ---------------------------------------------------------------------------
+// New layout components - dynamic import with graceful fallback on failure
+// ---------------------------------------------------------------------------
+function FallbackNull() {
+  return null;
+}
 
+const CommandPalette = dynamic(
+  () =>
+    import('@/components/layout/command-palette')
+      .then(m => ({ default: m.CommandPalette }))
+      .catch(() => ({ default: FallbackNull })),
+  { ssr: false }
+);
+
+const OnboardingTour = dynamic(
+  () =>
+    import('@/components/layout/onboarding-tour')
+      .then(m => ({ default: m.OnboardingTour }))
+      .catch(() => ({ default: FallbackNull })),
+  { ssr: false }
+);
+
+const NotificationCenter = dynamic(
+  () =>
+    import('@/components/layout/notification-center')
+      .then(m => ({ default: m.NotificationCenter }))
+      .catch(() => ({ default: FallbackNull })),
+  { ssr: false }
+);
+
+// ---------------------------------------------------------------------------
+// Mobile breakpoint - matches Tailwind md (768px)
+// ---------------------------------------------------------------------------
+const MOBILE_BREAKPOINT = 768;
+
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  return isMobile;
+}
+
+// ---------------------------------------------------------------------------
+// Main Page
+// ---------------------------------------------------------------------------
+export default function Home() {
+  const {
+    view,
+    currentSection,
+    sidebarOpen,
+    onboardingDone,
+    mobileMenuOpen,
+    setUser,
+    setWorkspace,
+    setView,
+    setProjects,
+    setCurrentChats,
+    setMobileMenuOpen,
+  } = useAppStore();
+
+  const isMobile = useIsMobile();
+
+  // ---- Auth: validate session on mount ----
   useEffect(() => {
     const token = localStorage.getItem('nova_token');
     if (!token) { setView('auth'); return; }
@@ -42,6 +115,7 @@ export default function Home() {
       .catch(() => setView('auth'));
   }, [setUser, setWorkspace, setView]);
 
+  // ---- Load projects & chats when entering app ----
   useEffect(() => {
     if (view !== 'app') return;
     const token = localStorage.getItem('nova_token');
@@ -51,8 +125,28 @@ export default function Home() {
     fetch('/api/chats', { headers: h }).then((r) => r.json()).then(setCurrentChats).catch(() => {});
   }, [view, setProjects, setCurrentChats]);
 
+  // ---- Close mobile menu on section change ----
+  useEffect(() => {
+    if (isMobile && mobileMenuOpen) {
+      setMobileMenuOpen(false);
+    }
+  }, [currentSection, isMobile, mobileMenuOpen, setMobileMenuOpen]);
+
+  // ---- Cmd+K / Ctrl+K - prevent browser default so CommandPalette can handle it ----
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, []);
+
+  // ---- Auth view ----
   if (view === 'auth') return <AuthForm />;
 
+  // ---- Section renderer ----
   const renderSection = () => {
     switch (currentSection) {
       case 'dashboard': return <DashboardView />;
@@ -74,11 +168,48 @@ export default function Home() {
     }
   };
 
+  // ---- Sidebar content (shared between desktop and mobile) ----
+  const sidebarContent = (
+    <AppSidebar collapsed={isMobile ? false : !sidebarOpen} />
+  );
+
   return (
     <div className="h-screen flex overflow-hidden">
-      <AppSidebar collapsed={!sidebarOpen} />
+      {/* Desktop sidebar - always visible, collapsible */}
+      {!isMobile && sidebarContent}
+
+      {/* Mobile sidebar - Sheet overlay */}
+      {isMobile && (
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 pt-0">
+            <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+            {sidebarContent}
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {/* Main content area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <AppHeader />
+        {/* Header with mobile hamburger */}
+        <div className="relative">
+          {isMobile && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </Button>
+          )}
+          <AppHeader />
+        </div>
+
+        {/* Onboarding tour (only shows if not completed) */}
+        {!onboardingDone && <OnboardingTour />}
+
+        {/* Section content with transitions */}
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSection}
@@ -92,6 +223,12 @@ export default function Home() {
           </motion.div>
         </AnimatePresence>
       </div>
+
+      {/* Command palette - handles its own Cmd+K listener */}
+      <CommandPalette />
+
+      {/* Notification center - renders as overlay/popover */}
+      <NotificationCenter />
     </div>
   );
 }

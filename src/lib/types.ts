@@ -141,6 +141,32 @@ export interface Activity {
   userId: string;
 }
 
+export type Notification = Activity & {
+  read: boolean;
+};
+
+export interface WorkflowTemplate {
+  id: string;
+  name: string;
+  description: string;
+  nodeCount: number;
+  icon: string;
+  category: string;
+}
+
+export interface MarketplaceItem {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  rating: number;
+  installCount: number;
+  category: string;
+  icon: string;
+  installed: boolean;
+  price: number;
+}
+
 export interface DashboardStats {
   totalProjects: number;
   totalChats: number;

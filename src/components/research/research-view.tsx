@@ -12,7 +12,6 @@ import {
   Sparkles,
   Brain,
   RefreshCw,
-  ChevronDown,
   Lightbulb,
   Star,
   Clock,
@@ -20,6 +19,14 @@ import {
   Loader2,
   Bookmark,
   BookmarkCheck,
+  Check,
+  ChevronRight,
+  History,
+  Layers,
+  Download,
+  Zap,
+  FlaskConical,
+  MessageSquare,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,12 +37,33 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { toast } from 'sonner';
 
-const SAMPLE_RESULTS = [
+interface SourceResult {
+  id: string;
+  title: string;
+  url: string;
+  snippet: string;
+  source: string;
+  date: string;
+  relevance: number;
+}
+
+interface ResearchSession {
+  id: string;
+  query: string;
+  mode: 'quick' | 'deep';
+  timestamp: string;
+  resultCount: number;
+}
+
+const SAMPLE_RESULTS: SourceResult[] = [
   {
     id: '1',
     title: 'Understanding Transformer Architecture in Modern AI',
-    url: 'https://example.com/transformers',
+    url: 'https://arxiv.org/abs/1706.03762',
     snippet: 'The transformer architecture, introduced in "Attention Is All You Need", has become the foundation for modern language models. Key innovations include self-attention mechanisms and positional encoding...',
     source: 'arxiv.org',
     date: '2025-01-10',
@@ -44,7 +72,7 @@ const SAMPLE_RESULTS = [
   {
     id: '2',
     title: 'Best Practices for Building Production AI Applications',
-    url: 'https://example.com/production-ai',
+    url: 'https://medium.com/production-ai',
     snippet: 'Building reliable AI applications requires careful consideration of model selection, deployment strategies, monitoring, and user experience design. This guide covers essential patterns and anti-patterns...',
     source: 'medium.com',
     date: '2025-01-08',
@@ -53,7 +81,7 @@ const SAMPLE_RESULTS = [
   {
     id: '3',
     title: 'The Evolution of Retrieval-Augmented Generation (RAG)',
-    url: 'https://example.com/rag-evolution',
+    url: 'https://distill.pub/rag-evolution',
     snippet: 'RAG systems have evolved significantly since their introduction. Modern approaches incorporate hybrid search, re-ranking, and multi-step reasoning to produce more accurate and contextual responses...',
     source: 'distill.pub',
     date: '2025-01-05',
@@ -62,7 +90,7 @@ const SAMPLE_RESULTS = [
   {
     id: '4',
     title: 'Prompt Engineering: Techniques and Applications',
-    url: 'https://example.com/prompt-eng',
+    url: 'https://paperswithcode.com/prompt-eng',
     snippet: 'Effective prompt engineering is crucial for maximizing AI model performance. Techniques include chain-of-thought prompting, few-shot learning, and structured output formatting...',
     source: 'paperswithcode.com',
     date: '2024-12-28',
@@ -95,33 +123,97 @@ const SAMPLE_SOURCES = [
   { title: 'Chain-of-Thought Prompting', authors: 'Wei et al.', year: 2022, citations: 5200 },
 ];
 
+function getFaviconPlaceholder(domain: string): string {
+  return domain.charAt(0).toUpperCase();
+}
+
+function getRelevanceColor(r: number): string {
+  if (r >= 0.9) return 'bg-emerald-500';
+  if (r >= 0.8) return 'bg-amber-500';
+  return 'bg-red-500';
+}
+
 export default function ResearchView() {
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
-  const [results, setResults] = useState(SAMPLE_RESULTS);
+  const [results, setResults] = useState<SourceResult[]>(SAMPLE_RESULTS);
   const [analysis, setAnalysis] = useState(SAMPLE_ANALYSIS);
   const [activeTab, setActiveTab] = useState('search');
   const [bookmarked, setBookmarked] = useState<Set<string>>(new Set());
-  const [showDeepResearch, setShowDeepResearch] = useState(false);
-  const [deepQuery, setDeepQuery] = useState('');
+  const [isDeepMode, setIsDeepMode] = useState(false);
   const [isDeepResearching, setIsDeepResearching] = useState(false);
+  const [deepQuery, setDeepQuery] = useState('');
+  const [deepProgress, setDeepProgress] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [history, setHistory] = useState<ResearchSession[]>([
+    { id: 'h1', query: 'Transformer architecture evolution', mode: 'deep', timestamp: '2025-01-12T10:30:00Z', resultCount: 12 },
+    { id: 'h2', query: 'RAG best practices 2025', mode: 'quick', timestamp: '2025-01-11T14:20:00Z', resultCount: 8 },
+    { id: 'h3', query: 'Prompt engineering techniques', mode: 'quick', timestamp: '2025-01-10T09:15:00Z', resultCount: 6 },
+  ]);
+  const [hasSearched, setHasSearched] = useState(true);
+  const progressInterval = useRef<ReturnType<typeof setInterval>>();
 
   const handleSearch = () => {
     if (!query.trim()) return;
     setIsSearching(true);
     setTimeout(() => {
       setIsSearching(false);
+      setHasSearched(true);
     }, 1500);
   };
 
   const handleDeepResearch = () => {
     if (!deepQuery.trim()) return;
     setIsDeepResearching(true);
-    setShowDeepResearch(true);
+    setDeepProgress(0);
+
+    const queryText = deepQuery.trim();
+    setDeepQuery('');
+    setHasSearched(true);
+
+    const steps = [
+      { label: 'Analyzing query...', target: 15 },
+      { label: 'Searching academic databases...', target: 35 },
+      { label: 'Retrieving relevant sources...', target: 55 },
+      { label: 'Cross-referencing findings...', target: 75 },
+      { label: 'Synthesizing report...', target: 90 },
+      { label: 'Finalizing...', target: 100 },
+    ];
+
+    let stepIdx = 0;
+    progressInterval.current = setInterval(() => {
+      setDeepProgress((prev) => {
+        const next = prev + Math.random() * 8 + 2;
+        if (next >= steps[stepIdx]?.target && stepIdx < steps.length - 1) {
+          stepIdx++;
+        }
+        return Math.min(next, 100);
+      });
+    }, 300);
+
     setTimeout(() => {
+      if (progressInterval.current) clearInterval(progressInterval.current);
+      setDeepProgress(100);
       setIsDeepResearching(false);
-    }, 3000);
+      setHistory((prev) => [
+        {
+          id: `h-${Date.now()}`,
+          query: queryText,
+          mode: 'deep',
+          timestamp: new Date().toISOString(),
+          resultCount: 12,
+        },
+        ...prev,
+      ]);
+      setDeepProgress(0);
+    }, 5000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (progressInterval.current) clearInterval(progressInterval.current);
+    };
+  }, []);
 
   const toggleBookmark = (id: string) => {
     setBookmarked((prev) => {
@@ -132,25 +224,49 @@ export default function ResearchView() {
     });
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
+  const exportResults = () => {
+    const text = results.map((r) => `[${r.title}](${r.url})\n${r.snippet}\n---`).join('\n\n');
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      toast.success('Results copied to clipboard!');
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  const formatTimestamp = (ts: string) => {
+    const diff = Date.now() - new Date(ts).getTime();
+    const hrs = Math.floor(diff / 3600000);
+    const days = Math.floor(diff / 86400000);
+    if (hrs < 1) return 'Just now';
+    if (hrs < 24) return `${hrs}h ago`;
+    if (days < 7) return `${days}d ago`;
+    return new Date(ts).toLocaleDateString();
   };
 
   return (
     <div className="flex-1 overflow-y-auto p-6 space-y-6">
       {/* Header */}
-      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center justify-between">
+      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">AI Research</h1>
           <p className="text-muted-foreground mt-1">Search, analyze, and synthesize information with AI assistance</p>
         </div>
-        <Button
-          onClick={() => setShowDeepResearch(!showDeepResearch)}
-          className="bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600"
-        >
-          <Brain className="w-4 h-4 mr-2" />
-          Deep Research
-        </Button>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="deep-mode-toggle" className="text-sm cursor-pointer">
+              {isDeepMode ? 'Deep Research' : 'Quick Search'}
+            </Label>
+            <Switch
+              id="deep-mode-toggle"
+              checked={isDeepMode}
+              onCheckedChange={setIsDeepMode}
+            />
+          </div>
+          <Button onClick={exportResults} variant="outline" size="sm">
+            {copied ? <Check className="w-4 h-4 mr-2" /> : <Download className="w-4 h-4 mr-2" />}
+            {copied ? 'Copied!' : 'Export'}
+          </Button>
+        </div>
       </motion.div>
 
       {/* Search Bar */}
@@ -161,16 +277,29 @@ export default function ResearchView() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
-                  placeholder="Ask a research question or enter a topic to explore..."
+                  placeholder={isDeepMode ? 'Describe your research topic in detail for deep analysis...' : 'Ask a research question or enter a topic to explore...'}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                   className="pl-10 h-11"
                 />
               </div>
-              <Button onClick={handleSearch} disabled={isSearching || !query.trim()}>
-                {isSearching ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
-                Research
+              <Button
+                onClick={handleSearch}
+                disabled={isSearching || !query.trim()}
+                className={isDeepMode
+                  ? 'bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600'
+                  : 'bg-nova hover:bg-nova/90 text-nova-foreground'
+                }
+              >
+                {isSearching ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : isDeepMode ? (
+                  <Brain className="w-4 h-4 mr-2" />
+                ) : (
+                  <Sparkles className="w-4 h-4 mr-2" />
+                )}
+                {isDeepMode ? 'Deep Research' : 'Research'}
               </Button>
             </div>
             <div className="flex gap-2 mt-3 flex-wrap">
@@ -178,7 +307,7 @@ export default function ResearchView() {
                 <Badge
                   key={s}
                   variant="secondary"
-                  className="cursor-pointer hover:bg-teal-500/10 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                  className="cursor-pointer hover:bg-nova/10 hover:text-nova transition-colors"
                   onClick={() => setQuery(s)}
                 >
                   {s}
@@ -189,20 +318,22 @@ export default function ResearchView() {
         </Card>
       </motion.div>
 
-      {/* Deep Research Panel */}
+      {/* Deep Research Progress Panel */}
       <AnimatePresence>
-        {showDeepResearch && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-            <Card className="border-teal-500/30 bg-gradient-to-br from-teal-500/5 to-emerald-500/5">
+        {isDeepMode && !isDeepResearching && !deepQuery && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+          >
+            <Card className="border-nova/30 bg-gradient-to-br from-nova/5 to-transparent">
               <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
-                  <Brain className="w-5 h-5 text-teal-500" />
+                  <Brain className="w-5 h-5 text-nova" />
                   <CardTitle className="text-lg">Deep Research Mode</CardTitle>
-                  <Badge className="bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800 text-[10px]">
-                    AI-Powered
-                  </Badge>
+                  <Badge className="bg-nova/10 text-nova border-nova/20 text-[10px]">AI-Powered</Badge>
                 </div>
-                <CardDescription>Get comprehensive analysis with AI synthesis, citations, and key insights</CardDescription>
+                <CardDescription>Enter a detailed research query for comprehensive AI-driven analysis with citations and key insights</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="flex gap-3">
@@ -211,37 +342,68 @@ export default function ResearchView() {
                     value={deepQuery}
                     onChange={(e) => setDeepQuery(e.target.value)}
                     className="min-h-[80px]"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleDeepResearch();
+                    }}
                   />
                   <Button
                     onClick={handleDeepResearch}
                     disabled={isDeepResearching || !deepQuery.trim()}
-                    className="self-end bg-gradient-to-r from-teal-500 to-emerald-500"
+                    className="self-end bg-gradient-to-r from-nova to-teal-500 shrink-0"
                   >
-                    {isDeepResearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+                    <ArrowRight className="w-4 h-4" />
                   </Button>
                 </div>
-                {isDeepResearching && (
-                  <div className="mt-4 space-y-3">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Loader2 className="w-4 h-4 animate-spin text-teal-500" />
-                      <span>Searching across multiple sources...</span>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Deep Research In Progress */}
+      <AnimatePresence>
+        {isDeepResearching && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+          >
+            <Card className="border-nova/30 bg-gradient-to-br from-nova/5 to-teal-500/5">
+              <CardContent className="p-5 space-y-4">
+                <div className="flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 animate-spin text-nova" />
+                  <span className="font-medium text-sm">Research in progress...</span>
+                  <span className="text-xs text-muted-foreground ml-auto">{Math.round(deepProgress)}%</span>
+                </div>
+                {/* Progress bar */}
+                <div className="h-2 rounded-full bg-muted overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-nova to-teal-500"
+                    initial={{ width: '0%' }}
+                    animate={{ width: `${deepProgress}%` }}
+                    transition={{ duration: 0.3 }}
+                  />
+                </div>
+                {/* Step indicators */}
+                <div className="grid grid-cols-3 gap-2 mt-2">
+                  {[
+                    { label: 'Searching sources', icon: Search, min: 0 },
+                    { label: 'Analyzing content', icon: Layers, min: 30 },
+                    { label: 'Generating report', icon: FlaskConical, min: 60 },
+                  ].map((step) => (
+                    <div
+                      key={step.label}
+                      className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg transition-colors ${
+                        deepProgress >= step.min
+                          ? 'bg-nova/10 text-nova'
+                          : 'bg-muted/50 text-muted-foreground'
+                      }`}
+                    >
+                      <step.icon className="w-3.5 h-3.5" />
+                      {step.label}
                     </div>
-                    <div className="space-y-2">
-                      {['Analyzing query...', 'Retrieving relevant sources...', 'Synthesizing findings...', 'Generating report...'].map((step, i) => (
-                        <motion.div
-                          key={step}
-                          initial={{ opacity: 0, x: -10 }}
-                          animate={{ opacity: isDeepResearching ? 0.5 : 0, x: 0 }}
-                          transition={{ delay: i * 0.5 }}
-                          className="flex items-center gap-2 text-xs text-muted-foreground"
-                        >
-                          <div className="w-1.5 h-1.5 rounded-full bg-teal-500" />
-                          {step}
-                        </motion.div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                  ))}
+                </div>
               </CardContent>
             </Card>
           </motion.div>
@@ -251,7 +413,7 @@ export default function ResearchView() {
       {/* Results Tabs */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-3 max-w-md">
+          <TabsList className="grid w-full grid-cols-4 max-w-lg">
             <TabsTrigger value="search" className="gap-1.5">
               <Globe className="w-3.5 h-3.5" />
               Web Results
@@ -266,11 +428,39 @@ export default function ResearchView() {
               Sources
               <Badge variant="secondary" className="ml-1 text-[10px] px-1.5">{SAMPLE_SOURCES.length}</Badge>
             </TabsTrigger>
+            <TabsTrigger value="history" className="gap-1.5">
+              <History className="w-3.5 h-3.5" />
+              History
+              <Badge variant="secondary" className="ml-1 text-[10px] px-1.5">{history.length}</Badge>
+            </TabsTrigger>
           </TabsList>
 
           {/* Search Results Tab */}
           <TabsContent value="search" className="mt-4 space-y-3">
-            {isSearching ? (
+            {!hasSearched ? (
+              <div className="text-center py-16">
+                <div className="w-16 h-16 rounded-2xl bg-nova/10 flex items-center justify-center mx-auto mb-4">
+                  <FlaskConical className="w-8 h-8 text-nova/50" />
+                </div>
+                <h3 className="text-lg font-semibold mb-1">Ready to research</h3>
+                <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                  Enter a query above or choose a suggested topic to start your AI-powered research. Deep Research mode provides more comprehensive results.
+                </p>
+                <div className="flex gap-2 justify-center mt-4">
+                  {['Transformer architecture', 'Best coding practices 2025', 'AI safety research'].map((s) => (
+                    <Badge
+                      key={s}
+                      variant="outline"
+                      className="cursor-pointer hover:bg-nova/10 hover:text-nova hover:border-nova/30 transition-colors py-1.5 px-3"
+                      onClick={() => { setQuery(s); setHasSearched(true); }}
+                    >
+                      <Zap className="w-3 h-3 mr-1" />
+                      {s}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            ) : isSearching ? (
               <div className="space-y-4">
                 {[1, 2, 3].map((i) => (
                   <Card key={i}>
@@ -295,31 +485,38 @@ export default function ResearchView() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-medium text-sm hover:text-teal-600 dark:hover:text-teal-400 cursor-pointer flex items-center gap-1.5 truncate">
+                            <h3 className="font-medium text-sm hover:text-nova cursor-pointer flex items-center gap-1.5 truncate">
                               {result.title}
                               <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                             </h3>
                           </div>
-                          <div className="flex items-center gap-2 mb-2">
-                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                              <Globe className="w-2.5 h-2.5 mr-1" />
-                              {result.source}
-                            </Badge>
+                          <div className="flex items-center gap-2 mb-2 flex-wrap">
+                            {/* Source card with favicon placeholder */}
+                            <div className="inline-flex items-center gap-1.5 bg-muted rounded-md px-2 py-1 text-xs">
+                              <div className="w-4 h-4 rounded bg-nova/10 flex items-center justify-center text-[9px] font-bold text-nova">
+                                {getFaviconPlaceholder(result.source)}
+                              </div>
+                              <span className="text-muted-foreground truncate max-w-[120px]">{result.source}</span>
+                            </div>
                             <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                               <Clock className="w-2.5 h-2.5" />
                               {result.date}
                             </span>
                             <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                              <div className={`w-1.5 h-1.5 rounded-full mr-1 ${getRelevanceColor(result.relevance)}`} />
                               {Math.round(result.relevance * 100)}% relevant
                             </Badge>
                           </div>
                           <p className="text-sm text-muted-foreground line-clamp-2">{result.snippet}</p>
-                          <p className="text-xs text-muted-foreground/60 mt-1 truncate">{result.url}</p>
+                          <p className="text-xs text-muted-foreground/60 mt-1 truncate flex items-center gap-1">
+                            <Globe className="w-2.5 h-2.5" />
+                            {result.url}
+                          </p>
                         </div>
                         <div className="flex flex-col gap-1 shrink-0">
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toggleBookmark(result.id)}>
                             {bookmarked.has(result.id) ? (
-                              <BookmarkCheck className="w-4 h-4 text-teal-500" />
+                              <BookmarkCheck className="w-4 h-4 text-nova" />
                             ) : (
                               <Bookmark className="w-4 h-4" />
                             )}
@@ -339,10 +536,10 @@ export default function ResearchView() {
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-teal-500" />
+                    <Sparkles className="w-5 h-5 text-nova" />
                     <CardTitle className="text-lg">AI-Generated Analysis</CardTitle>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => copyToClipboard(analysis)}>
+                  <Button variant="outline" size="sm" onClick={exportResults}>
                     <Copy className="w-3.5 h-3.5 mr-1.5" />
                     Copy
                   </Button>
@@ -408,6 +605,56 @@ export default function ResearchView() {
                 </Card>
               </motion.div>
             ))}
+          </TabsContent>
+
+          {/* History Tab */}
+          <TabsContent value="history" className="mt-4 space-y-2">
+            {history.length === 0 ? (
+              <div className="text-center py-12">
+                <History className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
+                <h3 className="font-medium">No research history</h3>
+                <p className="text-sm text-muted-foreground mt-1">Your past research sessions will appear here.</p>
+              </div>
+            ) : (
+              history.map((session, i) => (
+                <motion.div
+                  key={session.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.03 }}
+                >
+                  <Card className="hover:shadow-md transition-all cursor-pointer group">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-4">
+                        <div className="p-2 rounded-lg bg-muted shrink-0">
+                          {session.mode === 'deep' ? (
+                            <Brain className="w-4 h-4 text-nova" />
+                          ) : (
+                            <MessageSquare className="w-4 h-4 text-muted-foreground" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-medium text-sm truncate group-hover:text-nova transition-colors">
+                            {session.query}
+                          </h3>
+                          <div className="flex items-center gap-2 mt-1">
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                              {session.mode === 'deep' ? 'Deep Research' : 'Quick Search'}
+                            </Badge>
+                            <span className="text-[10px] text-muted-foreground">{session.resultCount} results</span>
+                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5" />
+                              {formatTimestamp(session.timestamp)}
+                            </span>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              ))
+            )}
           </TabsContent>
         </Tabs>
       </motion.div>

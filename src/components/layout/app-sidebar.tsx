@@ -30,7 +30,7 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
-  const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace } = useAppStore();
+  const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace, currentChats, projects } = useAppStore();
   const { theme, setTheme } = useTheme();
 
   const handleLogout = async () => {
@@ -44,6 +44,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
     setView('auth');
     toast.success('Signed out');
   };
+
+  // Credits usage calculation
+  const credits = user?.credits ?? 100;
+  const totalCredits = 100;
+  const creditsPercent = Math.min(Math.max((credits / totalCredits) * 100, 0), 100);
 
   const NavItem = ({ section, isBottom = false }: { section: { id: string; label: string; icon: string }; isBottom?: boolean }) => {
     const Icon = ICON_MAP[section.icon] || LayoutDashboard;
@@ -68,9 +73,35 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           />
         )}
         <Icon className={`w-4 h-4 shrink-0 relative z-10 ${isActive ? 'text-nova' : ''}`} />
-        {!collapsed && <span className="relative z-10 truncate">{section.label}</span>}
-        {section.id === 'chat' && !collapsed && (
-          <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4">AI</Badge>
+        {!collapsed && (
+          <>
+            <span className="relative z-10 truncate">{section.label}</span>
+            {/* Badge for AI Chat - total chats count */}
+            {section.id === 'chat' && currentChats.length > 0 && (
+              <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10">
+                {currentChats.length}
+              </Badge>
+            )}
+            {/* Badge for Projects - projects count */}
+            {section.id === 'projects' && projects.length > 0 && (
+              <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10">
+                {projects.length}
+              </Badge>
+            )}
+            {/* New badge for Workflows */}
+            {section.id === 'workflows' && (
+              <Badge className="ml-auto text-[9px] px-1.5 py-0 h-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 relative z-10 hover:bg-emerald-500/15">
+                New
+              </Badge>
+            )}
+          </>
+        )}
+        {/* Collapsed mode: show small dot indicators */}
+        {collapsed && section.id === 'chat' && currentChats.length > 0 && (
+          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-nova" />
+        )}
+        {collapsed && section.id === 'workflows' && (
+          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
         )}
       </button>
     );
@@ -106,6 +137,23 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         >
           <ChevronLeft className={`w-4 h-4 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
         </Button>
+      </div>
+
+      {/* Credits usage bar (2px thin progress bar) */}
+      <div className="px-3 pb-1 shrink-0">
+        <div className="h-[2px] w-full rounded-full bg-border/50 overflow-hidden">
+          <motion.div
+            className={`h-full rounded-full ${creditsPercent > 20 ? 'bg-nova' : 'bg-rose-500'}`}
+            initial={{ width: 0 }}
+            animate={{ width: `${creditsPercent}%` }}
+            transition={{ duration: 0.6, ease: 'easeOut' }}
+          />
+        </div>
+        {!collapsed && (
+          <p className="text-[10px] text-muted-foreground mt-0.5 mb-1">
+            {credits} of {totalCredits} credits
+          </p>
+        )}
       </div>
 
       <Separator className="mx-3" />

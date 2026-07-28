@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { User, Workspace, Project, Chat, Section } from './types';
+import type { User, Workspace, Project, Chat, Section, Activity } from './types';
 
 interface AppState {
   view: 'auth' | 'app';
@@ -16,6 +16,10 @@ interface AppState {
   projects: Project[];
   currentChats: Chat[];
   currentModel: string;
+  notifications: Activity[];
+  onboardingDone: boolean;
+  commandPaletteOpen: boolean;
+  mobileMenuOpen: boolean;
 
   setView: (view: 'auth' | 'app') => void;
   setAuthView: (view: 'login' | 'register') => void;
@@ -31,6 +35,10 @@ interface AppState {
   setProjects: (projects: Project[]) => void;
   setCurrentChats: (chats: Chat[]) => void;
   setCurrentModel: (model: string) => void;
+  setNotifications: (notifications: Activity[]) => void;
+  setOnboardingDone: (done: boolean) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setMobileMenuOpen: (open: boolean) => void;
   reset: () => void;
 }
 
@@ -48,6 +56,10 @@ const initialState = {
   projects: [] as Project[],
   currentChats: [] as Chat[],
   currentModel: 'openai/gpt-4o-mini',
+  notifications: [] as Activity[],
+  onboardingDone: false,
+  commandPaletteOpen: false,
+  mobileMenuOpen: false,
 };
 
 export const useAppStore = create<AppState>()(
@@ -68,6 +80,10 @@ export const useAppStore = create<AppState>()(
       setProjects: (projects) => set({ projects }),
       setCurrentChats: (currentChats) => set({ currentChats }),
       setCurrentModel: (currentModel) => set({ currentModel }),
+      setNotifications: (notifications) => set({ notifications }),
+      setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
+      setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+      setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
       reset: () => set(initialState),
     }),
     {
@@ -78,6 +94,7 @@ export const useAppStore = create<AppState>()(
         currentModel: state.currentModel,
         sidebarOpen: state.sidebarOpen,
         chatSidebarOpen: state.chatSidebarOpen,
+        onboardingDone: state.onboardingDone,
       }),
     }
   )

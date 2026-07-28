@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+import { validateSession } from '@/lib/auth';
+
+export async function POST(request: NextRequest) {
+  try {
+    const token = request.headers.get('authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const session = await validateSession(token);
+    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    const userId = session.user.id;
+
+    // Get user's workspaces via membership
+    const workspaceMembers = await db.workspaceMember.findMany({
+      where: { userId },
+      include: { workspace: true },
+    });
+
+    const workspaceIds = workspaceMembers.map((m) => m.workspaceId);
+
+    // Fetch all user-associated data in parallel
+    const [
+      user,
+      chats,
+      documents,
+      knowledgeBases,
+      generatedImages,
+      agents,
+      apiKeys,
+      activities,
+    ] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { id: userId } }),
+      db.chat.findMany({
+        where: { userId },
+        include: {
+          messages: { orderBy: { createdAt: 'asc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.document.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.knowledgeBase.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.generatedImage.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.agent.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.apiKey.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.activity.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    // Fetch projects in user's workspaces
+    const projects = workspaceIds.length
+      ? await db.project.findMany({
+          where: { workspaceId: { in: workspaceIds } },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+
+    return NextResponse.json({
+      user,
+      workspaces: workspaceMembers.map((m) => m.workspace),
+      workspaceMembers,
+      projects,
+      chats,
+      documents,
+      knowledgeBases,
+      generatedImages,
+      agents,
+      apiKeys,
+      activities,
+      exportedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('User export error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
