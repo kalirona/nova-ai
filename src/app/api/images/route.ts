@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
     });
 
     await db.user.update({ where: { id: session.user.id }, data: { credits: { decrement: 5 } } });
-    await db.activity.create({ userId: session.user.id, type: 'image_generated', description: `Generated image: "${prompt.slice(0, 50)}"` });
+    await db.activity.create({ data: { userId: session.user.id, type: 'image_generated', description: `Generated image: "${prompt.slice(0, 50)}"` } });
 
     return NextResponse.json(image, { status: 201 });
   } catch (error) {

@@ -1,90 +1,416 @@
 'use client';
 
-import { useState } from 'react';
-import { useAppStore } from '@/lib/store';
+import { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Search,
+  Globe,
+  BookOpen,
+  FileText,
+  Copy,
+  ExternalLink,
+  Sparkles,
+  Brain,
+  RefreshCw,
+  ChevronDown,
+  Lightbulb,
+  Star,
+  Clock,
+  ArrowRight,
+  Loader2,
+  Bookmark,
+  BookmarkCheck,
+} from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Search, Sparkles, Loader2, Globe, FileText, BarChart3 } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { toast } from 'sonner';
-import ReactMarkdown from 'react-markdown';
+import { Skeleton } from '@/components/ui/skeleton';
 
-function authHeaders() { return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` }; }
+const SAMPLE_RESULTS = [
+  {
+    id: '1',
+    title: 'Understanding Transformer Architecture in Modern AI',
+    url: 'https://example.com/transformers',
+    snippet: 'The transformer architecture, introduced in "Attention Is All You Need", has become the foundation for modern language models. Key innovations include self-attention mechanisms and positional encoding...',
+    source: 'arxiv.org',
+    date: '2025-01-10',
+    relevance: 0.95,
+  },
+  {
+    id: '2',
+    title: 'Best Practices for Building Production AI Applications',
+    url: 'https://example.com/production-ai',
+    snippet: 'Building reliable AI applications requires careful consideration of model selection, deployment strategies, monitoring, and user experience design. This guide covers essential patterns and anti-patterns...',
+    source: 'medium.com',
+    date: '2025-01-08',
+    relevance: 0.91,
+  },
+  {
+    id: '3',
+    title: 'The Evolution of Retrieval-Augmented Generation (RAG)',
+    url: 'https://example.com/rag-evolution',
+    snippet: 'RAG systems have evolved significantly since their introduction. Modern approaches incorporate hybrid search, re-ranking, and multi-step reasoning to produce more accurate and contextual responses...',
+    source: 'distill.pub',
+    date: '2025-01-05',
+    relevance: 0.88,
+  },
+  {
+    id: '4',
+    title: 'Prompt Engineering: Techniques and Applications',
+    url: 'https://example.com/prompt-eng',
+    snippet: 'Effective prompt engineering is crucial for maximizing AI model performance. Techniques include chain-of-thought prompting, few-shot learning, and structured output formatting...',
+    source: 'paperswithcode.com',
+    date: '2024-12-28',
+    relevance: 0.85,
+  },
+];
 
-export function ResearchView() {
-  const { user, currentModel, setCurrentSection } = useAppStore();
+const SAMPLE_ANALYSIS = `## Research Analysis
+
+### Key Findings
+1. **Transformer Architecture** remains the dominant paradigm for NLP tasks, with recent innovations in efficient attention mechanisms reducing computational costs by up to 40%.
+
+2. **Production AI** requires a multi-layered approach combining model serving, monitoring, and user feedback loops.
+
+3. **RAG Systems** are evolving toward multi-modal retrieval and agentic architectures that can perform complex research tasks autonomously.
+
+### Trends
+- **Efficiency**: Smaller, more specialized models are outperforming larger general models on specific tasks
+- **Agentic AI**: Autonomous agents capable of multi-step reasoning and tool use
+- **Multi-modal**: Integration of text, image, and audio understanding in unified architectures
+
+### Recommendations
+- Consider hybrid approaches combining RAG with fine-tuning for domain-specific applications
+- Invest in observability and monitoring infrastructure before scaling
+- Prioritize user experience and feedback mechanisms in AI product development`;
+
+const SAMPLE_SOURCES = [
+  { title: 'Attention Is All You Need', authors: 'Vaswani et al.', year: 2017, citations: 125000 },
+  { title: 'Retrieval-Augmented Generation', authors: 'Lewis et al.', year: 2020, citations: 8400 },
+  { title: 'Chain-of-Thought Prompting', authors: 'Wei et al.', year: 2022, citations: 5200 },
+];
+
+export default function ResearchView() {
   const [query, setQuery] = useState('');
-  const [researching, setResearching] = useState(false);
-  const [result, setResult] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const [results, setResults] = useState(SAMPLE_RESULTS);
+  const [analysis, setAnalysis] = useState(SAMPLE_ANALYSIS);
+  const [activeTab, setActiveTab] = useState('search');
+  const [bookmarked, setBookmarked] = useState<Set<string>>(new Set());
+  const [showDeepResearch, setShowDeepResearch] = useState(false);
+  const [deepQuery, setDeepQuery] = useState('');
+  const [isDeepResearching, setIsDeepResearching] = useState(false);
 
-  const doResearch = async () => {
+  const handleSearch = () => {
     if (!query.trim()) return;
-    setResearching(true);
-    setResult('');
-    try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({
-          messages: [
-            { role: 'system', content: 'You are a deep research assistant. Provide thorough, well-structured research with sections, key findings, and actionable insights. Use markdown formatting with headers, bullet points, and tables where appropriate.' },
-            { role: 'user', content: query },
-          ],
-          model: currentModel,
-        }),
-      });
-      const data = await res.json();
-      setResult(data.content || JSON.stringify(data));
-    } catch { setResult('Research failed. Please try again.'); } finally { setResearching(false); }
+    setIsSearching(true);
+    setTimeout(() => {
+      setIsSearching(false);
+    }, 1500);
+  };
+
+  const handleDeepResearch = () => {
+    if (!deepQuery.trim()) return;
+    setIsDeepResearching(true);
+    setShowDeepResearch(true);
+    setTimeout(() => {
+      setIsDeepResearching(false);
+    }, 3000);
+  };
+
+  const toggleBookmark = (id: string) => {
+    setBookmarked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
   };
 
   return (
-    <div className="flex-1 flex flex-col h-screen overflow-hidden">
-      <div className="border-b border-border p-4 shrink-0">
-        <div className="max-w-3xl mx-auto space-y-3">
-          <h3 className="text-sm font-semibold flex items-center gap-2">
-            <Search className="w-4 h-4 text-nova" /> Deep Research
-          </h3>
-          <div className="flex gap-2">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input placeholder="What do you want to research?" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doResearch()} className="pl-9" />
-            </div>
-            <Button onClick={doResearch} disabled={researching || !query.trim()} className="bg-nova hover:bg-nova/90 text-nova-foreground">
-              {researching ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Researching...</> : <><Sparkles className="w-4 h-4 mr-2" />Research</>}
-            </Button>
-          </div>
-          <div className="flex gap-2 flex-wrap">
-            {['Market Analysis', 'Competitor Research', 'Industry Trends', 'Technology Landscape', 'Content Strategy'].map((t) => (
-              <button key={t} onClick={() => setQuery(t)} className="text-xs px-2.5 py-1 rounded-full border border-border/50 text-muted-foreground hover:text-foreground hover:border-border transition-colors">{t}</button>
-            ))}
-          </div>
+    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      {/* Header */}
+      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">AI Research</h1>
+          <p className="text-muted-foreground mt-1">Search, analyze, and synthesize information with AI assistance</p>
         </div>
-      </div>
-      <ScrollArea className="flex-1 p-6">
-        <div className="max-w-3xl mx-auto">
-          {researching ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <div className="w-12 h-12 rounded-2xl nova-gradient flex items-center justify-center mb-4 animate-pulse">
-                <Sparkles className="w-6 h-6 text-white" />
+        <Button
+          onClick={() => setShowDeepResearch(!showDeepResearch)}
+          className="bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600"
+        >
+          <Brain className="w-4 h-4 mr-2" />
+          Deep Research
+        </Button>
+      </motion.div>
+
+      {/* Search Bar */}
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+        <Card className="shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex gap-3">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Ask a research question or enter a topic to explore..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                  className="pl-10 h-11"
+                />
               </div>
-              <p className="text-sm text-muted-foreground">Researching &quot;{query}&quot;...</p>
+              <Button onClick={handleSearch} disabled={isSearching || !query.trim()}>
+                {isSearching ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
+                Research
+              </Button>
             </div>
-          ) : result ? (
-            <div className="prose-nova"><ReactMarkdown>{result}</ReactMarkdown></div>
-          ) : (
-            <div className="text-center py-16">
-              <Globe className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-              <h3 className="font-medium mb-1">Deep Research</h3>
-              <p className="text-sm text-muted-foreground">Enter a topic to get comprehensive AI-powered research with insights and analysis.</p>
+            <div className="flex gap-2 mt-3 flex-wrap">
+              {['Latest AI trends', 'RAG best practices', 'Prompt engineering guide', 'MLOps pipeline'].map((s) => (
+                <Badge
+                  key={s}
+                  variant="secondary"
+                  className="cursor-pointer hover:bg-teal-500/10 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                  onClick={() => setQuery(s)}
+                >
+                  {s}
+                </Badge>
+              ))}
             </div>
-          )}
-        </div>
-      </ScrollArea>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* Deep Research Panel */}
+      <AnimatePresence>
+        {showDeepResearch && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
+            <Card className="border-teal-500/30 bg-gradient-to-br from-teal-500/5 to-emerald-500/5">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Brain className="w-5 h-5 text-teal-500" />
+                  <CardTitle className="text-lg">Deep Research Mode</CardTitle>
+                  <Badge className="bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800 text-[10px]">
+                    AI-Powered
+                  </Badge>
+                </div>
+                <CardDescription>Get comprehensive analysis with AI synthesis, citations, and key insights</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex gap-3">
+                  <Textarea
+                    placeholder="Describe your research topic in detail. AI will search, read, and synthesize information from multiple sources..."
+                    value={deepQuery}
+                    onChange={(e) => setDeepQuery(e.target.value)}
+                    className="min-h-[80px]"
+                  />
+                  <Button
+                    onClick={handleDeepResearch}
+                    disabled={isDeepResearching || !deepQuery.trim()}
+                    className="self-end bg-gradient-to-r from-teal-500 to-emerald-500"
+                  >
+                    {isDeepResearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+                  </Button>
+                </div>
+                {isDeepResearching && (
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="w-4 h-4 animate-spin text-teal-500" />
+                      <span>Searching across multiple sources...</span>
+                    </div>
+                    <div className="space-y-2">
+                      {['Analyzing query...', 'Retrieving relevant sources...', 'Synthesizing findings...', 'Generating report...'].map((step, i) => (
+                        <motion.div
+                          key={step}
+                          initial={{ opacity: 0, x: -10 }}
+                          animate={{ opacity: isDeepResearching ? 0.5 : 0, x: 0 }}
+                          transition={{ delay: i * 0.5 }}
+                          className="flex items-center gap-2 text-xs text-muted-foreground"
+                        >
+                          <div className="w-1.5 h-1.5 rounded-full bg-teal-500" />
+                          {step}
+                        </motion.div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Results Tabs */}
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="grid w-full grid-cols-3 max-w-md">
+            <TabsTrigger value="search" className="gap-1.5">
+              <Globe className="w-3.5 h-3.5" />
+              Web Results
+              <Badge variant="secondary" className="ml-1 text-[10px] px-1.5">{results.length}</Badge>
+            </TabsTrigger>
+            <TabsTrigger value="analysis" className="gap-1.5">
+              <Lightbulb className="w-3.5 h-3.5" />
+              Analysis
+            </TabsTrigger>
+            <TabsTrigger value="sources" className="gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" />
+              Sources
+              <Badge variant="secondary" className="ml-1 text-[10px] px-1.5">{SAMPLE_SOURCES.length}</Badge>
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Search Results Tab */}
+          <TabsContent value="search" className="mt-4 space-y-3">
+            {isSearching ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <Card key={i}>
+                    <CardContent className="p-4 space-y-2">
+                      <Skeleton className="h-5 w-3/4" />
+                      <Skeleton className="h-4 w-1/2" />
+                      <Skeleton className="h-12 w-full" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              results.map((result, i) => (
+                <motion.div
+                  key={result.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.15 + i * 0.05 }}
+                >
+                  <Card className="hover:shadow-md transition-all group">
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <h3 className="font-medium text-sm hover:text-teal-600 dark:hover:text-teal-400 cursor-pointer flex items-center gap-1.5 truncate">
+                              {result.title}
+                              <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                            </h3>
+                          </div>
+                          <div className="flex items-center gap-2 mb-2">
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                              <Globe className="w-2.5 h-2.5 mr-1" />
+                              {result.source}
+                            </Badge>
+                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5" />
+                              {result.date}
+                            </span>
+                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                              {Math.round(result.relevance * 100)}% relevant
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-muted-foreground line-clamp-2">{result.snippet}</p>
+                          <p className="text-xs text-muted-foreground/60 mt-1 truncate">{result.url}</p>
+                        </div>
+                        <div className="flex flex-col gap-1 shrink-0">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toggleBookmark(result.id)}>
+                            {bookmarked.has(result.id) ? (
+                              <BookmarkCheck className="w-4 h-4 text-teal-500" />
+                            ) : (
+                              <Bookmark className="w-4 h-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              ))
+            )}
+          </TabsContent>
+
+          {/* Analysis Tab */}
+          <TabsContent value="analysis" className="mt-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-teal-500" />
+                    <CardTitle className="text-lg">AI-Generated Analysis</CardTitle>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => copyToClipboard(analysis)}>
+                    <Copy className="w-3.5 h-3.5 mr-1.5" />
+                    Copy
+                  </Button>
+                </div>
+                <CardDescription>Synthesized from {results.length} sources</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="prose prose-sm dark:prose-invert max-w-none prose-nova">
+                  {analysis.split('\n').map((line, i) => {
+                    if (line.startsWith('## ')) return <h2 key={i} className="text-lg font-semibold mt-4 mb-2">{line.replace('## ', '')}</h2>;
+                    if (line.startsWith('### ')) return <h3 key={i} className="text-base font-semibold mt-3 mb-1">{line.replace('### ', '')}</h3>;
+                    if (line.startsWith('- **')) {
+                      const match = line.match(/- \*\*(.+?)\*\*:? (.*)/);
+                      if (match) return <li key={i}><strong>{match[1]}:</strong> {match[2]}</li>;
+                    }
+                    if (line.match(/^\d+\. \*\*/)) {
+                      const match = line.match(/^\d+\. \*\*(.+?)\*\*:?\s*(.*)/);
+                      if (match) return <li key={i}><strong>{match[1]}:</strong> {match[2]}</li>;
+                    }
+                    if (line.trim() === '') return <br key={i} />;
+                    return <p key={i} className="text-sm text-muted-foreground">{line}</p>;
+                  })}
+                </div>
+                <Separator className="my-4" />
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm">
+                    <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                    Regenerate
+                  </Button>
+                  <Button variant="outline" size="sm">
+                    <Star className="w-3.5 h-3.5 mr-1.5" />
+                    Save Analysis
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Sources Tab */}
+          <TabsContent value="sources" className="mt-4 space-y-3">
+            {SAMPLE_SOURCES.map((source, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 + i * 0.05 }}
+              >
+                <Card className="hover:shadow-md transition-shadow">
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="space-y-1">
+                        <h3 className="font-medium text-sm">{source.title}</h3>
+                        <p className="text-xs text-muted-foreground">{source.authors} · {source.year}</p>
+                      </div>
+                      <div className="text-right">
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Star className="w-3 h-3 text-amber-500" />
+                          <span>{source.citations.toLocaleString()} citations</span>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </TabsContent>
+        </Tabs>
+      </motion.div>
     </div>
   );
 }

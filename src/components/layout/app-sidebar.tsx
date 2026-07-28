@@ -63,7 +63,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         {isActive && (
           <motion.div
             layoutId="sidebar-active"
-            className="absolute inset-0 bg-nova/10 rounded-lg"
+            className="absolute inset-0 bg-nova/10 rounded-lg pointer-events-none"
             transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
           />
         )}

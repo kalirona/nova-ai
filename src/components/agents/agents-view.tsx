@@ -68,7 +68,7 @@ export function AgentsView() {
         body: JSON.stringify({
           messages: [
             { role: 'system', content: chatAgent.instructions || 'You are a helpful assistant.' },
-            ...msgs,
+            ...chatMessages,
           ],
           model: chatAgent.model,
         }),

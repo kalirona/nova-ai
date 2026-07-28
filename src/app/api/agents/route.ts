@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       data: { userId: session.user.id, name, description, instructions: instructions || '', model: model || 'openai/gpt-4o-mini', temperature: temperature ?? 0.7, avatar, projectId: projectId || null },
     });
 
-    await db.activity.create({ userId: session.user.id, type: 'agent_created', description: `Created agent "${name}"` });
+    await db.activity.create({ data: { userId: session.user.id, type: 'agent_created', description: `Created agent "${name}"` } });
     return NextResponse.json(agent, { status: 201 });
   } catch (error) {
     console.error('Agents POST error:', error);

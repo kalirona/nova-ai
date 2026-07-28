@@ -21,9 +21,11 @@ export async function POST(request: NextRequest) {
     });
 
     await db.activity.create({
-      userId: session.user.id,
-      type: 'chat_message',
-      description: 'Sent an AI chat message',
+      data: {
+        userId: session.user.id,
+        type: 'chat_message',
+        description: 'Sent an AI chat message',
+      },
     });
 
     const { llmChat } = await import('z-ai-web-dev-sdk');

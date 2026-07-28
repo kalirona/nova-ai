@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       data: { userId: session.user.id, name, content: content || '', fileType: fileType || 'text', fileName, fileSize, projectId: projectId || null },
     });
 
-    await db.activity.create({ userId: session.user.id, type: 'knowledge_uploaded', description: `Uploaded knowledge "${name}"` });
+    await db.activity.create({ data: { userId: session.user.id, type: 'knowledge_uploaded', description: `Uploaded knowledge "${name}"` } });
     return NextResponse.json(item, { status: 201 });
   } catch (error) {
     console.error('Knowledge POST error:', error);

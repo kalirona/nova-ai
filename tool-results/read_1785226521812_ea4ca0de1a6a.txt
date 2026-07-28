@@ -1,0 +1,600 @@
+     1→'use client';
+     2→
+     3→import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+     4→import { useAppStore } from '@/lib/store';
+     5→import { AI_MODELS } from '@/lib/types';
+     6→import { CHAT_TEMPLATES } from '@/lib/constants';
+     7→import type { Chat, Message } from '@/lib/types';
+     8→import { Button } from '@/components/ui/button';
+     9→import { Input } from '@/components/ui/input';
+    10→import { ScrollArea } from '@/components/ui/scroll-area';
+    11→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    12→import { Badge } from '@/components/ui/badge';
+    13→import {
+    14→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    15→} from '@/components/ui/select';
+    16→import {
+    17→  Popover, PopoverContent, PopoverTrigger,
+    18→} from '@/components/ui/popover';
+    19→import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+    20→import {
+    21→  Plus, MessageSquare, Pin, Trash2, Search, Send, Paperclip,
+    22→  Copy, Check, RotateCcw, Sparkles, MoreHorizontal, X, ChevronLeft,
+    23→} from 'lucide-react';
+    24→import { motion, AnimatePresence } from 'framer-motion';
+    25→import { toast } from 'sonner';
+    26→import ReactMarkdown from 'react-markdown';
+    27→import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+    28→import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
+    29→
+    30→function authHeaders() {
+    31→  const token = localStorage.getItem('nova_token');
+    32→  return { 'Content-Type': 'application/json', authorization: `Bearer ${token}` };
+    33→}
+    34→
+    35→function timeAgo(date: string) {
+    36→  const diff = Date.now() - new Date(date).getTime();
+    37→  if (diff < 60000) return 'just now';
+    38→  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+    39→  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+    40→  return `${Math.floor(diff / 86400000)}d ago`;
+    41→}
+    42→
+    43→// Provider color mapping
+    44→const PROVIDER_COLORS: Record<string, string> = {
+    45→  OpenAI: 'bg-green-500',
+    46→  Anthropic: 'bg-orange-500',
+    47→  Google: 'bg-blue-500',
+    48→  Meta: 'bg-purple-500',
+    49→  DeepSeek: 'bg-red-500',
+    50→};
+    51→
+    52→// Date grouping helper
+    53→function getDateGroup(dateStr: string): string {
+    54→  const now = new Date();
+    55→  const date = new Date(dateStr);
+    56→  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    57→  const yesterday = new Date(today.getTime() - 86400000);
+    58→  const sevenDaysAgo = new Date(today.getTime() - 7 * 86400000);
+    59→  const chatDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    60→
+    61→  if (chatDay >= today) return 'Today';
+    62→  if (chatDay >= yesterday) return 'Yesterday';
+    63→  if (chatDay >= sevenDaysAgo) return 'Previous 7 days';
+    64→  return 'Older';
+    65→}
+    66→
+    67→const DATE_GROUP_ORDER = ['Today', 'Yesterday', 'Previous 7 days', 'Older'];
+    68→
+    69→// Typing indicator component
+    70→function TypingIndicator() {
+    71→  return (
+    72→    <div className="flex gap-3">
+    73→      <Avatar className="w-8 h-8 shrink-0">
+    74→        <AvatarFallback className="text-xs bg-nova/10 text-nova">
+    75→          <Sparkles className="w-4 h-4" />
+    76→        </AvatarFallback>
+    77→      </Avatar>
+    78→      <div className="flex items-center gap-1.5 py-3">
+    79→        <motion.span
+    80→          className="w-2 h-2 rounded-full bg-nova/50"
+    81→          animate={{ y: [0, -6, 0] }}
+    82→          transition={{ duration: 0.6, repeat: Infinity, delay: 0 }}
+    83→        />
+    84→        <motion.span
+    85→          className="w-2 h-2 rounded-full bg-nova/50"
+    86→          animate={{ y: [0, -6, 0] }}
+    87→          transition={{ duration: 0.6, repeat: Infinity, delay: 0.15 }}
+    88→        />
+    89→        <motion.span
+    90→          className="w-2 h-2 rounded-full bg-nova/50"
+    91→          animate={{ y: [0, -6, 0] }}
+    92→          transition={{ duration: 0.6, repeat: Infinity, delay: 0.3 }}
+    93→        />
+    94→      </div>
+    95→    </div>
+    96→  );
+    97→}
+    98→
+    99→export function ChatView() {
+   100→  const {
+   101→    user, currentModel, setCurrentModel,
+   102→    selectedChatId, setSelectedChatId,
+   103→    chatSidebarOpen, toggleChatSidebar,
+   104→    selectedProjectId,
+   105→  } = useAppStore();
+   106→
+   107→  const [chats, setChats] = useState<Chat[]>([]);
+   108→  const [messages, setMessages] = useState<Message[]>([]);
+   109→  const [input, setInput] = useState('');
+   110→  const [streaming, setStreaming] = useState(false);
+   111→  const [streamContent, setStreamContent] = useState('');
+   112→  const [searchQuery, setSearchQuery] = useState('');
+   113→  const messagesEndRef = useRef<HTMLDivElement>(null);
+   114→  const inputRef = useRef<HTMLTextAreaElement>(null);
+   115→
+   116→  // Current model info
+   117→  const currentModelInfo = useMemo(
+   118→    () => AI_MODELS.find((m) => m.id === currentModel),
+   119→    [currentModel]
+   120→  );
+   121→
+   122→  // Recent chats for empty state (3 most recent)
+   123→  const recentChats = useMemo(() => chats.slice(0, 3), [chats]);
+   124→
+   125→  // Load chats list
+   126→  const loadChats = useCallback(() => {
+   127→    fetch(`/api/chats${selectedProjectId ? `?projectId=${selectedProjectId}` : ''}`, { headers: authHeaders() })
+   128→      .then((r) => r.json())
+   129→      .then(setChats)
+   130→      .catch(() => {});
+   131→  }, [selectedProjectId]);
+   132→
+   133→  // Load chat messages
+   134→  const loadMessages = useCallback((chatId: string) => {
+   135→    fetch(`/api/chats/${chatId}`, { headers: authHeaders() })
+   136→      .then((r) => r.json())
+   137→      .then((data) => setMessages(data.messages || []))
+   138→      .catch(() => {});
+   139→  }, []);
+   140→
+   141→  // Grouped chats by date
+   142→  const groupedChats = useMemo(() => {
+   143→    const groups: Record<string, Chat[]> = {};
+   144→    for (const chat of filteredChats) {
+   145→      const group = getDateGroup(chat.updatedAt);
+   146→      if (!groups[group]) groups[group] = [];
+   147→      groups[group].push(chat);
+   148→    }
+   149→    return groups;
+   150→  }, [filteredChats]);
+   151→
+   152→  useEffect(() => { loadChats(); }, [loadChats]);
+   153→  useEffect(() => {
+   154→    if (selectedChatId) loadMessages(selectedChatId);
+   155→    else setMessages([]);
+   156→  }, [selectedChatId, loadMessages]);
+   157→
+   158→  useEffect(() => {
+   159→    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+   160→  }, [messages, streamContent]);
+   161→
+   162→  const createChat = async () => {
+   163→    const res = await fetch('/api/chats', {
+   164→      method: 'POST', headers: authHeaders(),
+   165→      body: JSON.stringify({ model: currentModel, projectId: selectedProjectId }),
+   166→    });
+   167→    const chat = await res.json();
+   168→    setChats((prev) => [chat, ...prev]);
+   169→    setSelectedChatId(chat.id);
+   170→    return chat;
+   171→  };
+   172→
+   173→  const sendMessage = async () => {
+   174→    if (!input.trim() || streaming) return;
+   175→    const content = input.trim();
+   176→    setInput('');
+   177→
+   178→    // Reset textarea height
+   179→    if (inputRef.current) {
+   180→      inputRef.current.style.height = 'auto';
+   181→    }
+   182→
+   183→    let chatId = selectedChatId;
+   184→    if (!chatId) {
+   185→      const chat = await createChat();
+   186→      chatId = chat.id;
+   187→    }
+   188→
+   189→    const userMsg: Message = { id: 'temp-' + Date.now(), role: 'user', content, tokens: null, model: null, createdAt: new Date().toISOString(), chatId };
+   190→    setMessages((prev) => [...prev, userMsg]);
+   191→    setStreaming(true);
+   192→    setStreamContent('');
+   193→
+   194→    try {
+   195→      const allMessages = [...messages, userMsg].map((m) => ({ role: m.role, content: m.content }));
+   196→      const res = await fetch(`/api/chats/${chatId}/messages`, {
+   197→        method: 'POST', headers: authHeaders(),
+   198→        body: JSON.stringify({ messages: allMessages, model: currentModel }),
+   199→      });
+   200→
+   201→      if (!res.ok) {
+   202→        const err = await res.json();
+   203→        toast.error(err.error || 'Failed to send');
+   204→        setStreaming(false);
+   205→        return;
+   206→      }
+   207→
+   208→      const reader = res.body?.getReader();
+   209→      const decoder = new TextDecoder();
+   210→      let full = '';
+   211→
+   212→      while (reader) {
+   213→        const { done, value } = await reader.read();
+   214→        if (done) break;
+   215→        const text = decoder.decode(value, { stream: true });
+   216→        const lines = text.split('\n').filter((l) => l.startsWith('data: '));
+   217→        for (const line of lines) {
+   218→          const data = line.slice(6);
+   219→          if (data === '[DONE]') break;
+   220→          try {
+   221→            const parsed = JSON.parse(data);
+   222→            if (parsed.content) { full += parsed.content; setStreamContent(full); }
+   223→          } catch {}
+   224→        }
+   225→      }
+   226→
+   227→      setMessages((prev) => [...prev, {
+   228→        id: 'msg-' + Date.now(), role: 'assistant', content: full,
+   229→        tokens: null, model: currentModel, createdAt: new Date().toISOString(), chatId: chatId || '',
+   230→      }]);
+   231→      setStreamContent('');
+   232→      loadChats(); // Refresh titles
+   233→    } catch {
+   234→      toast.error('Connection error');
+   235→    } finally {
+   236→      setStreaming(false);
+   237→    }
+   238→  };
+   239→
+   240→  const deleteChat = async (id: string) => {
+   241→    await fetch(`/api/chats/${id}`, { method: 'DELETE', headers: authHeaders() });
+   242→    setChats((prev) => prev.filter((c) => c.id !== id));
+   243→    if (selectedChatId === id) { setSelectedChatId(null); setMessages([]); }
+   244→  };
+   245→
+   246→  const handleKeyDown = (e: React.KeyboardEvent) => {
+   247→    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+   248→  };
+   249→
+   250→  const filteredChats = chats.filter((c) => !searchQuery || c.title.toLowerCase().includes(searchQuery.toLowerCase()));
+   251→
+   252→  return (
+   253→    <div className="flex-1 flex h-screen overflow-hidden">
+   254→      {/* Chat sidebar */}
+   255→      <AnimatePresence>
+   256→        {chatSidebarOpen && (
+   257→          <motion.div
+   258→            initial={{ width: 0, opacity: 0 }}
+   259→            animate={{ width: 260, opacity: 1 }}
+   260→            exit={{ width: 0, opacity: 0 }}
+   261→            transition={{ duration: 0.2 }}
+   262→            className="border-r border-border bg-card/50 shrink-0 overflow-hidden"
+   263→          >
+   264→            <div className="w-[260px] h-full flex flex-col">
+   265→              <div className="p-3 space-y-2">
+   266→                <Button onClick={createChat} variant="outline" className="w-full justify-start gap-2 text-sm h-9">
+   267→                  <Plus className="w-3.5 h-3.5" /> New Chat
+   268→                </Button>
+   269→                <div className="relative">
+   270→                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+   271→                  <Input
+   272→                    placeholder="Search chats..."
+   273→                    className="pl-8 h-8 text-xs"
+   274→                    value={searchQuery}
+   275→                    onChange={(e) => setSearchQuery(e.target.value)}
+   276→                  />
+   277→                </div>
+   278→              </div>
+   279→              <ScrollArea className="flex-1 px-2">
+   280→                {chats.length === 0 ? (
+   281→                  /* Empty chat list illustration */
+   282→                  <div className="flex flex-col items-center justify-center py-16 px-4">
+   283→                    <motion.div
+   284→                      initial={{ opacity: 0, scale: 0.8 }}
+   285→                      animate={{ opacity: 1, scale: 1 }}
+   286→                      transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+   287→                      className="relative"
+   288→                    >
+   289→                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-nova/20 to-nova/5 flex items-center justify-center">
+   290→                        <Sparkles className="w-8 h-8 text-nova" />
+   291→                      </div>
+   292→                      <motion.div
+   293→                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-nova/30"
+   294→                        animate={{ scale: [1, 1.3, 1], opacity: [0.5, 1, 0.5] }}
+   295→                        transition={{ duration: 2, repeat: Infinity }}
+   296→                      />
+   297→                      <motion.div
+   298→                        className="absolute -bottom-1 -left-1 w-3 h-3 rounded-full bg-nova/20"
+   299→                        animate={{ scale: [1, 1.4, 1], opacity: [0.3, 0.8, 0.3] }}
+   300→                        transition={{ duration: 2.5, repeat: Infinity, delay: 0.5 }}
+   301→                      />
+   302→                    </motion.div>
+   303→                    <p className="text-sm font-medium mt-4 text-foreground">Start your first conversation</p>
+   304→                    <p className="text-xs text-muted-foreground mt-1 text-center">Create a new chat to begin chatting with AI</p>
+   305→                  </div>
+   306→                ) : (
+   307→                  <div className="space-y-4 pb-4">
+   308→                    {DATE_GROUP_ORDER.map((group) => {
+   309→                      const groupChats = groupedChats[group];
+   310→                      if (!groupChats || groupChats.length === 0) return null;
+   311→                      return (
+   312→                        <div key={group}>
+   313→                          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2.5 py-1.5">{group}</p>
+   314→                          <div className="space-y-0.5">
+   315→                            {groupChats.map((chat) => (
+   316→                              <button
+   317→                                key={chat.id}
+   318→                                onClick={() => setSelectedChatId(chat.id)}
+   319→                                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-sm transition-colors group
+   320→                                  ${selectedChatId === chat.id ? 'bg-accent' : 'hover:bg-accent/50'}
+   321→                                `}
+   322→                              >
+   323→                                <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${selectedChatId === chat.id ? 'text-nova' : 'text-muted-foreground'}`} />
+   324→                                <span className="flex-1 truncate">{chat.title}</span>
+   325→                                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+   326→                                  {chat.isPinned && <Pin className="w-3 h-3 text-muted-foreground" />}
+   327→                                  <button
+   328→                                    onClick={(e) => { e.stopPropagation(); deleteChat(chat.id); }}
+   329→                                    className="p-0.5 hover:bg-destructive/10 rounded text-muted-foreground hover:text-destructive"
+   330→                                  >
+   331→                                    <Trash2 className="w-3 h-3" />
+   332→                                  </button>
+   333→                                </div>
+   334→                              </button>
+   335→                            ))}
+   336→                          </div>
+   337→                        </div>
+   338→                      );
+   339→                    })}
+   340→                  </div>
+   341→                )}
+   342→              </ScrollArea>
+   343→            </div>
+   344→          </motion.div>
+   345→        )}
+   346→      </AnimatePresence>
+   347→
+   348→      {/* Main chat area */}
+   349→      <div className="flex-1 flex flex-col min-w-0">
+   350→        {/* Chat header */}
+   351→        <div className="h-12 border-b border-border flex items-center justify-between px-4 shrink-0">
+   352→          <div className="flex items-center gap-2">
+   353→            {!chatSidebarOpen && (
+   354→              <Button variant="ghost" size="icon" className="w-8 h-8 mr-1" onClick={toggleChatSidebar}>
+   355→                <ChevronLeft className="w-4 h-4" />
+   356→              </Button>
+   357→            )}
+   358→            <Select value={currentModel} onValueChange={setCurrentModel}>
+   359→              <SelectTrigger className="w-[200px] h-8 text-xs border-0 shadow-none">
+   360→                <div className="flex items-center gap-2">
+   361→                  {currentModelInfo && (
+   362→                    <span className={`w-2 h-2 rounded-full shrink-0 ${PROVIDER_COLORS[currentModelInfo.provider] || 'bg-muted-foreground'}`} />
+   363→                  )}
+   364→                  <SelectValue />
+   365→                </div>
+   366→              </SelectTrigger>
+   367→              <SelectContent>
+   368→                {AI_MODELS.map((m) => (
+   369→                  <SelectItem key={m.id} value={m.id} className="text-xs">
+   370→                    <div className="flex items-center gap-2">
+   371→                      <span className={`w-2 h-2 rounded-full shrink-0 ${PROVIDER_COLORS[m.provider] || 'bg-muted-foreground'}`} />
+   372→                      <div className="flex flex-col">
+   373→                        <span>{m.name}</span>
+   374→                        <span className="text-muted-foreground text-[10px]">{m.description} · {m.pricing.prompt}</span>
+   375→                      </div>
+   376→                    </div>
+   377→                  </SelectItem>
+   378→                ))}
+   379→              </SelectContent>
+   380→            </Select>
+   381→          </div>
+   382→          <div className="flex items-center gap-1">
+   383→            <Badge variant="outline" className="text-[10px] h-5">
+   384→              <Sparkles className="w-2.5 h-2.5 mr-1 text-nova" />
+   385→              {currentModel.split('/').pop()}
+   386→            </Badge>
+   387→          </div>
+   388→        </div>
+   389→
+   390→        {/* Messages area */}
+   391→        <ScrollArea className="flex-1">
+   392→          {selectedChatId && messages.length === 0 && !streamContent ? (
+   393→            <div className="flex items-center justify-center h-full">
+   394→              <p className="text-sm text-muted-foreground">Loading...</p>
+   395→            </div>
+   396→          ) : !selectedChatId ? (
+   397→            <div className="flex flex-col items-center justify-center h-full px-4 py-8">
+   398→              <motion.div
+   399→                initial={{ opacity: 0, scale: 0.95 }}
+   400→                animate={{ opacity: 1, scale: 1 }}
+   401→                className="max-w-lg w-full text-center"
+   402→              >
+   403→                <div className="w-12 h-12 rounded-2xl nova-gradient flex items-center justify-center mx-auto mb-4">
+   404→                  <Sparkles className="w-6 h-6 text-white" />
+   405→                </div>
+   406→                <h3 className="text-lg font-semibold mb-2">How can I help you today?</h3>
+   407→                <p className="text-sm text-muted-foreground mb-6">Start a conversation or try a template below.</p>
+   408→                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
+   409→                  {CHAT_TEMPLATES.map((t) => (
+   410→                    <button
+   411→                      key={t.label}
+   412→                      onClick={() => { setInput(t.prompt); inputRef.current?.focus(); }}
+   413→                      className="flex items-center gap-2 p-3 rounded-xl border border-border/50 hover:border-border hover:bg-accent/50 transition-colors text-sm"
+   414→                    >
+   415→                      <MessageSquare className="w-4 h-4 text-nova shrink-0" />
+   416→                      <span className="text-muted-foreground">{t.label}</span>
+   417→                    </button>
+   418→                  ))}
+   419→                </div>
+   420→
+   421→                {/* Recent Chats section */}
+   422→                {recentChats.length > 0 && (
+   423→                  <motion.div
+   424→                    initial={{ opacity: 0, y: 12 }}
+   425→                    animate={{ opacity: 1, y: 0 }}
+   426→                    transition={{ delay: 0.2 }}
+   427→                    className="mt-8 text-left"
+   428→                  >
+   429→                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">Recent Chats</p>
+   430→                    <div className="space-y-1.5">
+   431→                      {recentChats.map((chat) => (
+   432→                        <button
+   433→                          key={chat.id}
+   434→                          onClick={() => setSelectedChatId(chat.id)}
+   435→                          className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-accent/50 transition-colors text-left group"
+   436→                        >
+   437→                          <div className="w-8 h-8 rounded-lg bg-nova/10 flex items-center justify-center shrink-0">
+   438→                            <MessageSquare className="w-4 h-4 text-nova" />
+   439→                          </div>
+   440→                          <div className="flex-1 min-w-0">
+   441→                            <p className="text-sm font-medium truncate group-hover:text-nova transition-colors">{chat.title}</p>
+   442→                            <p className="text-[10px] text-muted-foreground">{timeAgo(chat.updatedAt)}</p>
+   443→                          </div>
+   444→                          <span className="text-xs text-muted-foreground/60 shrink-0">{timeAgo(chat.updatedAt)}</span>
+   445→                        </button>
+   446→                      ))}
+   447→                    </div>
+   448→                  </motion.div>
+   449→                )}
+   450→              </motion.div>
+   451→            </div>
+   452→          ) : (
+   453→            <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+   454→              {messages.map((msg) => (
+   455→                <MessageBubble key={msg.id} message={msg} />
+   456→              ))}
+   457→              {/* Typing indicator: show when streaming but no content yet */}
+   458→              {streaming && !streamContent && <TypingIndicator />}
+   459→              {streamContent && (
+   460→                <div className="flex gap-3">
+   461→                  <Avatar className="w-8 h-8 shrink-0">
+   462→                    <AvatarFallback className="text-xs bg-nova/10 text-nova"><Sparkles className="w-4 h-4" /></AvatarFallback>
+   463→                  </Avatar>
+   464→                  <div className="flex-1 min-w-0 border-l-2 border-nova/20 pl-4">
+   465→                    <div className="prose-nova text-sm"><ReactMarkdown>{streamContent}</ReactMarkdown></div>
+   466→                    <span className="inline-block w-1.5 h-4 bg-nova/60 animate-pulse rounded-sm mt-1" />
+   467→                  </div>
+   468→                </div>
+   469→              )}
+   470→              <div ref={messagesEndRef} />
+   471→            </div>
+   472→          )}
+   473→        </ScrollArea>
+   474→
+   475→        {/* Input area */}
+   476→        <div className="border-t border-border p-4 shrink-0">
+   477→          <div className="max-w-3xl mx-auto">
+   478→            <div className="relative flex items-end gap-2 rounded-xl border border-border bg-card p-2 focus-within:ring-2 focus-within:ring-nova/20 focus-within:border-nova/40 transition-all">
+   479→              <Tooltip>
+   480→                <TooltipTrigger asChild>
+   481→                  <Button
+   482→                    variant="ghost"
+   483→                    size="icon"
+   484→                    className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground shrink-0"
+   485→                  >
+   486→                    <Paperclip className="w-4 h-4" />
+   487→                  </Button>
+   488→                </TooltipTrigger>
+   489→                <TooltipContent side="top" className="text-xs">Attach file</TooltipContent>
+   490→              </Tooltip>
+   491→              <textarea
+   492→                ref={inputRef}
+   493→                value={input}
+   494→                onChange={(e) => setInput(e.target.value)}
+   495→                onKeyDown={handleKeyDown}
+   496→                placeholder="Send a message..."
+   497→                rows={1}
+   498→                maxLength={10000}
+   499→                className="flex-1 resize-none bg-transparent text-sm outline-none px-2 py-1.5 min-h-[36px] max-h-[120px]"
+   500→                style={{ height: 'auto', minHeight: '36px' }}
+   501→                onInput={(e) => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; }}
+   502→              />
+   503→              <Button
+   504→                size="icon"
+   505→                className="w-8 h-8 rounded-lg bg-nova hover:bg-nova/90 text-nova-foreground shrink-0"
+   506→                onClick={sendMessage}
+   507→                disabled={!input.trim() || streaming}
+   508→              >
+   509→                <Send className="w-4 h-4" />
+   510→              </Button>
+   511→            </div>
+   512→            <div className="flex items-center justify-between mt-2">
+   513→              <div className="flex items-center gap-1.5">
+   514→                {currentModelInfo && (
+   515→                  <Badge variant="secondary" className="text-[10px] h-5 gap-1 font-normal">
+   516→                    <span className={`w-1.5 h-1.5 rounded-full ${PROVIDER_COLORS[currentModelInfo.provider] || 'bg-muted-foreground'}`} />
+   517→                    {currentModelInfo.name}
+   518→                  </Badge>
+   519→                )}
+   520→              </div>
+   521→              <p className="text-[10px] text-muted-foreground">
+   522→                {input.length > 0 ? `${input.length.toLocaleString()} / 10,000` : 'Nova can make mistakes. Verify important information.'}
+   523→              </p>
+   524→            </div>
+   525→          </div>
+   526→        </div>
+   527→      </div>
+   528→    </div>
+   529→  );
+   530→}
+   531→
+   532→function MessageBubble({ message }: { message: Message }) {
+   533→  const [copied, setCopied] = useState(false);
+   534→  const isUser = message.role === 'user';
+   535→
+   536→  const copyContent = () => {
+   537→    navigator.clipboard.writeText(message.content);
+   538→    setCopied(true);
+   539→    setTimeout(() => setCopied(false), 2000);
+   540→  };
+   541→
+   542→  return (
+   543→    <motion.div
+   544→      initial={{ opacity: 0, y: 8 }}
+   545→      animate={{ opacity: 1, y: 0 }}
+   546→      className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}
+   547→    >
+   548→      <Avatar className="w-8 h-8 shrink-0">
+   549→        <AvatarFallback className={`text-xs ${isUser ? 'bg-secondary' : 'bg-nova/10 text-nova'}`}>
+   550→          {isUser ? 'U' : <Sparkles className="w-4 h-4" />}
+   551→        </AvatarFallback>
+   552→      </Avatar>
+   553→      <div className={`flex-1 min-w-0 ${isUser ? 'flex flex-col items-end' : ''}`}>
+   554→        <div className={`text-xs font-medium mb-1 ${isUser ? 'text-right' : ''}`}>{isUser ? 'You' : 'Nova AI'}</div>
+   555→        {isUser ? (
+   556→          <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%] bg-gradient-to-br from-nova/10 to-nova/5 border border-nova/10">
+   557→            <p className="whitespace-pre-wrap">{message.content}</p>
+   558→          </div>
+   559→        ) : (
+   560→          <div className="group relative">
+   561→            <div className="prose-nova text-sm border-l-2 border-nova/20 pl-4">
+   562→              <ReactMarkdown
+   563→                components={{
+   564→                  code({ className, children, ...props }) {
+   565→                    const match = /language-(\w+)/.exec(className || '');
+   566→                    const codeStr = String(children).replace(/\n$/, '');
+   567→                    if (match) {
+   568→                      return (
+   569→                        <div className="relative my-3 rounded-lg overflow-hidden">
+   570→                          <div className="flex items-center justify-between px-4 py-2 bg-[#282c34] text-xs text-gray-400">
+   571→                            <span>{match[1]}</span>
+   572→                            <button onClick={() => { navigator.clipboard.writeText(codeStr); toast.success('Copied!'); }} className="hover:text-white transition-colors">
+   573→                              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+   574→                            </button>
+   575→                          </div>
+   576→                          <SyntaxHighlighter style={oneDark} language={match[1]} customStyle={{ margin: 0, borderRadius: 0, fontSize: '0.8rem' }}>
+   577→                            {codeStr}
+   578→                          </SyntaxHighlighter>
+   579→                        </div>
+   580→                      );
+   581→                    }
+   582→                    return <code className={className} {...props}>{children}</code>;
+   583→                  },
+   584→                }}
+   585→              >
+   586→                {message.content}
+   587→              </ReactMarkdown>
+   588→            </div>
+   589→            <div className="flex items-center gap-1 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+   590→              <Button variant="ghost" size="icon" className="w-7 h-7" onClick={copyContent}>
+   591→                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+   592→              </Button>
+   593→            </div>
+   594→          </div>
+   595→        )}
+   596→      </div>
+   597→    </motion.div>
+   598→  );
+   599→}
+   600→

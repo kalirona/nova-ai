@@ -41,9 +41,11 @@ export async function POST(request: NextRequest) {
     });
 
     await db.activity.create({
-      userId: session.user.id,
-      type: 'project_created',
-      description: `Created project "${name}"`,
+      data: {
+        userId: session.user.id,
+        type: 'project_created',
+        description: `Created project "${name}"`,
+      },
     });
 
     return NextResponse.json(project, { status: 201 });

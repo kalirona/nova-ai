@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       data: { userId: session.user.id, title, content: content || '', type: type || 'article', projectId: projectId || null },
     });
 
-    await db.activity.create({ userId: session.user.id, type: 'document_created', description: `Created document "${title}"` });
+    await db.activity.create({ data: { userId: session.user.id, type: 'document_created', description: `Created document "${title}"` } });
     return NextResponse.json(doc, { status: 201 });
   } catch (error) {
     console.error('Documents POST error:', error);
