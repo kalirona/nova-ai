@@ -112,7 +112,7 @@ export function AppFooter() {
       </div>
 
       {/* ---- Center: current section (hidden on mobile) ---- */}
-      <div className="hidden md:flex items-center gap-1.5 absolute left-1/2 -translate-x-1/2">
+      <div className="hidden md:flex items-center gap-1.5 flex-1 justify-center">
         <SectionIcon className="w-3 h-3" />
         <span>{meta.label}</span>
         <Separator />

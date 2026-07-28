@@ -273,6 +273,9 @@ function ChecklistItem({ text, done, section, onNavigate }: { text: string; done
       className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer group"
       onClick={handleClick}
       whileTap={{ scale: 0.98 }}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
     >
       <div className={`w-5 h-5 border-2 rounded-full shrink-0 flex items-center justify-center transition-all duration-300 ${checked ? 'border-nova bg-nova' : 'border-muted-foreground/30 group-hover:border-nova'}`}>
         <AnimatePresence>
@@ -387,6 +390,9 @@ export function DashboardView() {
                 <Card
                   className="border-border/50 cursor-pointer group hover:border-nova/30 hover:shadow-md transition-all duration-200"
                   onClick={action.onClick}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action.onClick(); } }}
                 >
                   <CardContent className="p-4 flex items-center gap-3">
                     <div className={`${action.bg} p-2.5 rounded-xl`}>
@@ -482,6 +488,9 @@ export function DashboardView() {
               <Card
                 className={`border-border/50 cursor-pointer group overflow-hidden bg-gradient-to-br ${stat.gradient} hover:-translate-y-0.5 hover:shadow-md transition-all duration-200`}
                 onClick={stat.onClick}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stat.onClick(); } }}
               >
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">

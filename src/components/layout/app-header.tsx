@@ -97,9 +97,8 @@ export function AppHeader() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink
-                href="#"
                 onClick={(e) => { e.preventDefault(); setCurrentSection('dashboard'); }}
-                className="text-xs font-medium"
+                className="text-xs font-medium cursor-pointer"
               >
                 <Sparkles className="w-3 h-3 mr-1 text-nova inline" />
                 Nova

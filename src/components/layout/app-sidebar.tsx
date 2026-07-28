@@ -94,6 +94,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           }
           ${collapsed ? 'justify-center px-2' : ''}
         `}
+        aria-current={isActive ? 'page' : undefined}
       >
         {isActive && (
           <motion.div
@@ -142,7 +143,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       return (
         <Tooltip>
           <TooltipTrigger asChild>{btn}</TooltipTrigger>
-          <TooltipContent side="right" className="font-medium">{section.label}</TooltipContent>
+          <TooltipContent side="right" className="font-medium" aria-label={section.label}>{section.label}</TooltipContent>
         </Tooltip>
       );
     }
@@ -182,6 +183,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           size="icon"
           className="w-7 h-7 shrink-0"
           onClick={toggleSidebar}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           <ChevronLeft className={`w-4 h-4 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
         </Button>
@@ -219,7 +221,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       <Separator className="mx-3" />
 
       {/* Nav sections with group dividers */}
-      <ScrollArea className="flex-1 px-2 py-2">
+      <nav aria-label="Main navigation" className="flex-1 min-h-0">
+      <ScrollArea className="h-full px-2 py-2">
         <div className="space-y-0.5">
           {SECTION_GROUPS.map((group, groupIdx) => (
             <div key={group.label || `group-${groupIdx}`}>
@@ -243,6 +246,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           ))}
         </div>
       </ScrollArea>
+      </nav>
 
       {/* Bottom area */}
       <div className="border-t border-border/50 px-2 pb-3 shrink-0">
@@ -259,7 +263,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           <div className="flex items-center gap-1">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0 rounded-lg" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0 rounded-lg" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme">
                   {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                 </Button>
               </TooltipTrigger>
@@ -267,7 +271,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0 rounded-lg text-muted-foreground hover:text-destructive" onClick={handleLogout}>
+                <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0 rounded-lg text-muted-foreground hover:text-destructive" onClick={handleLogout} aria-label="Sign out">
                   <LogOut className="w-3.5 h-3.5" />
                 </Button>
               </TooltipTrigger>

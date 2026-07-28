@@ -184,7 +184,7 @@ export default function Home() {
       )}
 
       {/* Main content area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0">
         {/* Header with mobile hamburger */}
         <div className="relative">
           {isMobile && (
@@ -205,6 +205,7 @@ export default function Home() {
         {!onboardingDone && <OnboardingTour />}
 
         {/* Section content with transitions */}
+        <div id="main-content" role="region" aria-label="Main content">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSection}
@@ -217,10 +218,11 @@ export default function Home() {
             {renderSection()}
           </motion.div>
         </AnimatePresence>
+        </div>
 
         {/* Status bar footer */}
         <AppFooter />
-      </div>
+      </main>
 
       {/* Command palette - handles its own Cmd+K listener */}
       <CommandPalette />
