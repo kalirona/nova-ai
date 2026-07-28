@@ -1,27 +1,28 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useAppStore } from '@/lib/store';
-import { ThemeProvider } from 'next-themes';
 import { AuthForm } from '@/components/auth/auth-form';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { AppHeader } from '@/components/layout/app-header';
-import { DashboardView } from '@/components/dashboard/dashboard-view';
-import { ChatView } from '@/components/chat/chat-view';
-import { ProjectsView } from '@/components/projects/projects-view';
-import { DocumentsView } from '@/components/documents/documents-view';
-import { ResearchView } from '@/components/research/research-view';
-import { KnowledgeView } from '@/components/knowledge/knowledge-view';
-import { ImagesView } from '@/components/images/images-view';
-import { VideoView } from '@/components/video/video-view';
-import { AgentsView } from '@/components/agents/agents-view';
-import { WorkflowsView } from '@/components/workflows/workflows-view';
-import { MarketplaceView } from '@/components/marketplace/marketplace-view';
-import { BillingView } from '@/components/billing/billing-view';
-import { ApiKeysView } from '@/components/apikeys/api-keys-view';
-import { SettingsView } from '@/components/settings/settings-view';
-import { SupportView } from '@/components/support/support-view';
 import { AnimatePresence, motion } from 'framer-motion';
+
+const DashboardView = dynamic(() => import('@/components/dashboard/dashboard-view').then(m => ({ default: m.DashboardView })), { ssr: false });
+const ChatView = dynamic(() => import('@/components/chat/chat-view').then(m => ({ default: m.ChatView })), { ssr: false });
+const ProjectsView = dynamic(() => import('@/components/projects/projects-view').then(m => ({ default: m.ProjectsView })), { ssr: false });
+const DocumentsView = dynamic(() => import('@/components/documents/documents-view').then(m => ({ default: m.DocumentsView })), { ssr: false });
+const ResearchView = dynamic(() => import('@/components/research/research-view').then(m => ({ default: m.ResearchView })), { ssr: false });
+const KnowledgeView = dynamic(() => import('@/components/knowledge/knowledge-view').then(m => ({ default: m.KnowledgeView })), { ssr: false });
+const ImagesView = dynamic(() => import('@/components/images/images-view').then(m => ({ default: m.ImagesView })), { ssr: false });
+const VideoView = dynamic(() => import('@/components/video/video-view').then(m => ({ default: m.VideoView })), { ssr: false });
+const AgentsView = dynamic(() => import('@/components/agents/agents-view').then(m => ({ default: m.AgentsView })), { ssr: false });
+const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view').then(m => ({ default: m.WorkflowsView })), { ssr: false });
+const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view').then(m => ({ default: m.MarketplaceView })), { ssr: false });
+const BillingView = dynamic(() => import('@/components/billing/billing-view').then(m => ({ default: m.BillingView })), { ssr: false });
+const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
+const SettingsView = dynamic(() => import('@/components/settings/settings-view').then(m => ({ default: m.SettingsView })), { ssr: false });
+const SupportView = dynamic(() => import('@/components/support/support-view').then(m => ({ default: m.SupportView })), { ssr: false });
 
 export default function Home() {
   const { view, currentSection, sidebarOpen, user, workspace, setUser, setWorkspace, setView, setCurrentSection, setProjects, setCurrentChats } = useAppStore();
