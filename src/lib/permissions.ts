@@ -1,5 +1,5 @@
 /**
- * Nova AI Workspace — RBAC Permission System
+ * BusinessHub AI — RBAC Permission System
  *
  * Role hierarchy (highest → lowest):
  *   owner > admin > manager > member > guest

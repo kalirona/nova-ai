@@ -316,7 +316,7 @@ export default function ResearchView() {
                 disabled={isSearching || !query.trim()}
                 className={isDeepMode
                   ? 'bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600'
-                  : 'bg-nova hover:bg-nova/90 text-nova-foreground'
+                  : 'bg-bh hover:bg-bh/90 text-bh-foreground'
                 }
               >
                 {isSearching ? (
@@ -334,7 +334,7 @@ export default function ResearchView() {
                 <Badge
                   key={s}
                   variant="secondary"
-                  className="cursor-pointer hover:bg-nova/10 hover:text-nova transition-colors"
+                  className="cursor-pointer hover:bg-bh/10 hover:text-bh transition-colors"
                   onClick={() => setQuery(s)}
                 >
                   {s}
@@ -352,7 +352,7 @@ export default function ResearchView() {
           <button
             key={topic}
             onClick={() => setQuery(topic)}
-            className="rounded-full bg-nova/10 text-nova border border-nova/20 px-3 py-1 text-xs cursor-pointer hover:bg-nova/20 transition-colors"
+            className="rounded-full bg-bh/10 text-bh border border-bh/20 px-3 py-1 text-xs cursor-pointer hover:bg-bh/20 transition-colors"
           >
             {topic}
           </button>
@@ -368,8 +368,8 @@ export default function ResearchView() {
           { label: 'Search Sessions', value: history.length, icon: History },
         ].map((stat) => (
           <div key={stat.label} className="flex items-center gap-3 rounded-lg border border-border/50 px-3 py-2.5">
-            <div className="p-1.5 rounded-md bg-nova/10 shrink-0">
-              <stat.icon className="w-3.5 h-3.5 text-nova" />
+            <div className="p-1.5 rounded-md bg-bh/10 shrink-0">
+              <stat.icon className="w-3.5 h-3.5 text-bh" />
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{stat.label}</p>
@@ -387,12 +387,12 @@ export default function ResearchView() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
           >
-            <Card className="border-nova/30 bg-gradient-to-br from-nova/5 to-transparent">
+            <Card className="border-bh/30 bg-gradient-to-br from-bh/5 to-transparent">
               <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
-                  <Brain className="w-5 h-5 text-nova" />
+                  <Brain className="w-5 h-5 text-bh" />
                   <CardTitle className="text-lg">Deep Research Mode</CardTitle>
-                  <Badge className="bg-nova/10 text-nova border-nova/20 text-[10px]">AI-Powered</Badge>
+                  <Badge className="bg-bh/10 text-bh border-bh/20 text-[10px]">AI-Powered</Badge>
                 </div>
                 <CardDescription>Enter a detailed research query for comprehensive AI-driven analysis with citations and key insights</CardDescription>
               </CardHeader>
@@ -410,7 +410,7 @@ export default function ResearchView() {
                   <Button
                     onClick={handleDeepResearch}
                     disabled={isDeepResearching || !deepQuery.trim()}
-                    className="self-end bg-gradient-to-r from-nova to-teal-500 shrink-0"
+                    className="self-end bg-gradient-to-r from-bh to-teal-500 shrink-0"
                   >
                     <ArrowRight className="w-4 h-4" />
                   </Button>
@@ -429,17 +429,17 @@ export default function ResearchView() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
           >
-            <Card className="border-nova/30 bg-gradient-to-br from-nova/5 to-teal-500/5">
+            <Card className="border-bh/30 bg-gradient-to-br from-bh/5 to-teal-500/5">
               <CardContent className="p-5 space-y-4">
                 <div className="flex items-center gap-3">
-                  <Loader2 className="w-5 h-5 animate-spin text-nova" />
+                  <Loader2 className="w-5 h-5 animate-spin text-bh" />
                   <span className="font-medium text-sm">Research in progress...</span>
                   <span className="text-xs text-muted-foreground ml-auto">{Math.round(deepProgress)}%</span>
                 </div>
                 {/* Progress bar */}
                 <div className="h-2 rounded-full bg-muted overflow-hidden">
                   <motion.div
-                    className="h-full rounded-full bg-gradient-to-r from-nova to-teal-500"
+                    className="h-full rounded-full bg-gradient-to-r from-bh to-teal-500"
                     initial={{ width: '0%' }}
                     animate={{ width: `${deepProgress}%` }}
                     transition={{ duration: 0.3 }}
@@ -456,7 +456,7 @@ export default function ResearchView() {
                       key={step.label}
                       className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg transition-colors ${
                         deepProgress >= step.min
-                          ? 'bg-nova/10 text-nova'
+                          ? 'bg-bh/10 text-bh'
                           : 'bg-muted/50 text-muted-foreground'
                       }`}
                     >
@@ -509,7 +509,7 @@ export default function ResearchView() {
                       onClick={() => setCitationMode(mode)}
                       className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
                         citationMode === mode
-                          ? 'bg-nova text-nova-foreground'
+                          ? 'bg-bh text-bh-foreground'
                           : 'bg-muted text-muted-foreground hover:bg-muted/80'
                       }`}
                     >
@@ -534,7 +534,7 @@ export default function ResearchView() {
                   <Bookmark className="w-3.5 h-3.5" />
                   Save Research
                   {savedResearches.length > 0 && (
-                    <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 ml-1 h-4 border-0">
+                    <Badge className="bg-bh text-bh-foreground text-[9px] px-1.5 py-0 ml-1 h-4 border-0">
                       {savedResearches.length}
                     </Badge>
                   )}
@@ -557,7 +557,7 @@ export default function ResearchView() {
                   {[0, 1, 2].map((i) => (
                     <motion.div
                       key={i}
-                      className="w-3 h-3 rounded-full bg-nova"
+                      className="w-3 h-3 rounded-full bg-bh"
                       animate={{ y: [0, -8, 0] }}
                       transition={{ duration: 2, repeat: Infinity, delay: i * 0.3, ease: 'easeInOut' }}
                     />
@@ -574,7 +574,7 @@ export default function ResearchView() {
                     <Badge
                       key={s}
                       variant="outline"
-                      className="cursor-pointer hover:bg-nova/10 hover:text-nova hover:border-nova/30 transition-colors py-1.5 px-3"
+                      className="cursor-pointer hover:bg-bh/10 hover:text-bh hover:border-bh/30 transition-colors py-1.5 px-3"
                       onClick={() => { setQuery(s); setHasSearched(true); }}
                     >
                       <Zap className="w-3 h-3 mr-1" />
@@ -608,7 +608,7 @@ export default function ResearchView() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-medium text-sm hover:text-nova cursor-pointer flex items-center gap-1.5 truncate">
+                            <h3 className="font-medium text-sm hover:text-bh cursor-pointer flex items-center gap-1.5 truncate">
                               {result.title}
                               <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                             </h3>
@@ -616,7 +616,7 @@ export default function ResearchView() {
                           <div className="flex items-center gap-2 mb-2 flex-wrap">
                             {/* Source card with favicon placeholder */}
                             <div className="inline-flex items-center gap-1.5 bg-muted rounded-md px-2 py-1 text-xs">
-                              <div className="w-4 h-4 rounded bg-nova/10 flex items-center justify-center text-[9px] font-bold text-nova">
+                              <div className="w-4 h-4 rounded bg-bh/10 flex items-center justify-center text-[9px] font-bold text-bh">
                                 {getFaviconPlaceholder(result.source)}
                               </div>
                               <span className="text-muted-foreground truncate max-w-[120px]">{result.source}</span>
@@ -639,7 +639,7 @@ export default function ResearchView() {
                         <div className="flex flex-col gap-1 shrink-0">
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toggleBookmark(result.id)}>
                             {bookmarked.has(result.id) ? (
-                              <BookmarkCheck className="w-4 h-4 text-nova" />
+                              <BookmarkCheck className="w-4 h-4 text-bh" />
                             ) : (
                               <Bookmark className="w-4 h-4" />
                             )}
@@ -659,7 +659,7 @@ export default function ResearchView() {
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-nova" />
+                    <Sparkles className="w-5 h-5 text-bh" />
                     <CardTitle className="text-lg">AI-Generated Analysis</CardTitle>
                   </div>
                   <div className="flex items-center gap-2">
@@ -680,7 +680,7 @@ export default function ResearchView() {
                       <Bookmark className="w-3.5 h-3.5" />
                       Save Research
                       {savedResearches.length > 0 && (
-                        <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 ml-1 h-4 border-0">
+                        <Badge className="bg-bh text-bh-foreground text-[9px] px-1.5 py-0 ml-1 h-4 border-0">
                           {savedResearches.length}
                         </Badge>
                       )}
@@ -694,7 +694,7 @@ export default function ResearchView() {
                 <CardDescription>Synthesized from {results.length} sources</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="prose prose-sm dark:prose-invert max-w-none prose-nova">
+                <div className="prose prose-sm dark:prose-invert max-w-none prose-bh">
                   {analysis.split('\n').map((line, i) => {
                     if (line.startsWith('## ')) return <h2 key={i} className="text-lg font-semibold mt-4 mb-2">{line.replace('## ', '')}</h2>;
                     if (line.startsWith('### ')) return <h3 key={i} className="text-base font-semibold mt-3 mb-1">{line.replace('### ', '')}</h3>;
@@ -775,13 +775,13 @@ export default function ResearchView() {
                       <div className="flex items-center gap-4">
                         <div className="p-2 rounded-lg bg-muted shrink-0">
                           {session.mode === 'deep' ? (
-                            <Brain className="w-4 h-4 text-nova" />
+                            <Brain className="w-4 h-4 text-bh" />
                           ) : (
                             <MessageSquare className="w-4 h-4 text-muted-foreground" />
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h3 className="font-medium text-sm truncate group-hover:text-nova transition-colors">
+                          <h3 className="font-medium text-sm truncate group-hover:text-bh transition-colors">
                             {session.query}
                           </h3>
                           <div className="flex items-center gap-2 mt-1">

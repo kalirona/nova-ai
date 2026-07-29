@@ -41,7 +41,7 @@ import { toast } from 'sonner';
 function authHeaders() {
   return {
     'Content-Type': 'application/json',
-    authorization: `Bearer ${localStorage.getItem('nova_token')}`,
+    authorization: `Bearer ${localStorage.getItem('bh_token')}`,
   };
 }
 
@@ -199,12 +199,12 @@ export function ApiKeysView() {
   const rateLimitColor = (percent: number) => {
     if (percent >= 90) return 'text-red-500';
     if (percent >= 70) return 'text-amber-500';
-    return 'text-nova';
+    return 'text-bh';
   };
   const rateLimitBarColor = (percent: number) => {
     if (percent >= 90) return 'bg-red-500';
     if (percent >= 70) return 'bg-amber-500';
-    return 'bg-nova';
+    return 'bg-bh';
   };
 
   return (
@@ -220,7 +220,7 @@ export function ApiKeysView() {
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button className="bg-nova hover:bg-nova/90 text-nova-foreground">
+              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground">
                 <Plus className="w-4 h-4 mr-2" />
                 New Key
               </Button>
@@ -249,7 +249,7 @@ export function ApiKeysView() {
                         key={scope.id}
                         className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-all ${
                           scopes.includes(scope.id)
-                            ? 'border-nova/50 bg-nova/5'
+                            ? 'border-bh/50 bg-bh/5'
                             : 'border-border/50 hover:border-border'
                         }`}
                       >
@@ -309,7 +309,7 @@ export function ApiKeysView() {
                 <Button
                   onClick={create}
                   disabled={creating || !name.trim() || scopes.length === 0}
-                  className="w-full bg-nova hover:bg-nova/90 text-nova-foreground"
+                  className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
                 >
                   {creating ? (
                     <>
@@ -340,7 +340,7 @@ export function ApiKeysView() {
                 label: 'Total Keys',
                 value: keys.length,
                 icon: Key,
-                color: 'bg-nova/10 text-nova',
+                color: 'bg-bh/10 text-bh',
               },
               {
                 label: 'Requests Today',
@@ -388,7 +388,7 @@ export function ApiKeysView() {
               {[40, 65, 45, 80, 55, 70, 35].map((h, i) => (
                 <div
                   key={i}
-                  className="flex-1 rounded-t-sm bg-nova/30 hover:bg-nova/50 transition-all duration-300 cursor-pointer relative group"
+                  className="flex-1 rounded-t-sm bg-bh/30 hover:bg-bh/50 transition-all duration-300 cursor-pointer relative group"
                   style={{ height: `${h}%` }}
                 >
                   <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-popover border border-border rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
@@ -405,7 +405,7 @@ export function ApiKeysView() {
             <div className="flex items-center gap-3 mt-3 p-3 bg-muted/30 rounded-lg">
               <Gauge className="w-4 h-4 text-muted-foreground" />
               <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                <div className="w-[45%] bg-nova rounded-full h-full" />
+                <div className="w-[45%] bg-bh rounded-full h-full" />
               </div>
               <span className="text-xs text-muted-foreground">450 / 1,000 requests today</span>
             </div>
@@ -423,11 +423,11 @@ export function ApiKeysView() {
           <CardContent>
             {keys.length === 0 ? (
               <div className="text-center py-12">
-                <div className="w-16 h-16 rounded-2xl bg-nova/10 flex items-center justify-center mx-auto mb-4">
-                  <Key className="w-8 h-8 text-nova/50" />
+                <div className="w-16 h-16 rounded-2xl bg-bh/10 flex items-center justify-center mx-auto mb-4">
+                  <Key className="w-8 h-8 text-bh/50" />
                 </div>
                 <p className="text-sm font-medium text-muted-foreground">No API keys yet</p>
-                <p className="text-xs text-muted-foreground mt-1">Create one to access the Nova API.</p>
+                <p className="text-xs text-muted-foreground mt-1">Create one to access the BusinessHub API.</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -441,9 +441,9 @@ export function ApiKeysView() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: i * 0.05 }}
                     >
-                      <div className="flex items-center gap-3 p-3 rounded-lg border border-border/50 group hover:border-nova/20 transition-all">
-                        <div className="w-9 h-9 rounded-lg bg-nova/10 flex items-center justify-center shrink-0">
-                          <Key className="w-4 h-4 text-nova" />
+                      <div className="flex items-center gap-3 p-3 rounded-lg border border-border/50 group hover:border-bh/20 transition-all">
+                        <div className="w-9 h-9 rounded-lg bg-bh/10 flex items-center justify-center shrink-0">
+                          <Key className="w-4 h-4 text-bh" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
@@ -511,7 +511,7 @@ export function ApiKeysView() {
                             onClick={() => copyKey(k.key, k.id)}
                           >
                             {copiedId === k.id ? (
-                              <Check className="w-3.5 h-3.5 text-nova" />
+                              <Check className="w-3.5 h-3.5 text-bh" />
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
@@ -541,7 +541,7 @@ export function ApiKeysView() {
                               {/* Usage Stats */}
                               <div className="grid grid-cols-3 gap-3">
                                 <div className="rounded-lg bg-muted/50 p-3 text-center">
-                                  <p className="text-lg font-bold text-nova">{k.requestsToday}</p>
+                                  <p className="text-lg font-bold text-bh">{k.requestsToday}</p>
                                   <p className="text-[10px] text-muted-foreground">Requests Today</p>
                                 </div>
                                 <div className="rounded-lg bg-muted/50 p-3 text-center">
@@ -584,7 +584,7 @@ export function ApiKeysView() {
                               <Separator />
                               <div className="space-y-2">
                                 <div className="flex items-center gap-2">
-                                  <Terminal className="w-4 h-4 text-nova" />
+                                  <Terminal className="w-4 h-4 text-bh" />
                                   <p className="text-sm font-medium">Quick Start</p>
                                 </div>
                                 <p className="text-xs text-muted-foreground">
@@ -605,13 +605,13 @@ export function ApiKeysView() {
                                   <TabsContent value="curl" className="mt-3">
                                     <div className="relative">
                                       <pre className="rounded-lg bg-zinc-900 dark:bg-zinc-800 text-zinc-100 p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
-{`curl -X POST https://api.nova.ai/v1/chat/completions \\
+{`curl -X POST https://api.businesshub.ai/v1/chat/completions \\
   -H "Authorization: Bearer ${revealId === k.id ? k.key : maskKey(k.key)}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "model": "gpt-4o-mini",
     "messages": [
-      {"role": "user", "content": "Hello, Nova!"}
+      {"role": "user", "content": "Hello, BusinessHub!"}
     ]
   }'`}
                                       </pre>
@@ -621,13 +621,13 @@ export function ApiKeysView() {
                                         className="absolute top-2 right-2 w-7 h-7 bg-zinc-700/50 hover:bg-zinc-700"
                                         onClick={() =>
                                           copySnippet(
-                                            `curl -X POST https://api.nova.ai/v1/chat/completions -H "Authorization: Bearer ${k.key}" -H "Content-Type: application/json" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello, Nova!"}]}'`,
+                                            `curl -X POST https://api.businesshub.ai/v1/chat/completions -H "Authorization: Bearer ${k.key}" -H "Content-Type: application/json" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello, BusinessHub!"}]}'`,
                                             'curl-' + k.id
                                           )
                                         }
                                       >
                                         {copiedSnippet === 'curl-' + k.id ? (
-                                          <Check className="w-3 h-3 text-nova" />
+                                          <Check className="w-3 h-3 text-bh" />
                                         ) : (
                                           <Copy className="w-3 h-3" />
                                         )}
@@ -638,7 +638,7 @@ export function ApiKeysView() {
                                     <div className="relative">
                                       <pre className="rounded-lg bg-zinc-900 dark:bg-zinc-800 text-zinc-100 p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
 {`const response = await fetch(
-  'https://api.nova.ai/v1/chat/completions',
+  'https://api.businesshub.ai/v1/chat/completions',
   {
     method: 'POST',
     headers: {
@@ -648,7 +648,7 @@ export function ApiKeysView() {
     body: JSON.stringify({
       model: 'gpt-4o-mini',
       messages: [
-        { role: 'user', content: 'Hello, Nova!' }
+        { role: 'user', content: 'Hello, BusinessHub!' }
       ],
     }),
   }
@@ -663,13 +663,13 @@ console.log(data.choices[0].message.content);`}
                                         className="absolute top-2 right-2 w-7 h-7 bg-zinc-700/50 hover:bg-zinc-700"
                                         onClick={() =>
                                           copySnippet(
-                                            `const response = await fetch('https://api.nova.ai/v1/chat/completions', { method: 'POST', headers: { 'Authorization': 'Bearer ${k.key}', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Hello, Nova!' }] }) }); const data = await response.json();`,
+                                            `const response = await fetch('https://api.businesshub.ai/v1/chat/completions', { method: 'POST', headers: { 'Authorization': 'Bearer ${k.key}', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Hello, BusinessHub!' }] }) }); const data = await response.json();`,
                                             'js-' + k.id
                                           )
                                         }
                                       >
                                         {copiedSnippet === 'js-' + k.id ? (
-                                          <Check className="w-3 h-3 text-nova" />
+                                          <Check className="w-3 h-3 text-bh" />
                                         ) : (
                                           <Copy className="w-3 h-3" />
                                         )}

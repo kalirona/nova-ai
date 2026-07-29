@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     const { name } = await request.json();
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
 
-    const key = 'nova_sk_' + randomBytes(24).toString('hex');
+    const key = 'bh_sk_' + randomBytes(24).toString('hex');
     const apiKey = await db.apiKey.create({
       data: { userId: session.user.id, name, key },
     });

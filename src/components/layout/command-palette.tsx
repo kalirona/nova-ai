@@ -4,18 +4,13 @@ import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard,
-  MessageSquare,
-  FolderKanban,
-  FileText,
-  Search,
-  Brain,
-  Image,
-  Video,
   Bot,
-  Workflow,
-  Store,
+  Building2,
+  Globe,
+  BookOpen,
+  Image,
+  MessageSquareCode,
   CreditCard,
-  Key,
   Settings,
   HelpCircle,
   Plus,
@@ -52,18 +47,13 @@ interface QuickAction {
 
 const NAV_SECTIONS: NavSection[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'chat', label: 'AI Chat', icon: MessageSquare },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'documents', label: 'Documents', icon: FileText },
-  { id: 'research', label: 'Research', icon: Search },
-  { id: 'knowledge', label: 'Knowledge Base', icon: Brain },
-  { id: 'images', label: 'Image Studio', icon: Image },
-  { id: 'videos', label: 'Video Studio', icon: Video },
-  { id: 'agents', label: 'AI Agents', icon: Bot },
-  { id: 'workflows', label: 'Workflows', icon: Workflow },
-  { id: 'marketplace', label: 'Marketplace', icon: Store },
+  { id: 'assistant', label: 'AI Assistant', icon: Bot },
+  { id: 'businesses', label: 'Businesses', icon: Building2 },
+  { id: 'pages', label: 'Websites', icon: Globe },
+  { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
+  { id: 'media', label: 'Media Library', icon: Image },
+  { id: 'chatbots', label: 'AI Chatbots', icon: MessageSquareCode },
   { id: 'billing', label: 'Billing', icon: CreditCard },
-  { id: 'api-keys', label: 'API Keys', icon: Key },
   { id: 'settings', label: 'Settings', icon: Settings },
   { id: 'support', label: 'Support', icon: HelpCircle },
 ];
@@ -89,19 +79,19 @@ const itemVariants = {
 };
 
 const GROUP_HEADING_CLASS =
-  '[&_[cmdk-group-heading]]:pl-3 [&_[cmdk-group-heading]]:border-l-2 [&_[cmdk-group-heading]]:border-nova/30';
+  '[&_[cmdk-group-heading]]:pl-3 [&_[cmdk-group-heading]]:border-l-2 [&_[cmdk-group-heading]]:border-bh/30';
 
 export function CommandPalette() {
   const {
     commandPaletteOpen,
     setCommandPaletteOpen,
     setCurrentSection,
-    setSelectedChatId,
-    setSelectedDocumentId,
-    setSelectedProjectId,
+    setSelectedThreadId,
+    setSelectedPageId,
+    setSelectedBusinessId,
     currentSection,
-    currentChats,
-    projects,
+    currentThreads,
+    businesses,
   } = useAppStore();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -142,41 +132,41 @@ export function CommandPalette() {
         icon: MessageSquarePlus,
         shortcut: '\u2318N',
         action: () => {
-          setSelectedChatId(null);
-          setCurrentSection('chat');
+          setSelectedThreadId(null);
+          setCurrentSection('assistant');
         },
       },
       {
         id: 'new-project',
-        label: 'New Project',
+        label: 'New Business',
         icon: Plus,
         action: () => {
-          setCurrentSection('projects');
+          setCurrentSection('businesses');
         },
       },
       {
         id: 'new-document',
-        label: 'New Document',
+        label: 'New Page',
         icon: FilePlus,
         action: () => {
-          setSelectedDocumentId(null);
-          setCurrentSection('documents');
+          setSelectedPageId(null);
+          setCurrentSection('pages');
         },
       },
       {
         id: 'generate-image',
-        label: 'Generate Image',
+        label: 'Generate Media',
         icon: Sparkles,
         action: () => {
-          setCurrentSection('images');
+          setCurrentSection('media');
         },
       },
     ],
-    [setCurrentSection, setSelectedChatId, setSelectedDocumentId],
+    [setCurrentSection, setSelectedThreadId, setSelectedPageId],
   );
 
-  const recentChats = useMemo(() => currentChats.slice(0, 3), [currentChats]);
-  const recentProjects = useMemo(() => projects.slice(0, 3), [projects]);
+  const recentChats = useMemo(() => currentThreads.slice(0, 3), [currentThreads]);
+  const recentProjects = useMemo(() => businesses.slice(0, 3), [businesses]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -186,12 +176,12 @@ export function CommandPalette() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'n') {
         e.preventDefault();
-        setSelectedChatId(null);
-        setCurrentSection('chat');
+        setSelectedThreadId(null);
+        setCurrentSection('assistant');
         setCommandPaletteOpen(false);
       }
     },
-    [commandPaletteOpen, setCommandPaletteOpen, setSelectedChatId, setCurrentSection],
+    [commandPaletteOpen, setCommandPaletteOpen, setSelectedThreadId, setCurrentSection],
   );
 
   useEffect(() => {
@@ -216,21 +206,21 @@ export function CommandPalette() {
   );
 
   const handleChatSelect = useCallback(
-    (chatId: string) => {
-      setSelectedChatId(chatId);
-      setCurrentSection('chat');
+    (threadId: string) => {
+      setSelectedThreadId(threadId);
+      setCurrentSection('assistant');
       setCommandPaletteOpen(false);
     },
-    [setSelectedChatId, setCurrentSection, setCommandPaletteOpen],
+    [setSelectedThreadId, setCurrentSection, setCommandPaletteOpen],
   );
 
   const handleProjectSelect = useCallback(
-    (projectId: string) => {
-      setSelectedProjectId(projectId);
-      setCurrentSection('projects');
+    (businessId: string) => {
+      setSelectedBusinessId(businessId);
+      setCurrentSection('businesses');
       setCommandPaletteOpen(false);
     },
-    [setSelectedProjectId, setCurrentSection, setCommandPaletteOpen],
+    [setSelectedBusinessId, setCurrentSection, setCommandPaletteOpen],
   );
 
   return (
@@ -243,7 +233,7 @@ export function CommandPalette() {
       className="relative sm:max-w-[540px]"
     >
       {/* Gradient accent line at top of dialog */}
-      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-nova via-teal-400 to-emerald-400 z-10 pointer-events-none" />
+      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-bh via-teal-400 to-emerald-400 z-10 pointer-events-none" />
 
       <CommandInput
         placeholder="Type a command or search..."
@@ -282,7 +272,7 @@ export function CommandPalette() {
                         onSelect={() => handleNavSelect(section.id)}
                         className="cursor-pointer"
                       >
-                        <Icon className="size-4 text-nova" />
+                        <Icon className="size-4 text-bh" />
                         <span>{section.label}</span>
                       </CommandItem>
                     </motion.div>
@@ -304,12 +294,12 @@ export function CommandPalette() {
               exit="exit"
             >
               <CommandGroup
-                heading="Recent Chats"
+                heading="Recent Threads"
                 className={GROUP_HEADING_CLASS}
               >
                 {recentChats.map((chat) => (
                   <motion.div
-                    key={`chat-${chat.id}`}
+                    key={`thread-${chat.id}`}
                     variants={itemVariants}
                   >
                     <CommandItem
@@ -317,7 +307,7 @@ export function CommandPalette() {
                       onSelect={() => handleChatSelect(chat.id)}
                       className="cursor-pointer"
                     >
-                      <MessageSquare className="size-4 text-nova" />
+                      <Bot className="size-4 text-bh" />
                       <span className="truncate">{chat.title}</span>
                     </CommandItem>
                   </motion.div>
@@ -327,17 +317,17 @@ export function CommandPalette() {
           </AnimatePresence>
         )}
 
-        {/* Projects */}
+        {/* Businesses */}
         {recentProjects.length > 0 && (
           <AnimatePresence mode="wait">
             <motion.div
-              key="projects-group"
+              key="businesses-group"
               variants={groupVariants}
               initial="hidden"
               animate="visible"
               exit="exit"
             >
-              <CommandGroup heading="Projects" className={GROUP_HEADING_CLASS}>
+              <CommandGroup heading="Businesses" className={GROUP_HEADING_CLASS}>
                 {recentProjects.map((project) => (
                   <motion.div
                     key={`project-${project.id}`}
@@ -348,7 +338,7 @@ export function CommandPalette() {
                       onSelect={() => handleProjectSelect(project.id)}
                       className="cursor-pointer"
                     >
-                      <FolderKanban className="size-4 text-nova" />
+                      <Building2 className="size-4 text-bh" />
                       <span className="truncate">{project.name}</span>
                     </CommandItem>
                   </motion.div>
@@ -381,7 +371,7 @@ export function CommandPalette() {
                       onSelect={() => handleNavSelect(section.id)}
                       className="cursor-pointer"
                     >
-                      <Icon className="size-4 text-nova" />
+                      <Icon className="size-4 text-bh" />
                       <span>{section.label}</span>
                     </CommandItem>
                   </motion.div>
@@ -414,7 +404,7 @@ export function CommandPalette() {
                       onSelect={() => handleQuickAction(action.action)}
                       className="cursor-pointer"
                     >
-                      <Icon className="size-4 text-nova" />
+                      <Icon className="size-4 text-bh" />
                       <span>{action.label}</span>
                       {action.shortcut && (
                         <span className="ml-auto text-xs text-muted-foreground">

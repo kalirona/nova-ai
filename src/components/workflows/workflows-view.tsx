@@ -101,7 +101,7 @@ type NodeStatus = 'idle' | 'running' | 'completed' | 'failed';
 
 const NODE_STATUS_CONFIG: Record<NodeStatus, { icon: React.ComponentType<{ className?: string }>; color: string; bg: string; label: string; animate?: boolean }> = {
   idle: { icon: Circle, color: 'text-muted-foreground', bg: 'bg-muted', label: 'Idle' },
-  running: { icon: Loader2, color: 'text-nova', bg: 'bg-nova/10', label: 'Running', animate: true },
+  running: { icon: Loader2, color: 'text-bh', bg: 'bg-bh/10', label: 'Running', animate: true },
   completed: { icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/10', label: 'Completed' },
   failed: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-500/10', label: 'Failed' },
 };
@@ -304,7 +304,7 @@ function AnimatedConnection({ active = true }: { active?: boolean }) {
           strokeWidth="2"
           strokeDasharray="6 4"
           strokeLinecap="round"
-          className={active ? 'text-nova/40' : 'text-border'}
+          className={active ? 'text-bh/40' : 'text-border'}
           animate={active ? { strokeDashoffset: [0, -20] } : {}}
           transition={active ? { duration: 1.5, repeat: Infinity, ease: 'linear' } : {}}
         />
@@ -313,7 +313,7 @@ function AnimatedConnection({ active = true }: { active?: boolean }) {
             cx="10"
             r="3"
             fill="currentColor"
-            className="text-nova"
+            className="text-bh"
             animate={{ cy: [0, 28] }}
             transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
           />
@@ -576,7 +576,7 @@ export default function WorkflowsView() {
         </div>
         <Button
           onClick={() => setShowTemplateSelector(true)}
-          className="bg-nova hover:bg-nova/90 text-nova-foreground"
+          className="bg-bh hover:bg-bh/90 text-bh-foreground"
         >
           <Plus className="w-4 h-4 mr-2" />
           New Workflow
@@ -606,8 +606,8 @@ export default function WorkflowsView() {
                     <p className="text-xs text-muted-foreground">{stat.label}</p>
                     <p className="text-xl font-bold mt-1">{stat.value}</p>
                   </div>
-                  <div className="p-2 rounded-lg bg-nova/10">
-                    <stat.icon className="w-4 h-4 text-nova" />
+                  <div className="p-2 rounded-lg bg-bh/10">
+                    <stat.icon className="w-4 h-4 text-bh" />
                   </div>
                 </div>
               </CardContent>
@@ -623,8 +623,8 @@ export default function WorkflowsView() {
           animate={{ opacity: 1, y: 0 }}
           className="flex flex-col items-center justify-center py-16"
         >
-          <div className="w-20 h-20 rounded-2xl bg-nova/10 flex items-center justify-center mb-6">
-            <PackageOpen className="w-10 h-10 text-nova/50" />
+          <div className="w-20 h-20 rounded-2xl bg-bh/10 flex items-center justify-center mb-6">
+            <PackageOpen className="w-10 h-10 text-bh/50" />
           </div>
           <h2 className="text-xl font-semibold mb-2">No workflows yet</h2>
           <p className="text-muted-foreground text-center max-w-md mb-8">
@@ -639,17 +639,17 @@ export default function WorkflowsView() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => createWorkflowFromTemplate(tmpl.id)}
-                  className="text-left rounded-xl border border-border hover:border-nova/40 hover:shadow-md transition-all p-4 bg-card"
+                  className="text-left rounded-xl border border-border hover:border-bh/40 hover:shadow-md transition-all p-4 bg-card"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-lg bg-nova/10 shrink-0">
-                      <TmplIcon className="w-5 h-5 text-nova" />
+                    <div className="p-2 rounded-lg bg-bh/10 shrink-0">
+                      <TmplIcon className="w-5 h-5 text-bh" />
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-medium text-sm truncate">{tmpl.name}</h3>
                       <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tmpl.description}</p>
                       <div className="flex items-center gap-2 mt-2">
-                        <Badge variant="outline" className="text-[10px] border-nova/20 text-nova">
+                        <Badge variant="outline" className="text-[10px] border-bh/20 text-bh">
                           {tmpl.nodeCount} nodes
                         </Badge>
                         <Badge variant="secondary" className="text-[10px]">
@@ -664,7 +664,7 @@ export default function WorkflowsView() {
           </div>
           <Button
             variant="outline"
-            className="mt-6 border-nova/20 text-nova hover:bg-nova/10"
+            className="mt-6 border-bh/20 text-bh hover:bg-bh/10"
             onClick={createBlankWorkflow}
           >
             <Plus className="w-4 h-4 mr-2" />
@@ -692,8 +692,8 @@ export default function WorkflowsView() {
                 <CardContent className="p-4">
                   <div className="flex items-start gap-4">
                     {/* Icon */}
-                    <div className="p-2.5 rounded-xl bg-nova/10 shrink-0">
-                      <WfIcon className="w-5 h-5 text-nova" />
+                    <div className="p-2.5 rounded-xl bg-bh/10 shrink-0">
+                      <WfIcon className="w-5 h-5 text-bh" />
                     </div>
 
                     {/* Info */}
@@ -720,7 +720,7 @@ export default function WorkflowsView() {
                           {wf.lastRun}
                         </span>
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-0.5">
-                          <TrendingUp className="w-2.5 h-2.5 text-nova" />
+                          <TrendingUp className="w-2.5 h-2.5 text-bh" />
                           {wf.runHistory.length > 0
                             ? `${Math.round((wf.runHistory.filter(r => r.status === 'success').length / wf.runHistory.length) * 100)}% success`
                             : 'No runs'}
@@ -732,7 +732,7 @@ export default function WorkflowsView() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-6 text-xs text-muted-foreground hover:text-nova mt-1 px-0"
+                          className="h-6 text-xs text-muted-foreground hover:text-bh mt-1 px-0"
                           onClick={() => setExpandedHistory(isExpanded ? null : wf.id)}
                         >
                           <History className="w-3 h-3 mr-1" />
@@ -804,7 +804,7 @@ export default function WorkflowsView() {
                         size="sm"
                         onClick={() => handleRun(wf.id)}
                         disabled={isRunning === wf.id || wf.status !== 'active'}
-                        className="bg-nova hover:bg-nova/90 text-nova-foreground"
+                        className="bg-bh hover:bg-bh/90 text-bh-foreground"
                       >
                         {isRunning === wf.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -817,7 +817,7 @@ export default function WorkflowsView() {
                         size="sm"
                         variant="outline"
                         onClick={() => openBuilder(wf)}
-                        className="hover:border-nova/40 hover:text-nova"
+                        className="hover:border-bh/40 hover:text-bh"
                       >
                         <Settings2 className="w-3.5 h-3.5" />
                       </Button>
@@ -870,17 +870,17 @@ export default function WorkflowsView() {
               {/* Blank option */}
               <button
                 onClick={createBlankWorkflow}
-                className="w-full text-left rounded-xl border-2 border-dashed border-border hover:border-nova/40 hover:bg-nova/5 transition-all p-4 group"
+                className="w-full text-left rounded-xl border-2 border-dashed border-border hover:border-bh/40 hover:bg-bh/5 transition-all p-4 group"
               >
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-muted group-hover:bg-nova/10 transition-colors shrink-0">
-                    <Plus className="w-5 h-5 text-muted-foreground group-hover:text-nova transition-colors" />
+                  <div className="p-2.5 rounded-xl bg-muted group-hover:bg-bh/10 transition-colors shrink-0">
+                    <Plus className="w-5 h-5 text-muted-foreground group-hover:text-bh transition-colors" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-medium group-hover:text-nova transition-colors">Blank Workflow</h3>
+                    <h3 className="font-medium group-hover:text-bh transition-colors">Blank Workflow</h3>
                     <p className="text-sm text-muted-foreground">Start from scratch and build your workflow step by step</p>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-muted-foreground ml-auto shrink-0 group-hover:text-nova group-hover:translate-x-1 transition-all" />
+                  <ArrowRight className="w-4 h-4 text-muted-foreground ml-auto shrink-0 group-hover:text-bh group-hover:translate-x-1 transition-all" />
                 </div>
               </button>
 
@@ -897,21 +897,21 @@ export default function WorkflowsView() {
                       whileHover={{ scale: 1.01 }}
                       whileTap={{ scale: 0.99 }}
                       onClick={() => createWorkflowFromTemplate(tmpl.id)}
-                      className="text-left rounded-xl border border-border hover:border-nova/40 hover:shadow-md transition-all p-4 bg-card group"
+                      className="text-left rounded-xl border border-border hover:border-bh/40 hover:shadow-md transition-all p-4 bg-card group"
                     >
                       <div className="flex items-start gap-3">
-                        <div className="p-2 rounded-lg bg-nova/10 shrink-0 group-hover:bg-nova/20 transition-colors">
-                          <TmplIcon className="w-5 h-5 text-nova" />
+                        <div className="p-2 rounded-lg bg-bh/10 shrink-0 group-hover:bg-bh/20 transition-colors">
+                          <TmplIcon className="w-5 h-5 text-bh" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <h3 className="font-medium text-sm truncate group-hover:text-nova transition-colors">
+                            <h3 className="font-medium text-sm truncate group-hover:text-bh transition-colors">
                               {tmpl.name}
                             </h3>
                           </div>
                           <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tmpl.description}</p>
                           <div className="flex items-center gap-2 mt-2">
-                            <Badge variant="outline" className="text-[10px] border-nova/20 text-nova">
+                            <Badge variant="outline" className="text-[10px] border-bh/20 text-bh">
                               <Layers className="w-2.5 h-2.5 mr-1" />
                               {tmpl.nodeCount} nodes
                             </Badge>
@@ -920,7 +920,7 @@ export default function WorkflowsView() {
                             </Badge>
                           </div>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 opacity-0 group-hover:opacity-100 group-hover:text-nova group-hover:translate-x-1 transition-all mt-1" />
+                        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 opacity-0 group-hover:opacity-100 group-hover:text-bh group-hover:translate-x-1 transition-all mt-1" />
                       </div>
                     </motion.button>
                   );
@@ -942,7 +942,7 @@ export default function WorkflowsView() {
         <DialogContent className="max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Settings2 className="w-5 h-5 text-nova" />
+              <Settings2 className="w-5 h-5 text-bh" />
               Workflow Builder
               {selectedWorkflow && (
                 <span className="text-muted-foreground font-normal text-sm">— {selectedWorkflow.name}</span>
@@ -965,7 +965,7 @@ export default function WorkflowsView() {
                     return (
                       <div key={cat.id}>
                         <div className="flex items-center gap-1.5 mb-1.5">
-                          <CatIcon className="w-3 h-3 text-nova" />
+                          <CatIcon className="w-3 h-3 text-bh" />
                           <span className="text-xs font-medium">{cat.label}</span>
                           <span className="text-[10px] text-muted-foreground">({catNodes.length})</span>
                         </div>
@@ -975,7 +975,7 @@ export default function WorkflowsView() {
                               key={nt.id}
                               onClick={() => addNode(nt.id)}
                               disabled={isBuilderRunning}
-                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs border border-transparent hover:border-nova/30 hover:bg-nova/5 transition-all text-left disabled:opacity-50"
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs border border-transparent hover:border-bh/30 hover:bg-bh/5 transition-all text-left disabled:opacity-50"
                             >
                               <div className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${nt.color}`}>
                                 <nt.icon className="w-3 h-3" />
@@ -1037,7 +1037,7 @@ export default function WorkflowsView() {
                         <Card
                           className={`transition-all ${nodeType?.color || 'border-border'} ${
                             nodeStatus === 'running'
-                              ? 'ring-2 ring-nova/50 shadow-lg shadow-nova/10'
+                              ? 'ring-2 ring-bh/50 shadow-lg shadow-bh/10'
                               : nodeStatus === 'failed'
                               ? 'ring-2 ring-red-500/50'
                               : ''
@@ -1141,7 +1141,7 @@ export default function WorkflowsView() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-xs text-muted-foreground hover:text-nova border border-dashed border-border hover:border-nova/30"
+                        className="text-xs text-muted-foreground hover:text-bh border border-dashed border-border hover:border-bh/30"
                         onClick={() => addNode('ai-chat')}
                       >
                         <Plus className="w-3 h-3 mr-1" />
@@ -1184,7 +1184,7 @@ export default function WorkflowsView() {
                   variant="outline"
                   onClick={runBuilderSimulation}
                   disabled={isBuilderRunning || builderNodes.length === 0}
-                  className="hover:border-nova/40 hover:text-nova"
+                  className="hover:border-bh/40 hover:text-bh"
                 >
                   {isBuilderRunning ? (
                     <Loader2 className="w-4 h-4 animate-spin mr-2" />
@@ -1194,7 +1194,7 @@ export default function WorkflowsView() {
                   {isBuilderRunning ? 'Running...' : 'Test Run'}
                 </Button>
                 <Button
-                  className="bg-nova hover:bg-nova/90 text-nova-foreground"
+                  className="bg-bh hover:bg-bh/90 text-bh-foreground"
                   onClick={() => {
                     if (selectedWorkflow) {
                       setWorkflows((prev) =>
@@ -1223,7 +1223,7 @@ export default function WorkflowsView() {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Zap className="w-4 h-4 text-nova" />
+              <Zap className="w-4 h-4 text-bh" />
               Keyboard Shortcuts
             </CardTitle>
             <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowShortcuts(!showShortcuts)}>

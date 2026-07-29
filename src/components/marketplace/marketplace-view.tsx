@@ -91,7 +91,7 @@ const MARKETPLACE_ITEMS: MarketplaceItem[] = [
     longDescription:
       'The Code Review Agent automatically analyzes your code for potential bugs, security vulnerabilities, performance issues, and style violations. It provides detailed feedback with specific line references, suggested fixes, and best practice recommendations. Supports 20+ programming languages.',
     category: 'agent',
-    author: 'Nova Team',
+    author: 'BusinessHub Team',
     downloads: 2340,
     rating: 4.8,
     userRating: 0,
@@ -508,14 +508,14 @@ export default function MarketplaceView() {
       </motion.div>
 
       {/* Plugin of the Week Banner */}
-      <div className="bg-gradient-to-r from-nova/10 via-teal-500/5 to-emerald-500/10 border border-nova/20 rounded-xl p-4 mb-4">
+      <div className="bg-gradient-to-r from-bh/10 via-teal-500/5 to-emerald-500/10 border border-bh/20 rounded-xl p-4 mb-4">
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 text-amber-500 bg-amber-500/10 p-2.5 rounded-xl shrink-0">
             <Star className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs text-amber-600 font-medium">Plugin of the Week</p>
-            <p className="text-sm font-semibold">NovaPDF Pro</p>
+            <p className="text-sm font-semibold">BusinessHub PDF Pro</p>
             <p className="text-xs text-muted-foreground">Professional PDF generation with AI-powered formatting</p>
           </div>
           <Button variant="outline" size="sm" className="text-xs shrink-0" onClick={() => { const item = items.find(i => i.featured); if (item) openDetail(item); }}>
@@ -536,31 +536,31 @@ export default function MarketplaceView() {
             className="relative overflow-hidden border-0 cursor-pointer group"
             onClick={() => openDetail(featuredItem)}
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-nova/90 via-nova/70 to-nova/40" />
+            <div className="absolute inset-0 bg-gradient-to-r from-bh/90 via-bh/70 to-bh/40" />
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_50%,rgba(255,255,255,0.1),transparent)]" />
             <CardContent className="relative p-6 md:p-8">
               <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
                 <div className="p-4 rounded-2xl bg-white/20 backdrop-blur-sm shadow-lg shrink-0">
-                  <featuredItem.icon className="w-8 h-8 text-nova-foreground" />
+                  <featuredItem.icon className="w-8 h-8 text-bh-foreground" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <Badge className="bg-white/20 text-nova-foreground text-[10px] px-2 py-0 border-0 backdrop-blur-sm">
+                    <Badge className="bg-white/20 text-bh-foreground text-[10px] px-2 py-0 border-0 backdrop-blur-sm">
                       <Flame className="w-3 h-3 mr-1" />
                       Featured
                     </Badge>
                     {featuredItem.price === 'paid' && (
-                      <Badge className="bg-white/20 text-nova-foreground text-[10px] px-2 py-0 border-0 backdrop-blur-sm">
+                      <Badge className="bg-white/20 text-bh-foreground text-[10px] px-2 py-0 border-0 backdrop-blur-sm">
                         <DollarSign className="w-3 h-3 mr-1" />
                         {featuredItem.priceAmount}
                       </Badge>
                     )}
                   </div>
-                  <h2 className="text-xl md:text-2xl font-bold text-nova-foreground">{featuredItem.name}</h2>
-                  <p className="text-sm text-nova-foreground/80 mt-1 line-clamp-2 max-w-2xl">
+                  <h2 className="text-xl md:text-2xl font-bold text-bh-foreground">{featuredItem.name}</h2>
+                  <p className="text-sm text-bh-foreground/80 mt-1 line-clamp-2 max-w-2xl">
                     {featuredItem.description}
                   </p>
-                  <div className="flex items-center gap-4 mt-3 text-nova-foreground/70">
+                  <div className="flex items-center gap-4 mt-3 text-bh-foreground/70">
                     <span className="flex items-center gap-1 text-sm">
                       <Star className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
                       {featuredItem.rating}
@@ -570,7 +570,7 @@ export default function MarketplaceView() {
                   </div>
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-3">
-                  <div className="hidden md:flex gap-6 text-center text-nova-foreground">
+                  <div className="hidden md:flex gap-6 text-center text-bh-foreground">
                     <div>
                       <p className="text-2xl font-bold">{items.length}</p>
                       <p className="text-xs opacity-70">Listings</p>
@@ -583,7 +583,7 @@ export default function MarketplaceView() {
                     </div>
                   </div>
                   <Button
-                    className="bg-nova-foreground/20 hover:bg-nova-foreground/30 text-nova-foreground backdrop-blur-sm border border-nova-foreground/20"
+                    className="bg-bh-foreground/20 hover:bg-bh-foreground/30 text-bh-foreground backdrop-blur-sm border border-bh-foreground/20"
                     onClick={(e) => {
                       e.stopPropagation();
                       openDetail(featuredItem);
@@ -754,7 +754,7 @@ export default function MarketplaceView() {
                         <CardTitle className="text-base flex items-center gap-2">
                           {item.name}
                           {item.featured && (
-                            <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 border-0">
+                            <Badge className="bg-bh text-bh-foreground text-[9px] px-1.5 py-0 border-0">
                               Featured
                             </Badge>
                           )}
@@ -811,7 +811,7 @@ export default function MarketplaceView() {
                       size="sm"
                       variant={item.installed ? 'outline' : 'default'}
                       className={
-                        item.installed ? '' : 'bg-nova hover:bg-nova/90 text-nova-foreground'
+                        item.installed ? '' : 'bg-bh hover:bg-bh/90 text-bh-foreground'
                       }
                       onClick={(e) => {
                         e.stopPropagation();
@@ -863,7 +863,7 @@ export default function MarketplaceView() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <DialogTitle className="text-lg">{selectedItem.name}</DialogTitle>
                       {selectedItem.featured && (
-                        <Badge className="bg-nova text-nova-foreground text-[9px] px-1.5 py-0 border-0">
+                        <Badge className="bg-bh text-bh-foreground text-[9px] px-1.5 py-0 border-0">
                           Featured
                         </Badge>
                       )}
@@ -955,8 +955,8 @@ export default function MarketplaceView() {
                       <div key={idx} className="p-3 rounded-lg bg-muted/30 border border-border/30">
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-nova/10 flex items-center justify-center">
-                              <User className="w-3 h-3 text-nova" />
+                            <div className="w-6 h-6 rounded-full bg-bh/10 flex items-center justify-center">
+                              <User className="w-3 h-3 text-bh" />
                             </div>
                             <span className="text-sm font-medium">{review.user}</span>
                           </div>
@@ -983,7 +983,7 @@ export default function MarketplaceView() {
                   className={
                     selectedItem.installed
                       ? ''
-                      : 'bg-nova hover:bg-nova/90 text-nova-foreground'
+                      : 'bg-bh hover:bg-bh/90 text-bh-foreground'
                   }
                   onClick={() => {
                     handleInstall(selectedItem.id);

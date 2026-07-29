@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
+import { authHeaders } from '@/hooks/use-auth-headers';
 import type { Project } from '@/lib/types';
-import { PROJECT_COLORS } from '@/lib/types';
+import { BUSINESS_COLORS } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,9 +34,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-function authHeaders() {
-  return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` };
-}
 
 const PROJECT_TEMPLATES = [
   { id: 'blank', name: 'Blank Project', description: 'Start from scratch with a clean workspace', icon: Folder, color: '#10b981', prefill: { icon: 'folder' } },
@@ -63,13 +61,13 @@ function formatRelativeTime(dateStr: string): string {
 type SortOption = 'updated' | 'name' | 'created';
 type ViewMode = 'grid' | 'list';
 
-export function ProjectsView() {
-  const { projects, setProjects, setCurrentSection, setSelectedProjectId, setSelectedChatId } = useAppStore();
+export function BusinessesView() {
+  const { businesses, setBusinesses, setCurrentSection, setSelectedBusinessId, setSelectedChatId } = useAppStore();
   const [open, setOpen] = useState(false);
   const [templateStep, setTemplateStep] = useState(true);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
-  const [color, setColor] = useState(PROJECT_COLORS[0]);
+  const [color, setColor] = useState(BUSINESS_COLORS[0]);
   const [icon, setIcon] = useState('folder');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
@@ -81,7 +79,7 @@ export function ProjectsView() {
   const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
 
   const loadProjects = () => {
-    fetch('/api/projects', { headers: authHeaders() }).then((r) => r.json()).then(setProjects).catch(() => {});
+    fetch('/api/businesses', { headers: authHeaders() }).then((r) => r.json()).then(setBusinesses).catch(() => {});
   };
 
   useEffect(() => { loadProjects(); }, []);
@@ -97,7 +95,7 @@ export function ProjectsView() {
     if (!name.trim()) return;
     setCreating(true);
     try {
-      const res = await fetch('/api/projects', {
+      const res = await fetch('/api/businesses', {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({ name, description: desc, icon, color }),
@@ -121,13 +119,13 @@ export function ProjectsView() {
   };
 
   const deleteProject = async (id: string) => {
-    await fetch(`/api/projects/${id}`, { method: 'DELETE', headers: authHeaders() });
+    await fetch(`/api/businesses/${id}`, { method: 'DELETE', headers: authHeaders() });
     loadProjects();
     toast.success('Project deleted');
   };
 
   const toggleFavorite = async (p: Project) => {
-    await fetch(`/api/projects/${p.id}`, {
+    await fetch(`/api/businesses/${p.id}`, {
       method: 'PUT',
       headers: authHeaders(),
       body: JSON.stringify({ isFavorite: !p.isFavorite }),
@@ -136,12 +134,12 @@ export function ProjectsView() {
   };
 
   const openProject = (p: Project) => {
-    setSelectedProjectId(p.id);
+    setSelectedBusinessId(p.id);
     setCurrentSection('chat');
   };
 
   const filteredAndSorted = useMemo(() => {
-    let list = projects.filter((p) => !search || p.name.toLowerCase().includes(search.toLowerCase()));
+    let list = businesses.filter((p) => !search || p.name.toLowerCase().includes(search.toLowerCase()));
     if (filterColor) {
       list = list.filter((p) => p.color === filterColor);
     }
@@ -160,10 +158,10 @@ export function ProjectsView() {
         break;
     }
     return list;
-  }, [projects, search, filterColor, sortBy, activeTab]);
+  }, [businesses, search, filterColor, sortBy, activeTab]);
 
   const archiveProject = (project: Project) => {
-    setProjects(projects.filter((p) => p.id !== project.id));
+    setBusinesses(businesses.filter((p) => p.id !== project.id));
     toast.success('Project archived');
   };
 
@@ -172,7 +170,7 @@ export function ProjectsView() {
     setName('');
     setDesc('');
     setIcon('folder');
-    setColor(PROJECT_COLORS[0]);
+    setColor(BUSINESS_COLORS[0]);
   };
 
   return (
@@ -182,14 +180,14 @@ export function ProjectsView() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h2 className="text-xl font-bold">Projects</h2>
-            <p className="text-sm text-muted-foreground">Organize your AI work into projects.</p>
+            <p className="text-sm text-muted-foreground">Organize your AI work into businesses.</p>
           </div>
           <Dialog
             open={open}
             onOpenChange={(v) => { setOpen(v); if (!v) resetDialog(); }}
           >
             <DialogTrigger asChild>
-              <Button className="bg-nova hover:bg-nova/90 text-nova-foreground">
+              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground">
                 <Plus className="w-4 h-4 mr-2" />New Project
               </Button>
             </DialogTrigger>
@@ -205,7 +203,7 @@ export function ProjectsView() {
                       key={t.id}
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
-                      className="p-4 rounded-xl border border-border/50 hover:border-nova/40 transition-colors text-left group"
+                      className="p-4 rounded-xl border border-border/50 hover:border-bh/40 transition-colors text-left group"
                       onClick={() => handleTemplateSelect(t)}
                     >
                       <div
@@ -244,7 +242,7 @@ export function ProjectsView() {
                   <div className="space-y-2">
                     <Label>Color</Label>
                     <div className="flex gap-2 flex-wrap">
-                      {PROJECT_COLORS.map((c) => (
+                      {BUSINESS_COLORS.map((c) => (
                         <button
                           key={c}
                           className={`w-6 h-6 rounded-full border-2 transition-transform ${color === c ? 'border-foreground scale-110' : 'border-transparent'}`}
@@ -257,7 +255,7 @@ export function ProjectsView() {
                   <Button
                     onClick={createProject}
                     disabled={creating || !name.trim()}
-                    className="w-full bg-nova hover:bg-nova/90 text-nova-foreground"
+                    className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
                   >
                     {creating ? 'Creating...' : 'Create Project'}
                   </Button>
@@ -275,7 +273,7 @@ export function ProjectsView() {
               onClick={() => setActiveTab(tab)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                 activeTab === tab
-                  ? 'bg-nova text-nova-foreground'
+                  ? 'bg-bh text-bh-foreground'
                   : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
@@ -289,13 +287,13 @@ export function ProjectsView() {
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Search projects..."
+              placeholder="Search businesses..."
               className="pl-9"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <span className="text-sm text-muted-foreground whitespace-nowrap"><span className="text-nova font-semibold">{filteredAndSorted.length}</span> projects</span>
+          <span className="text-sm text-muted-foreground whitespace-nowrap"><span className="text-bh font-semibold">{filteredAndSorted.length}</span> businesses</span>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -342,7 +340,7 @@ export function ProjectsView() {
               <span className="block w-full h-full rounded-full bg-gradient-to-br from-red-400 via-green-400 to-blue-400" />
             )}
           </button>
-          {PROJECT_COLORS.map((c) => (
+          {BUSINESS_COLORS.map((c) => (
             <button
               key={c}
               className={`w-5 h-5 rounded-full border-2 transition-all ${filterColor === c ? 'border-foreground scale-110' : 'border-transparent'}`}
@@ -354,7 +352,7 @@ export function ProjectsView() {
 
         {/* Empty State */}
         {filteredAndSorted.length === 0 ? (
-          projects.length === 0 ? (
+          businesses.length === 0 ? (
             <motion.div 
               initial={{ opacity: 0, y: 10 }} 
               animate={{ opacity: 1, y: 0 }}
@@ -362,26 +360,26 @@ export function ProjectsView() {
             >
               {/* CSS Art - 2 overlapping folder shapes */}
               <div className="relative w-[120px] h-[120px] mb-6">
-                <div className="absolute bottom-2 left-0 w-20 h-16 rounded-xl bg-nova/5 border border-nova/10 -rotate-6" />
-                <div className="absolute top-0 right-0 w-20 h-16 rounded-xl bg-nova/10 border border-nova/15 rotate-3">
-                  <div className="w-5 h-4 rounded-sm bg-nova/15 mx-auto mt-3" />
+                <div className="absolute bottom-2 left-0 w-20 h-16 rounded-xl bg-bh/5 border border-bh/10 -rotate-6" />
+                <div className="absolute top-0 right-0 w-20 h-16 rounded-xl bg-bh/10 border border-bh/15 rotate-3">
+                  <div className="w-5 h-4 rounded-sm bg-bh/15 mx-auto mt-3" />
                 </div>
               </div>
-              <h3 className="text-lg font-semibold mb-2">No projects yet</h3>
+              <h3 className="text-lg font-semibold mb-2">No businesses yet</h3>
               <p className="text-sm text-muted-foreground max-w-md mb-6">Create your first project to organize your work</p>
               {/* Template project cards */}
               <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto">
                 {[
-                  { name: 'Marketing Campaign', icon: <Megaphone className="w-5 h-5 text-nova" />, desc: 'Plan and track campaigns' },
-                  { name: 'Product Roadmap', icon: <MapPin className="w-5 h-5 text-nova" />, desc: 'Feature planning and milestones' },
-                  { name: 'Research Notes', icon: <BookOpen className="w-5 h-5 text-nova" />, desc: 'Organize research findings' },
+                  { name: 'Marketing Campaign', icon: <Megaphone className="w-5 h-5 text-bh" />, desc: 'Plan and track campaigns' },
+                  { name: 'Product Roadmap', icon: <MapPin className="w-5 h-5 text-bh" />, desc: 'Feature planning and milestones' },
+                  { name: 'Research Notes', icon: <BookOpen className="w-5 h-5 text-bh" />, desc: 'Organize research findings' },
                 ].map((tmpl) => (
                   <button
                     key={tmpl.name}
                     onClick={() => { setName(tmpl.name); createProject(); }}
-                    className="border border-dashed border-border rounded-xl p-4 text-center hover:border-nova/40 hover:bg-nova/5 transition-all cursor-pointer"
+                    className="border border-dashed border-border rounded-xl p-4 text-center hover:border-bh/40 hover:bg-bh/5 transition-all cursor-pointer"
                   >
-                    <div className="w-8 h-8 rounded-lg bg-nova/10 flex items-center justify-center mx-auto mb-2">
+                    <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center mx-auto mb-2">
                       {tmpl.icon}
                     </div>
                     <p className="text-xs font-medium mb-0.5">{tmpl.name}</p>
@@ -393,7 +391,7 @@ export function ProjectsView() {
           ) : (
             <div className="text-center py-16">
               <FolderKanban className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
-              <h3 className="font-semibold text-lg mb-2">No matching projects</h3>
+              <h3 className="font-semibold text-lg mb-2">No matching businesses</h3>
               <p className="text-sm text-muted-foreground mb-4">Try adjusting your search or filters.</p>
             </div>
           )
@@ -422,9 +420,9 @@ export function ProjectsView() {
                         <div className="flex items-start justify-between mb-3">
                           <div
                             className="w-10 h-10 rounded-xl flex items-center justify-center"
-                            style={{ backgroundColor: (project.color || PROJECT_COLORS[0]) + '15' }}
+                            style={{ backgroundColor: (project.color || BUSINESS_COLORS[0]) + '15' }}
                           >
-                            <FolderKanban className="w-5 h-5" style={{ color: project.color || PROJECT_COLORS[0] }} />
+                            <FolderKanban className="w-5 h-5" style={{ color: project.color || BUSINESS_COLORS[0] }} />
                           </div>
                           <div className="flex items-center gap-1">
                             <button
@@ -532,9 +530,9 @@ export function ProjectsView() {
                           {/* Color dot + icon */}
                           <div
                             className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: (project.color || PROJECT_COLORS[0]) + '15' }}
+                            style={{ backgroundColor: (project.color || BUSINESS_COLORS[0]) + '15' }}
                           >
-                            <FolderKanban className="w-4 h-4" style={{ color: project.color || PROJECT_COLORS[0] }} />
+                            <FolderKanban className="w-4 h-4" style={{ color: project.color || BUSINESS_COLORS[0] }} />
                           </div>
                           {/* Name + description */}
                           <div className="flex-1 min-w-0">
@@ -620,7 +618,7 @@ export function ProjectsView() {
             <AlertDialogHeader>
               <AlertDialogTitle>Archive Project</AlertDialogTitle>
               <AlertDialogDescription>
-                Are you sure you want to archive &quot;{projectToArchive?.name}&quot;? This will remove it from your active projects list. You can restore it later from the archive.
+                Are you sure you want to archive &quot;{projectToArchive?.name}&quot;? This will remove it from your active businesses list. You can restore it later from the archive.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -631,7 +629,7 @@ export function ProjectsView() {
                   setArchiveDialogOpen(false);
                   setProjectToArchive(null);
                 }}
-                className="bg-nova text-nova-foreground hover:bg-nova/90"
+                className="bg-bh text-bh-foreground hover:bg-bh/90"
               >
                 Archive
               </AlertDialogAction>

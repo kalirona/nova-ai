@@ -1,0 +1,967 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect } from 'react';
+     4→import { useAppStore } from '@/lib/store';
+     5→import { PLAN_DETAILS } from '@/lib/constants';
+     6→import { Button } from '@/components/ui/button';
+     7→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+     8→import { Badge } from '@/components/ui/badge';
+     9→import { Input } from '@/components/ui/input';
+    10→import { Label } from '@/components/ui/label';
+    11→import { Separator } from '@/components/ui/separator';
+    12→import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+    13→import {
+    14→  Table,
+    15→  TableBody,
+    16→  TableCell,
+    17→  TableHead,
+    18→  TableHeader,
+    19→  TableRow,
+    20→} from '@/components/ui/table';
+    21→import {
+    22→  Dialog,
+    23→  DialogContent,
+    24→  DialogHeader,
+    25→  DialogTitle,
+    26→  DialogTrigger,
+    27→  DialogFooter,
+    28→  DialogDescription,
+    29→} from '@/components/ui/dialog';
+    30→import {
+    31→  Check,
+    32→  Sparkles,
+    33→  Zap,
+    34→  CreditCard,
+    35→  Download,
+    36→  Plus,
+    37→  Calendar,
+    38→  TrendingUp,
+    39→  MessageSquare,
+    40→  ImageIcon,
+    41→  FileText,
+    42→  Search,
+    43→  Receipt,
+    44→  X,
+    45→  Shield,
+    46→  Crown,
+    47→  ChevronRight,
+    48→  CircleDollarSign,
+    49→  Bot,
+    50→  Loader2,
+    51→} from 'lucide-react';
+    52→import { motion, AnimatePresence } from 'framer-motion';
+    53→import { toast } from 'sonner';
+    54→import { Skeleton } from '@/components/ui/skeleton';
+    55→
+    56→// --- Types for billing API response ---
+    57→interface BillingPlanInfo {
+    58→  name: string;
+    59→  price: number;
+    60→  credits: number;
+    61→  features: string[];
+    62→}
+    63→
+    64→interface BillingUsage {
+    65→  chats: number;
+    66→  documents: number;
+    67→  images: number;
+    68→  agents: number;
+    69→}
+    70→
+    71→interface BillingData {
+    72→  plan: string;
+    73→  credits: number;
+    74→  planDetails: {
+    75→    free: BillingPlanInfo;
+    76→    pro: BillingPlanInfo;
+    77→    business: BillingPlanInfo;
+    78→    enterprise: BillingPlanInfo;
+    79→  };
+    80→  usage: BillingUsage;
+    81→}
+    82→
+    83→// --- Mock billing history ---
+    84→const BILLING_HISTORY = [
+    85→  { id: 'bh-001', date: 'Jan 15, 2025', description: 'AI Credits Refill', amount: '+500 credits', status: 'Completed' as const },
+    86→  { id: 'bh-002', date: 'Jan 1, 2025', description: 'Pro Plan — Monthly', amount: '-$29.00', status: 'Completed' as const },
+    87→  { id: 'bh-003', date: 'Dec 15, 2024', description: 'AI Credits Refill', amount: '+200 credits', status: 'Completed' as const },
+    88→  { id: 'bh-004', date: 'Dec 1, 2024', description: 'Pro Plan — Monthly', amount: '-$29.00', status: 'Completed' as const },
+    89→  { id: 'bh-005', date: 'Nov 1, 2024', description: 'Pro Plan — Monthly', amount: '-$29.00', status: 'Completed' as const },
+    90→  { id: 'bh-006', date: 'Oct 20, 2024', description: 'Extra Credit Pack', amount: '-$9.99', status: 'Pending' as const },
+    91→];
+    92→
+    93→const USAGE_DATA_FALLBACK = [
+    94→  { feature: 'Chat', credits: 2450, total: 5000, color: 'bg-nova', icon: MessageSquare },
+    95→  { feature: 'Images', credits: 1200, total: 5000, color: 'bg-purple-500', icon: ImageIcon },
+    96→  { feature: 'Documents', credits: 800, total: 5000, color: 'bg-amber-500', icon: FileText },
+    97→  { feature: 'Agents', credits: 550, total: 5000, color: 'bg-rose-500', icon: Bot },
+    98→];
+    99→
+   100→const INVOICES = [
+   101→  { id: 'INV-2025-001', date: 'Jan 1, 2025', amount: '$29.00', status: 'paid', plan: 'Pro' },
+   102→  { id: 'INV-2024-012', date: 'Dec 1, 2024', amount: '$29.00', status: 'paid', plan: 'Pro' },
+   103→  { id: 'INV-2024-011', date: 'Nov 1, 2024', amount: '$29.00', status: 'paid', plan: 'Pro' },
+   104→  { id: 'INV-2024-010', date: 'Oct 1, 2024', amount: '$29.00', status: 'paid', plan: 'Pro' },
+   105→  { id: 'INV-2024-009', date: 'Sep 1, 2024', amount: '$0.00', status: 'paid', plan: 'Free' },
+   106→  { id: 'INV-2024-008', date: 'Aug 1, 2024', amount: '$0.00', status: 'paid', plan: 'Free' },
+   107→];
+   108→
+   109→const ALL_FEATURES = [
+   110→  { name: 'AI Credits', free: '100/mo', pro: '5,000/mo', business: '25,000/mo', enterprise: 'Unlimited' },
+   111→  { name: 'Projects', free: '5', pro: 'Unlimited', business: 'Unlimited', enterprise: 'Unlimited' },
+   112→  { name: 'AI Models', free: 'Basic', pro: 'All', business: 'All', enterprise: 'All + Custom' },
+   113→  { name: 'Storage', free: '1 GB', pro: '50 GB', business: '500 GB', enterprise: 'Unlimited' },
+   114→  { name: 'Support', free: 'Community', pro: 'Priority', business: 'Priority', enterprise: 'Dedicated' },
+   115→  { name: 'API Access', free: false, pro: true, business: true, enterprise: true },
+   116→  { name: 'Custom Agents', free: false, pro: true, business: true, enterprise: true },
+   117→  { name: 'Team Collaboration', free: false, pro: false, business: true, enterprise: true },
+   118→  { name: 'Advanced Analytics', free: false, pro: false, business: true, enterprise: true },
+   119→  { name: 'SSO/SAML', free: false, pro: false, business: true, enterprise: true },
+   120→  { name: 'SLA Guarantee', free: false, pro: false, business: false, enterprise: true },
+   121→  { name: 'Custom Integrations', free: false, pro: false, business: false, enterprise: true },
+   122→];
+   123→
+   124→const PLAN_ORDER = ['free', 'pro', 'business', 'enterprise'] as const;
+   125→
+   126→// --- Loading skeleton ---
+   127→function BillingSkeleton() {
+   128→  return (
+   129→    <div className="max-w-6xl mx-auto space-y-6">
+   130→      <div className="flex items-center justify-between">
+   131→        <div className="space-y-2">
+   132→          <Skeleton className="h-7 w-40" />
+   133→          <Skeleton className="h-4 w-64" />
+   134→        </div>
+   135→        <Skeleton className="h-7 w-20" />
+   136→      </div>
+   137→      <Skeleton className="h-10 w-80" />
+   138→      <div className="grid md:grid-cols-3 gap-4">
+   139→        {Array.from({ length: 3 }).map((_, i) => (
+   140→          <Skeleton key={i} className="h-32 rounded-lg" />
+   141→        ))}
+   142→      </div>
+   143→      <Skeleton className="h-64 rounded-lg" />
+   144→    </div>
+   145→  );
+   146→}
+   147→
+   148→// --- Credit Donut Indicator ---
+   149→function CreditDonut({ credits, total }: { credits: number; total: number }) {
+   150→  const percentage = total > 0 ? Math.min((credits / total) * 100, 100) : 0;
+   151→  const remaining = Math.max(total - credits, 0);
+   152→  const radius = 52;
+   153→  const circumference = 2 * Math.PI * radius;
+   154→  const dashOffset = circumference - (percentage / 100) * circumference;
+   155→
+   156→  return (
+   157→    <div className="flex flex-col items-center">
+   158→      <div className="relative w-32 h-32">
+   159→        <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+   160→          {/* Background track */}
+   161→          <circle
+   162→            cx="60"
+   163→            cy="60"
+   164→            r={radius}
+   165→            fill="none"
+   166→            strokeWidth="10"
+   167→            className="stroke-muted"
+   168→          />
+   169→          {/* Remaining credits arc */}
+   170→          <motion.circle
+   171→            cx="60"
+   172→            cy="60"
+   173→            r={radius}
+   174→            fill="none"
+   175→            strokeWidth="10"
+   176→            strokeLinecap="round"
+   177→            className="stroke-nova"
+   178→            strokeDasharray={circumference}
+   179→            initial={{ strokeDashoffset: circumference }}
+   180→            animate={{ strokeDashoffset: dashOffset }}
+   181→            transition={{ duration: 1.2, ease: 'easeOut' }}
+   182→          />
+   183→        </svg>
+   184→        {/* Center text */}
+   185→        <div className="absolute inset-0 flex flex-col items-center justify-center">
+   186→          <span className="text-2xl font-bold">{remaining.toLocaleString()}</span>
+   187→          <span className="text-[10px] text-muted-foreground">remaining</span>
+   188→        </div>
+   189→      </div>
+   190→      <p className="text-sm text-muted-foreground mt-2">
+   191→        <span className="font-semibold text-foreground">{credits.toLocaleString()}</span> of {total.toLocaleString()} credits used
+   192→      </p>
+   193→    </div>
+   194→  );
+   195→}
+   196→
+   197→export function BillingView() {
+   198→  const { workspace, user } = useAppStore();
+   199→  const currentPlan = workspace?.plan || 'free';
+   200→  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+   201→  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+   202→  const [cardNumber, setCardNumber] = useState('');
+   203→  const [cardExpiry, setCardExpiry] = useState('');
+   204→  const [cardCvc, setCardCvc] = useState('');
+   205→  const [cardName, setCardName] = useState('');
+   206→
+   207→  // API data state
+   208→  const [billingData, setBillingData] = useState<BillingData | null>(null);
+   209→  const [loading, setLoading] = useState(true);
+   210→
+   211→  // Fetch billing data from API on mount
+   212→  useEffect(() => {
+   213→    const token = localStorage.getItem('nova_token');
+   214→    fetch('/api/billing', {
+   215→      headers: token ? { authorization: `Bearer ${token}` } : {},
+   216→    })
+   217→      .then((r) => r.json())
+   218→      .then((data) => {
+   219→        setBillingData(data);
+   220→        setLoading(false);
+   221→      })
+   222→      .catch(() => {
+   223→        setLoading(false);
+   224→      });
+   225→  }, []);
+   226→
+   227→  // Derived data from API or fallback
+   228→  const apiCredits = billingData?.credits ?? user?.credits ?? 100;
+   229→  const apiPlan = billingData?.plan ?? currentPlan;
+   230→  const apiPlanDetails = billingData?.planDetails;
+   231→  const apiUsage = billingData?.usage;
+   232→
+   233→  // Build usage bars from API data or fallback
+   234→  const usageBars = apiUsage
+   235→    ? [
+   236→        { feature: 'Chats', credits: apiUsage.chats, icon: MessageSquare },
+   237→        { feature: 'Documents', credits: apiUsage.documents, icon: FileText },
+   238→        { feature: 'Images', credits: apiUsage.images, icon: ImageIcon },
+   239→        { feature: 'Agents', credits: apiUsage.agents, icon: Bot },
+   240→      ]
+   241→    : USAGE_DATA_FALLBACK;
+   242→
+   243→  const maxUsage = Math.max(...usageBars.map((u) => u.credits), 1);
+   244→
+   245→  // Total credits for the current plan
+   246→  const totalCredits = apiPlanDetails
+   247→    ? apiPlanDetails[apiPlan as keyof typeof apiPlanDetails]?.credits || 100
+   248→    : PLAN_DETAILS[apiPlan as keyof typeof PLAN_DETAILS]?.credits || 100;
+   249→
+   250→  // Donut: used = totalCredits - remaining
+   251→  const usedCredits = totalCredits > 0 ? Math.max(totalCredits - apiCredits, 0) : 0;
+   252→
+   253→  const annualDiscount = 0.2;
+   254→  const getPrice = (priceStr: string) => {
+   255→    if (priceStr === 'Custom' || priceStr === '$0') return priceStr;
+   256→    const num = parseFloat(priceStr.replace('$', ''));
+   257→    if (billingCycle === 'annual') {
+   258→      return `$${(num * (1 - annualDiscount)).toFixed(0)}`;
+   259→    }
+   260→    return priceStr;
+   261→  };
+   262→  const getPeriod = (periodStr: string, priceStr: string) => {
+   263→    if (priceStr === 'Custom' || priceStr === '$0') return periodStr;
+   264→    return billingCycle === 'annual' ? '/month (billed annually)' : periodStr;
+   265→  };
+   266→
+   267→  const formatCardNumber = (val: string) => {
+   268→    const clean = val.replace(/\D/g, '').slice(0, 16);
+   269→    return clean.replace(/(.{4})/g, '$1 ').trim();
+   270→  };
+   271→
+   272→  const formatExpiry = (val: string) => {
+   273→    const clean = val.replace(/\D/g, '').slice(0, 4);
+   274→    if (clean.length >= 3) return clean.slice(0, 2) + '/' + clean.slice(2);
+   275→    return clean;
+   276→  };
+   277→
+   278→  const handleSaveCard = () => {
+   279→    toast.success('Payment method added successfully!');
+   280→    setPaymentDialogOpen(false);
+   281→    setCardNumber('');
+   282→    setCardExpiry('');
+   283→    setCardCvc('');
+   284→    setCardName('');
+   285→  };
+   286→
+   287→  // --- Show loading skeleton ---
+   288→  if (loading) {
+   289→    return (
+   290→      <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   291→        <BillingSkeleton />
+   292→      </div>
+   293→    );
+   294→  }
+   295→
+   296→  // --- Plans that are "better" than current (for upgrade CTA) ---
+   297→  const currentPlanIdx = PLAN_ORDER.indexOf(apiPlan as typeof PLAN_ORDER[number]);
+   298→  const upgradePlans = PLAN_ORDER.filter((_, i) => i > currentPlanIdx);
+   299→
+   300→  return (
+   301→    <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   302→      <div className="max-w-6xl mx-auto space-y-6">
+   303→        {/* Header */}
+   304→        <div className="flex items-center justify-between">
+   305→          <div>
+   306→            <h2 className="text-xl font-bold">Billing & Plans</h2>
+   307→            <p className="text-sm text-muted-foreground">Manage your subscription, usage, and payment methods.</p>
+   308→          </div>
+   309→          <Badge className="bg-nova/10 text-nova border-nova/20 capitalize text-sm">{apiPlan} Plan</Badge>
+   310→        </div>
+   311→
+   312→        <Tabs defaultValue="overview" className="space-y-6">
+   313→          <TabsList>
+   314→            <TabsTrigger value="overview">Overview</TabsTrigger>
+   315→            <TabsTrigger value="plans">Plans</TabsTrigger>
+   316→            <TabsTrigger value="usage">Usage</TabsTrigger>
+   317→            <TabsTrigger value="payment">Payment</TabsTrigger>
+   318→            <TabsTrigger value="invoices">Invoices</TabsTrigger>
+   319→          </TabsList>
+   320→
+   321→          {/* ===== OVERVIEW TAB ===== */}
+   322→          <TabsContent value="overview" className="space-y-6">
+   323→            {/* Top row: Donut + Stats */}
+   324→            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+   325→              {/* Credit Donut Card */}
+   326→              <Card className="border-nova/30 nova-glow">
+   327→                <CardContent className="p-6 flex flex-col items-center justify-center">
+   328→                  <p className="text-sm font-semibold mb-3 flex items-center gap-2">
+   329→                    <CircleDollarSign className="w-4 h-4 text-nova" />
+   330→                    Credit Usage
+   331→                  </p>
+   332→                  <CreditDonut credits={usedCredits} total={totalCredits} />
+   333→                </CardContent>
+   334→              </Card>
+   335→
+   336→              {/* Stats Cards */}
+   337→              <Card>
+   338→                <CardContent className="p-4">
+   339→                  <div className="flex items-center gap-3 mb-3">
+   340→                    <div className="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center">
+   341→                      <TrendingUp className="w-5 h-5 text-purple-600" />
+   342→                    </div>
+   343→                    <div>
+   344→                      <p className="text-xs text-muted-foreground">This Month</p>
+   345→                      <p className="text-lg font-bold">+23%</p>
+   346→                    </div>
+   347→                  </div>
+   348→                  <p className="text-xs text-muted-foreground">Compared to last month</p>
+   349→                  <div className="h-8 w-full mt-3">
+   350→                    <svg viewBox="0 0 120 32" className="w-full h-full" preserveAspectRatio="none">
+   351→                      <polygon
+   352→                        points="0,28 20,18 40,24 60,10 80,20 100,14 120,26 120,32 0,32"
+   353→                        fill="oklch(0.696 0.17 162.48)"
+   354→                        fillOpacity="0.1"
+   355→                      />
+   356→                      <polyline
+   357→                        points="0,28 20,18 40,24 60,10 80,20 100,14 120,26"
+   358→                        fill="none"
+   359→                        stroke="oklch(0.696 0.17 162.48)"
+   360→                        strokeWidth="2"
+   361→                        strokeLinecap="round"
+   362→                        strokeLinejoin="round"
+   363→                      />
+   364→                    </svg>
+   365→                  </div>
+   366→                </CardContent>
+   367→              </Card>
+   368→              <Card>
+   369→                <CardContent className="p-4">
+   370→                  <div className="flex items-center gap-3 mb-3">
+   371→                    <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+   372→                      <Calendar className="w-5 h-5 text-amber-600" />
+   373→                    </div>
+   374→                    <div>
+   375→                      <p className="text-xs text-muted-foreground">Avg Daily</p>
+   376→                      <p className="text-lg font-bold">
+   377→                        {totalCredits > 0 ? Math.round(usedCredits / 30) : 0}
+   378→                      </p>
+   379→                    </div>
+   380→                  </div>
+   381→                  <p className="text-xs text-muted-foreground">Credits per day</p>
+   382→                </CardContent>
+   383→              </Card>
+   384→            </div>
+   385→
+   386→            {/* Usage Breakdown Bar Chart — "Current Usage This Month" */}
+   387→            <Card>
+   388→              <CardHeader>
+   389→                <CardTitle className="text-base">Current Usage This Month</CardTitle>
+   390→                <CardDescription>Activity across your workspace features.</CardDescription>
+   391→              </CardHeader>
+   392→              <CardContent className="space-y-4">
+   393→                {usageBars.map((item) => (
+   394→                  <div key={item.feature} className="space-y-1.5">
+   395→                    <div className="flex items-center justify-between">
+   396→                      <div className="flex items-center gap-2">
+   397→                        <div className="w-7 h-7 rounded-md bg-muted flex items-center justify-center">
+   398→                          <item.icon className="w-3.5 h-3.5 text-nova" />
+   399→                        </div>
+   400→                        <span className="text-sm font-medium">{item.feature}</span>
+   401→                      </div>
+   402→                      <span className="text-sm font-semibold">{item.credits.toLocaleString()}</span>
+   403→                    </div>
+   404→                    <div className="h-3 bg-muted rounded-full overflow-hidden">
+   405→                      <motion.div
+   406→                        className="h-full rounded-full bg-nova"
+   407→                        initial={{ width: 0 }}
+   408→                        animate={{ width: `${(item.credits / maxUsage) * 100}%` }}
+   409→                        transition={{ duration: 0.8, delay: 0.2 }}
+   410→                      />
+   411→                    </div>
+   412→                  </div>
+   413→                ))}
+   414→              </CardContent>
+   415→            </Card>
+   416→
+   417→            {/* Payment Method */}
+   418→            <Card>
+   419→              <CardContent className="p-4">
+   420→                <div className="flex items-center gap-3 bg-muted/30 rounded-lg p-3">
+   421→                  <CreditCard className="w-5 h-5 text-muted-foreground" />
+   422→                  <div className="flex-1">
+   423→                    <p className="text-sm font-medium">Visa ending in 4242</p>
+   424→                    <p className="text-xs text-muted-foreground">Expires 12/26</p>
+   425→                  </div>
+   426→                  <div className="flex items-center gap-2">
+   427→                    <Badge variant="outline" className="text-[10px] bg-nova/5 text-nova border-nova/20">Default</Badge>
+   428→                    <Button variant="ghost" size="sm" className="text-xs" onClick={() => toast.info('Update payment method coming soon!')}>Update</Button>
+   429→                  </div>
+   430→                </div>
+   431→              </CardContent>
+   432→            </Card>
+   433→
+   434→            {/* Billing History */}
+   435→            <Card>
+   436→              <CardHeader>
+   437→                <CardTitle className="text-base">Billing History</CardTitle>
+   438→                <CardDescription>Recent billing events and transactions.</CardDescription>
+   439→              </CardHeader>
+   440→              <CardContent className="p-0">
+   441→                <Table>
+   442→                  <TableHeader>
+   443→                    <TableRow>
+   444→                      <TableHead>Date</TableHead>
+   445→                      <TableHead>Description</TableHead>
+   446→                      <TableHead>Amount</TableHead>
+   447→                      <TableHead>Status</TableHead>
+   448→                      <TableHead className="text-right">Action</TableHead>
+   449→                    </TableRow>
+   450→                  </TableHeader>
+   451→                  <TableBody>
+   452→                    {BILLING_HISTORY.map((item, idx) => (
+   453→                      <TableRow key={item.id} className={idx % 2 === 1 ? 'bg-muted/30' : ''}>
+   454→                        <TableCell className="text-sm text-muted-foreground">{item.date}</TableCell>
+   455→                        <TableCell className="text-sm font-medium">{item.description}</TableCell>
+   456→                        <TableCell className={`text-sm font-medium ${item.amount.startsWith('+') ? 'text-emerald-600' : 'text-foreground'}`}>
+   457→                          {item.amount}
+   458→                        </TableCell>
+   459→                        <TableCell>
+   460→                          <Badge
+   461→                            variant="outline"
+   462→                            className={`text-[10px] ${
+   463→                              item.status === 'Completed'
+   464→                                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+   465→                                : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+   466→                            }`}
+   467→                          >
+   468→                            {item.status}
+   469→                          </Badge>
+   470→                        </TableCell>
+   471→                        <TableCell className="text-right">
+   472→                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => toast.success('Invoice downloaded')}>
+   473→                            <Download className="w-3.5 h-3.5" />
+   474→                          </Button>
+   475→                        </TableCell>
+   476→                      </TableRow>
+   477→                    ))}
+   478→                  </TableBody>
+   479→                </Table>
+   480→              </CardContent>
+   481→            </Card>
+   482→
+   483→            {/* Upgrade CTA Cards */}
+   484→            {upgradePlans.length > 0 && (
+   485→              <div>
+   486→                <h3 className="text-base font-semibold mb-4">Upgrade Your Plan</h3>
+   487→                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   488→                  {upgradePlans.map((key) => {
+   489→                    const planInfo = PLAN_DETAILS[key];
+   490→                    const features = planInfo.features.slice(0, 3);
+   491→                    return (
+   492→                      <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+   493→                        <Card className="hover:shadow-md transition-all duration-200 h-full flex flex-col">
+   494→                          <CardHeader className="pb-3">
+   495→                            <div className="flex items-center justify-between">
+   496→                              <div className="flex items-center gap-2">
+   497→                                <div className="w-8 h-8 rounded-lg nova-gradient flex items-center justify-center">
+   498→                                  {key === 'pro' ? (
+   499→                                    <Sparkles className="w-4 h-4 text-white" />
+   500→                                  ) : key === 'business' ? (
+   501→                                    <Crown className="w-4 h-4 text-white" />
+   502→                                  ) : (
+   503→                                    <Shield className="w-4 h-4 text-white" />
+   504→                                  )}
+   505→                                </div>
+   506→                                <CardTitle className="text-base">{planInfo.name}</CardTitle>
+   507→                              </div>
+   508→                            </div>
+   509→                            <div className="flex items-baseline gap-1 mt-1">
+   510→                              <span className="text-2xl font-bold">{getPrice(planInfo.price)}</span>
+   511→                              <span className="text-sm text-muted-foreground">{getPeriod(planInfo.period, planInfo.price)}</span>
+   512→                            </div>
+   513→                          </CardHeader>
+   514→                          <CardContent className="flex-1 flex flex-col">
+   515→                            <ul className="space-y-2 flex-1">
+   516→                              {features.map((f) => (
+   517→                                <li key={f} className="flex items-start gap-2 text-xs text-muted-foreground">
+   518→                                  <Check className="w-3.5 h-3.5 text-nova shrink-0 mt-0.5" />
+   519→                                  {f}
+   520→                                </li>
+   521→                              ))}
+   522→                            </ul>
+   523→                            <Button
+   524→                              className="w-full mt-4 bg-nova hover:bg-nova/90 text-nova-foreground"
+   525→                              onClick={() => toast.info(`Upgrade to ${planInfo.name} coming soon!`)}
+   526→                            >
+   527→                              Upgrade
+   528→                              <ChevronRight className="w-4 h-4 ml-1" />
+   529→                            </Button>
+   530→                          </CardContent>
+   531→                        </Card>
+   532→                      </motion.div>
+   533→                    );
+   534→                  })}
+   535→                </div>
+   536→              </div>
+   537→            )}
+   538→          </TabsContent>
+   539→
+   540→          {/* ===== PLANS TAB ===== */}
+   541→          <TabsContent value="plans" className="space-y-6">
+   542→            {/* Current Plan Summary */}
+   543→            <Card className="border-nova/30 nova-glow">
+   544→              <CardContent className="p-5 flex items-center justify-between">
+   545→                <div className="flex items-center gap-4">
+   546→                  <div className="w-12 h-12 rounded-xl nova-gradient flex items-center justify-center">
+   547→                    <Zap className="w-6 h-6 text-white" />
+   548→                  </div>
+   549→                  <div>
+   550→                    <p className="font-semibold">Current Plan: {PLAN_DETAILS[apiPlan as keyof typeof PLAN_DETAILS]?.name || 'Free'}</p>
+   551→                    <p className="text-sm text-muted-foreground">
+   552→                      {apiCredits.toLocaleString()} credits remaining · Renews Jan 1, 2025
+   553→                    </p>
+   554→                  </div>
+   555→                </div>
+   556→                <div className="flex items-center gap-3">
+   557→                  <div className="text-right hidden sm:block">
+   558→                    <p className="text-xs text-muted-foreground">Monthly spend</p>
+   559→                    <p className="font-semibold text-lg">${apiPlan === 'free' ? '0' : apiPlan === 'pro' ? '29' : apiPlan === 'business' ? '99' : 'Custom'}</p>
+   560→                  </div>
+   561→                  <Button variant="outline" size="sm" className="gap-2" onClick={() => toast.info('Contact support to manage your subscription.')}>
+   562→                    <CreditCard className="w-4 h-4" />
+   563→                    Manage
+   564→                  </Button>
+   565→                </div>
+   566→              </CardContent>
+   567→            </Card>
+   568→
+   569→            {/* Billing Cycle Toggle */}
+   570→            <div className="flex items-center justify-center gap-4">
+   571→              <span className={`text-sm font-medium ${billingCycle === 'monthly' ? 'text-foreground' : 'text-muted-foreground'}`}>Monthly</span>
+   572→              <button
+   573→                onClick={() => setBillingCycle(billingCycle === 'monthly' ? 'annual' : 'monthly')}
+   574→                className={`relative inline-flex h-7 w-14 items-center rounded-full transition-colors ${
+   575→                  billingCycle === 'annual' ? 'bg-nova' : 'bg-input'
+   576→                }`}
+   577→              >
+   578→                <span
+   579→                  className={`inline-block h-5 w-5 rounded-full bg-background shadow-sm transition-transform ${
+   580→                    billingCycle === 'annual' ? 'translate-x-8' : 'translate-x-1'
+   581→                  }`}
+   582→                />
+   583→              </button>
+   584→              <span className={`text-sm font-medium ${billingCycle === 'annual' ? 'text-foreground' : 'text-muted-foreground'}`}>Annual</span>
+   585→              {billingCycle === 'annual' && (
+   586→                <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px]">Save 20%</Badge>
+   587→              )}
+   588→            </div>
+   589→
+   590→            {/* Plan Cards */}
+   591→            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+   592→              {(Object.entries(PLAN_DETAILS) as [keyof typeof PLAN_DETAILS, typeof PLAN_DETAILS.free][]).map(([key, plan], i) => {
+   593→                const isCurrent = apiPlan === key;
+   594→                const isPopular = key === 'pro';
+   595→                const planIcon = key === 'free' ? Zap : key === 'pro' ? Sparkles : key === 'business' ? Crown : Shield;
+   596→                return (
+   597→                  <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
+   598→                    <Card className={`border-border/50 h-full flex flex-col ${isPopular ? 'border-nova/40 nova-glow relative' : ''} ${isCurrent ? 'ring-2 ring-nova/30' : ''}`}>
+   599→                      {isPopular && (
+   600→                        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+   601→                          <Badge className="bg-nova text-nova-foreground text-[10px]">Most Popular</Badge>
+   602→                        </div>
+   603→                      )}
+   604→                      <CardHeader className="pb-3">
+   605→                        <div className="flex items-center gap-2">
+   606→                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isCurrent ? 'nova-gradient' : 'bg-muted'}`}>
+   607→                            <planIcon className={`w-4 h-4 ${isCurrent ? 'text-white' : 'text-muted-foreground'}`} />
+   608→                          </div>
+   609→                          <CardTitle className="text-base">{plan.name}</CardTitle>
+   610→                        </div>
+   611→                        <div className="flex items-baseline gap-1">
+   612→                          <span className="text-2xl font-bold">{getPrice(plan.price)}</span>
+   613→                          <span className="text-sm text-muted-foreground">{getPeriod(plan.period, plan.price)}</span>
+   614→                        </div>
+   615→                        {billingCycle === 'annual' && plan.price !== '$0' && plan.price !== 'Custom' && (
+   616→                          <p className="text-[11px] text-emerald-600">
+   617→                            ${(parseFloat(plan.price.replace('$', '')) * 12 * (1 - annualDiscount)).toFixed(0)}/year — Save ${(parseFloat(plan.price.replace('$', '')) * 12 * annualDiscount).toFixed(0)}
+   618→                          </p>
+   619→                        )}
+   620→                      </CardHeader>
+   621→                      <CardContent className="flex-1 flex flex-col">
+   622→                        <ul className="space-y-2 flex-1">
+   623→                          {plan.features.map((f) => (
+   624→                            <li key={f} className="flex items-start gap-2 text-xs text-muted-foreground">
+   625→                              <Check className="w-3.5 h-3.5 text-nova shrink-0 mt-0.5" />{f}
+   626→                            </li>
+   627→                          ))}
+   628→                        </ul>
+   629→                        <Button
+   630→                          variant={isCurrent ? 'outline' : isPopular ? 'default' : 'outline'}
+   631→                          className={`w-full mt-4 ${isPopular && !isCurrent ? 'bg-nova hover:bg-nova/90 text-nova-foreground' : ''}`}
+   632→                          disabled={isCurrent}
+   633→                          onClick={() => !isCurrent && toast.info(`Upgrade to ${plan.name} coming soon!`)}
+   634→                        >
+   635→                          {isCurrent ? 'Current Plan' : 'Upgrade'}
+   636→                          {!isCurrent && <ChevronRight className="w-4 h-4 ml-1" />}
+   637→                        </Button>
+   638→                      </CardContent>
+   639→                    </Card>
+   640→                  </motion.div>
+   641→                );
+   642→              })}
+   643→            </div>
+   644→
+   645→            {/* Feature Comparison Table */}
+   646→            <Card>
+   647→              <CardHeader>
+   648→                <CardTitle className="text-base">Feature Comparison</CardTitle>
+   649→                <CardDescription>See what's included in each plan.</CardDescription>
+   650→              </CardHeader>
+   651→              <CardContent className="p-0">
+   652→                <div className="overflow-x-auto">
+   653→                  <Table>
+   654→                    <TableHeader>
+   655→                      <TableRow>
+   656→                        <TableHead className="w-[200px]">Feature</TableHead>
+   657→                        <TableHead className="text-center">
+   658→                          <span className="text-xs font-medium">Free</span>
+   659→                        </TableHead>
+   660→                        <TableHead className="text-center">
+   661→                          <span className="text-xs font-medium text-nova">Pro</span>
+   662→                        </TableHead>
+   663→                        <TableHead className="text-center">
+   664→                          <span className="text-xs font-medium">Business</span>
+   665→                        </TableHead>
+   666→                        <TableHead className="text-center">
+   667→                          <span className="text-xs font-medium">Enterprise</span>
+   668→                        </TableHead>
+   669→                      </TableRow>
+   670→                    </TableHeader>
+   671→                    <TableBody>
+   672→                      {ALL_FEATURES.map((feature) => (
+   673→                        <TableRow key={feature.name}>
+   674→                          <TableCell className="font-medium text-sm">{feature.name}</TableCell>
+   675→                          {(['free', 'pro', 'business', 'enterprise'] as const).map((planKey) => {
+   676→                            const val = feature[planKey];
+   677→                            const isPlanCurrent = apiPlan === planKey;
+   678→                            return (
+   679→                              <TableCell key={planKey} className={`text-center text-sm ${isPlanCurrent ? 'bg-nova/5' : ''}`}>
+   680→                                {typeof val === 'boolean' ? (
+   681→                                  val ? (
+   682→                                    <Check className="w-4 h-4 text-nova mx-auto" />
+   683→                                  ) : (
+   684→                                    <X className="w-4 h-4 text-muted-foreground/40 mx-auto" />
+   685→                                  )
+   686→                                ) : (
+   687→                                  <span className={typeof val === 'string' && val.includes('Unlimited') ? 'text-nova font-medium' : 'text-muted-foreground'}>
+   688→                                    {val}
+   689→                                  </span>
+   690→                                )}
+   691→                              </TableCell>
+   692→                            );
+   693→                          })}
+   694→                        </TableRow>
+   695→                      ))}
+   696→                    </TableBody>
+   697→                  </Table>
+   698→                </div>
+   699→              </CardContent>
+   700→            </Card>
+   701→          </TabsContent>
+   702→
+   703→          {/* ===== USAGE TAB ===== */}
+   704→          <TabsContent value="usage" className="space-y-6">
+   705→            {/* Credits Overview */}
+   706→            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+   707→              <Card className="border-nova/30 nova-glow">
+   708→                <CardContent className="p-4">
+   709→                  <div className="flex items-center gap-3 mb-3">
+   710→                    <div className="w-9 h-9 rounded-lg nova-gradient flex items-center justify-center">
+   711→                      <CircleDollarSign className="w-5 h-5 text-white" />
+   712→                    </div>
+   713→                    <div>
+   714→                      <p className="text-xs text-muted-foreground">Credits Used</p>
+   715→                      <p className="text-lg font-bold">{usedCredits.toLocaleString()} <span className="text-sm font-normal text-muted-foreground">/ {totalCredits.toLocaleString()}</span></p>
+   716→                    </div>
+   717→                  </div>
+   718→                  <div className="h-2 bg-muted rounded-full overflow-hidden">
+   719→                    <div className="h-full nova-gradient rounded-full" style={{ width: `${totalCredits > 0 ? (usedCredits / totalCredits) * 100 : 0}%` }} />
+   720→                  </div>
+   721→                  <p className="text-[11px] text-muted-foreground mt-2">Resets on Feb 1, 2025</p>
+   722→                </CardContent>
+   723→              </Card>
+   724→              <Card>
+   725→                <CardContent className="p-4">
+   726→                  <div className="flex items-center gap-3 mb-3">
+   727→                    <div className="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center">
+   728→                      <TrendingUp className="w-5 h-5 text-purple-600" />
+   729→                    </div>
+   730→                    <div>
+   731→                      <p className="text-xs text-muted-foreground">This Month</p>
+   732→                      <p className="text-lg font-bold">+23%</p>
+   733→                    </div>
+   734→                  </div>
+   735→                  <p className="text-xs text-muted-foreground">Compared to last month</p>
+   736→                </CardContent>
+   737→              </Card>
+   738→              <Card>
+   739→                <CardContent className="p-4">
+   740→                  <div className="flex items-center gap-3 mb-3">
+   741→                    <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+   742→                      <Calendar className="w-5 h-5 text-amber-600" />
+   743→                    </div>
+   744→                    <div>
+   745→                      <p className="text-xs text-muted-foreground">Avg Daily</p>
+   746→                      <p className="text-lg font-bold">
+   747→                        {totalCredits > 0 ? Math.round(usedCredits / 30) : 0}
+   748→                      </p>
+   749→                    </div>
+   750→                  </div>
+   751→                  <p className="text-xs text-muted-foreground">Credits per day</p>
+   752→                </CardContent>
+   753→              </Card>
+   754→            </div>
+   755→
+   756→            {/* Usage Breakdown Bar Chart */}
+   757→            <Card>
+   758→              <CardHeader>
+   759→                <CardTitle className="text-base">Usage Breakdown</CardTitle>
+   760→                <CardDescription>Credits consumed per feature this billing period.</CardDescription>
+   761→              </CardHeader>
+   762→              <CardContent className="space-y-5">
+   763→                {usageBars.map((item) => {
+   764→                  const pct = maxUsage > 0 ? (item.credits / maxUsage) * 100 : 0;
+   765→                  return (
+   766→                    <div key={item.feature} className="space-y-2">
+   767→                      <div className="flex items-center justify-between">
+   768→                        <div className="flex items-center gap-2">
+   769→                          <div className="w-7 h-7 rounded-md bg-muted flex items-center justify-center">
+   770→                            <item.icon className="w-3.5 h-3.5 text-nova" />
+   771→                          </div>
+   772→                          <span className="text-sm font-medium">{item.feature}</span>
+   773→                        </div>
+   774→                        <div className="text-right">
+   775→                          <span className="text-sm font-semibold">{item.credits.toLocaleString()}</span>
+   776→                          <span className="text-xs text-muted-foreground ml-1">credits</span>
+   777→                        </div>
+   778→                      </div>
+   779→                      <div className="h-3 bg-muted rounded-full overflow-hidden">
+   780→                        <motion.div
+   781→                          className="h-full rounded-full bg-nova"
+   782→                          initial={{ width: 0 }}
+   783→                          animate={{ width: `${pct}%` }}
+   784→                          transition={{ duration: 0.8, delay: 0.2 }}
+   785→                        />
+   786→                      </div>
+   787→                      <p className="text-[11px] text-muted-foreground">{pct.toFixed(1)}% of total credits</p>
+   788→                    </div>
+   789→                  );
+   790→                })}
+   791→                <Separator className="my-4" />
+   792→                <div className="flex items-center justify-between">
+   793→                  <span className="text-sm font-medium">Total Used</span>
+   794→                  <span className="text-sm font-bold">{usageBars.reduce((s, i) => s + i.credits, 0).toLocaleString()} credits</span>
+   795→                </div>
+   796→              </CardContent>
+   797→            </Card>
+   798→          </TabsContent>
+   799→
+   800→          {/* ===== PAYMENT TAB ===== */}
+   801→          <TabsContent value="payment" className="space-y-6">
+   802→            {/* Payment Methods */}
+   803→            <Card>
+   804→              <CardHeader>
+   805→                <div className="flex items-center justify-between">
+   806→                  <div>
+   807→                    <CardTitle className="text-base">Payment Methods</CardTitle>
+   808→                    <CardDescription>Manage your cards and billing information.</CardDescription>
+   809→                  </div>
+   810→                  <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+   811→                    <DialogTrigger asChild>
+   812→                      <Button size="sm" className="gap-2 bg-nova hover:bg-nova/90 text-nova-foreground">
+   813→                        <Plus className="w-4 h-4" />
+   814→                        Add Payment Method
+   815→                      </Button>
+   816→                    </DialogTrigger>
+   817→                    <DialogContent>
+   818→                      <DialogHeader>
+   819→                        <DialogTitle>Add Payment Method</DialogTitle>
+   820→                        <DialogDescription>Enter your card details below.</DialogDescription>
+   821→                      </DialogHeader>
+   822→                      <div className="space-y-4 mt-2">
+   823→                        <div className="space-y-2">
+   824→                          <Label>Card Number</Label>
+   825→                          <div className="relative">
+   826→                            <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+   827→                            <Input
+   828→                              placeholder="4242 4242 4242 4242"
+   829→                              value={cardNumber}
+   830→                              onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+   831→                              className="pl-10"
+   832→                            />
+   833→                          </div>
+   834→                        </div>
+   835→                        <div className="grid grid-cols-2 gap-4">
+   836→                          <div className="space-y-2">
+   837→                            <Label>Expiry Date</Label>
+   838→                            <Input
+   839→                              placeholder="MM/YY"
+   840→                              value={cardExpiry}
+   841→                              onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+   842→                            />
+   843→                          </div>
+   844→                          <div className="space-y-2">
+   845→                            <Label>CVC</Label>
+   846→                            <Input
+   847→                              placeholder="123"
+   848→                              value={cardCvc}
+   849→                              onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+   850→                            />
+   851→                          </div>
+   852→                        </div>
+   853→                        <div className="space-y-2">
+   854→                          <Label>Cardholder Name</Label>
+   855→                          <Input
+   856→                            placeholder="John Doe"
+   857→                            value={cardName}
+   858→                            onChange={(e) => setCardName(e.target.value)}
+   859→                          />
+   860→                        </div>
+   861→                        <DialogFooter>
+   862→                          <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button>
+   863→                          <Button onClick={handleSaveCard} className="bg-nova hover:bg-nova/90 text-nova-foreground">
+   864→                            Save Card
+   865→                          </Button>
+   866→                        </DialogFooter>
+   867→                      </div>
+   868→                    </DialogContent>
+   869→                  </Dialog>
+   870→                </div>
+   871→              </CardHeader>
+   872→              <CardContent>
+   873→                {/* Default Card */}
+   874→                <div className="rounded-lg border p-4 flex items-center justify-between group">
+   875→                  <div className="flex items-center gap-4">
+   876→                    <div className="w-12 h-8 rounded-md bg-gradient-to-br from-gray-800 to-gray-600 flex items-center justify-center">
+   877→                      <CreditCard className="w-5 h-5 text-white/80" />
+   878→                    </div>
+   879→                    <div>
+   880→                      <div className="flex items-center gap-2">
+   881→                        <p className="text-sm font-medium">•••• •••• •••• 4242</p>
+   882→                        <Badge variant="outline" className="text-[10px] bg-nova/5 text-nova border-nova/20">Default</Badge>
+   883→                      </div>
+   884→                      <p className="text-xs text-muted-foreground">Expires 12/26 · Visa</p>
+   885→                    </div>
+   886→                  </div>
+   887→                  <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+   888→                    <Button variant="ghost" size="sm" className="text-xs">Edit</Button>
+   889→                    <Button variant="ghost" size="sm" className="text-xs text-destructive">Remove</Button>
+   890→                  </div>
+   891→                </div>
+   892→              </CardContent>
+   893→            </Card>
+   894→
+   895→            {/* Billing Address */}
+   896→            <Card>
+   897→              <CardHeader>
+   898→                <CardTitle className="text-base">Billing Address</CardTitle>
+   899→              </CardHeader>
+   900→              <CardContent>
+   901→                <div className="rounded-lg border p-4">
+   902→                  <p className="text-sm font-medium">John Doe</p>
+   903→                  <p className="text-sm text-muted-foreground">123 Innovation Drive</p>
+   904→                  <p className="text-sm text-muted-foreground">San Francisco, CA 94105</p>
+   905→                  <p className="text-sm text-muted-foreground">United States</p>
+   906→                  <Button variant="link" size="sm" className="text-nova mt-2 p-0 h-auto">Edit address</Button>
+   907→                </div>
+   908→              </CardContent>
+   909→            </Card>
+   910→          </TabsContent>
+   911→
+   912→          {/* ===== INVOICES TAB ===== */}
+   913→          <TabsContent value="invoices" className="space-y-6">
+   914→            <Card>
+   915→              <CardHeader>
+   916→                <div className="flex items-center justify-between">
+   917→                  <div>
+   918→                    <CardTitle className="text-base">Invoice History</CardTitle>
+   919→                    <CardDescription>View and download your past invoices.</CardDescription>
+   920→                  </div>
+   921→                  <Receipt className="w-5 h-5 text-muted-foreground" />
+   922→                </div>
+   923→              </CardHeader>
+   924→              <CardContent className="p-0">
+   925→                <Table>
+   926→                  <TableHeader>
+   927→                    <TableRow>
+   928→                      <TableHead>Invoice</TableHead>
+   929→                      <TableHead>Date</TableHead>
+   930→                      <TableHead>Plan</TableHead>
+   931→                      <TableHead>Amount</TableHead>
+   932→                      <TableHead>Status</TableHead>
+   933→                      <TableHead className="text-right">Action</TableHead>
+   934→                    </TableRow>
+   935→                  </TableHeader>
+   936→                  <TableBody>
+   937→                    {INVOICES.map((invoice) => (
+   938→                      <TableRow key={invoice.id}>
+   939→                        <TableCell className="font-medium text-sm">{invoice.id}</TableCell>
+   940→                        <TableCell className="text-sm text-muted-foreground">{invoice.date}</TableCell>
+   941→                        <TableCell>
+   942→                          <Badge variant="outline" className="text-[10px]">{invoice.plan}</Badge>
+   943→                        </TableCell>
+   944→                        <TableCell className="text-sm font-medium">{invoice.amount}</TableCell>
+   945→                        <TableCell>
+   946→                          <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
+   947→                            {invoice.status}
+   948→                          </Badge>
+   949→                        </TableCell>
+   950→                        <TableCell className="text-right">
+   951→                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toast.info(`Downloading ${invoice.id}...`)}>
+   952→                            <Download className="w-3.5 h-3.5" />
+   953→                          </Button>
+   954→                        </TableCell>
+   955→                      </TableRow>
+   956→                    ))}
+   957→                  </TableBody>
+   958→                </Table>
+   959→              </CardContent>
+   960→            </Card>
+   961→          </TabsContent>
+   962→        </Tabs>
+   963→      </div>
+   964→    </div>
+   965→  );
+   966→}
+   967→

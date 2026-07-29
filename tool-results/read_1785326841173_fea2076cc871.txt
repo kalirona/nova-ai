@@ -1,0 +1,665 @@
+     1→'use client';
+     2→
+     3→import { useEffect, useState, useCallback } from 'react';
+     4→import { useAppStore } from '@/lib/store';
+     5→import { IMAGE_STYLES } from '@/lib/types';
+     6→import type { GeneratedImage } from '@/lib/types';
+     7→import { Button } from '@/components/ui/button';
+     8→import { Textarea } from '@/components/ui/textarea';
+     9→import { Card, CardContent } from '@/components/ui/card';
+    10→import { Label } from '@/components/ui/label';
+    11→import { Badge } from '@/components/ui/badge';
+    12→import { ScrollArea } from '@/components/ui/scroll-area';
+    13→import { Separator } from '@/components/ui/separator';
+    14→import {
+    15→  Image as ImageIcon, Sparkles, Loader2, Download, Trash2,
+    16→  Info, X, Wand2, Calendar, Ruler, Palette, Cpu, Layers,
+    17→  ChevronRight, ZoomIn, Grid3X3, Heart, Check, Mountain, Building2, Flower2,
+    18→} from 'lucide-react';
+    19→import { motion, AnimatePresence } from 'framer-motion';
+    20→import { toast } from 'sonner';
+    21→
+    22→function authHeaders() { return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` }; }
+    23→
+    24→// Aspect ratio options
+    25→const ASPECT_RATIOS = [
+    26→  { id: '1:1', label: '1:1', width: 1024, height: 1024, shape: 'square' as const },
+    27→  { id: '16:9', label: '16:9', width: 1024, height: 576, shape: 'wide' as const },
+    28→  { id: '9:16', label: '9:16', width: 576, height: 1024, shape: 'tall' as const },
+    29→  { id: '4:3', label: '4:3', width: 1024, height: 768, shape: 'landscape' as const },
+    30→];
+    31→
+    32→// Style gradient colors for visual cards
+    33→const STYLE_GRADIENTS: Record<string, string> = {
+    34→  'realistic': 'from-emerald-500/20 to-teal-600/20 border-emerald-500/30 hover:border-emerald-500/50',
+    35→  'digital-art': 'from-violet-500/20 to-purple-600/20 border-violet-500/30 hover:border-violet-500/50',
+    36→  'anime': 'from-pink-500/20 to-rose-600/20 border-pink-500/30 hover:border-pink-500/50',
+    37→  '3d-render': 'from-amber-500/20 to-orange-600/20 border-amber-500/30 hover:border-amber-500/50',
+    38→  'watercolor': 'from-sky-500/20 to-cyan-600/20 border-sky-500/30 hover:border-sky-500/50',
+    39→  'oil-painting': 'from-red-500/20 to-rose-600/20 border-red-500/30 hover:border-red-500/50',
+    40→  'pixel-art': 'from-lime-500/20 to-green-600/20 border-lime-500/30 hover:border-lime-500/50',
+    41→  'minimalist': 'from-gray-500/20 to-slate-600/20 border-gray-500/30 hover:border-gray-500/50',
+    42→  'cinematic': 'from-yellow-500/20 to-amber-600/20 border-yellow-500/30 hover:border-yellow-500/50',
+    43→  'illustration': 'from-indigo-500/20 to-blue-600/20 border-indigo-500/30 hover:border-indigo-500/50',
+    44→};
+    45→
+    46→const STYLE_ACCENT_COLORS: Record<string, string> = {
+    47→  'realistic': 'text-emerald-400',
+    48→  'digital-art': 'text-violet-400',
+    49→  'anime': 'text-pink-400',
+    50→  '3d-render': 'text-amber-400',
+    51→  'watercolor': 'text-sky-400',
+    52→  'oil-painting': 'text-red-400',
+    53→  'pixel-art': 'text-lime-400',
+    54→  'minimalist': 'text-gray-400',
+    55→  'cinematic': 'text-yellow-400',
+    56→  'illustration': 'text-indigo-400',
+    57→};
+    58→
+    59→// Shimmer progress bar component
+    60→function ShimmerProgress() {
+    61→  return (
+    62→    <motion.div
+    63→      initial={{ opacity: 0 }}
+    64→      animate={{ opacity: 1 }}
+    65→      exit={{ opacity: 0 }}
+    66→      className="space-y-2"
+    67→    >
+    68→      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+    69→        <motion.div
+    70→          className="h-full rounded-full bg-gradient-to-r from-nova/40 via-nova to-nova/40"
+    71→          initial={{ width: '0%' }}
+    72→          animate={{ width: '100%' }}
+    73→          transition={{ duration: 12, ease: 'linear' }}
+    74→        />
+    75→        <motion.div
+    76→          className="h-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent -mt-1.5"
+    77→          animate={{ x: ['-100%', '200%'] }}
+    78→          transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+    79→        />
+    80→      </div>
+    81→      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    82→        <motion.div
+    83→          animate={{ rotate: 360 }}
+    84→          transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+    85→        >
+    86→          <Sparkles className="w-3 h-3 text-nova" />
+    87→        </motion.div>
+    88→        <span>Creating your masterpiece...</span>
+    89→      </div>
+    90→    </motion.div>
+    91→  );
+    92→}
+    93→
+    94→// Empty state with CSS art illustration
+    95→function EmptyGallery({ onPromptFill }: { onPromptFill: (p: string) => void }) {
+    96→  const inspirations = [
+    97→    { label: 'Mountain landscape', icon: <Mountain className="w-3.5 h-3.5" />, prompt: 'A majestic mountain landscape at sunset with snow-capped peaks' },
+    98→    { label: 'Futuristic city', icon: <Building2 className="w-3.5 h-3.5" />, prompt: 'A futuristic city skyline with flying cars and neon lights' },
+    99→    { label: 'Watercolor garden', icon: <Flower2 className="w-3.5 h-3.5" />, prompt: 'A beautiful watercolor painting of a garden in full bloom' },
+   100→  ];
+   101→  return (
+   102→    <motion.div 
+   103→      initial={{ opacity: 0, y: 10 }} 
+   104→      animate={{ opacity: 1, y: 0 }}
+   105→      className="flex flex-col items-center justify-center py-16 text-center"
+   106→    >
+   107→      {/* CSS Art - 3 overlapping image frames */}
+   108→      <div className="relative w-[120px] h-[120px] mb-6">
+   109→        <div className="absolute bottom-0 left-0 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/[0.03] -rotate-6" />
+   110→        <div className="absolute bottom-1 right-0 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/5 rotate-3" />
+   111→        <div className="absolute top-0 left-5 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/10 rotate-1">
+   112→          <div className="flex items-center justify-center h-full">
+   113→            <ImageIcon className="w-5 h-5 text-nova/30" />
+   114→          </div>
+   115→        </div>
+   116→      </div>
+   117→      <h3 className="text-lg font-semibold mb-2">Your gallery is empty</h3>
+   118→      <p className="text-sm text-muted-foreground max-w-md mb-6">Generate your first image using the form above</p>
+   119→      <div className="flex flex-wrap justify-center gap-2 max-w-xl mx-auto">
+   120→        {inspirations.map((item) => (
+   121→          <button
+   122→            key={item.label}
+   123→            onClick={() => onPromptFill(item.prompt)}
+   124→            className="rounded-lg border border-border/50 px-3 py-2 text-xs hover:bg-nova/10 hover:border-nova/30 cursor-pointer transition-all flex items-center gap-1.5"
+   125→          >
+   126→            {item.icon}
+   127→            <span>{item.label}</span>
+   128→          </button>
+   129→        ))}
+   130→      </div>
+   131→    </motion.div>
+   132→  );
+   133→}
+   134→
+   135→// Aspect ratio visual button
+   136→function AspectRatioButton({ ratio, selected, onClick }: { ratio: typeof ASPECT_RATIOS[number]; selected: boolean; onClick: () => void }) {
+   137→  return (
+   138→    <button
+   139→      onClick={onClick}
+   140→      className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border transition-all ${
+   141→        selected
+   142→          ? 'border-nova bg-nova/10 shadow-sm shadow-nova/10'
+   143→          : 'border-border/50 hover:border-border bg-background'
+   144→      }`}
+   145→    >
+   146→      <div className="flex items-center justify-center w-8 h-8">
+   147→        {ratio.shape === 'square' && (
+   148→          <div className="w-5 h-5 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+   149→        )}
+   150→        {ratio.shape === 'wide' && (
+   151→          <div className="w-7 h-4 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+   152→        )}
+   153→        {ratio.shape === 'tall' && (
+   154→          <div className="w-4 h-6 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+   155→        )}
+   156→        {ratio.shape === 'landscape' && (
+   157→          <div className="w-6 h-[18px] rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+   158→        )}
+   159→      </div>
+   160→      <span className={`text-[10px] font-medium ${selected ? 'text-nova' : 'text-muted-foreground'}`}>{ratio.label}</span>
+   161→    </button>
+   162→  );
+   163→}
+   164→
+   165→// Image details panel
+   166→function ImageDetailsPanel({ image, onClose }: { image: GeneratedImage; onClose: () => void }) {
+   167→  const downloadImage = async () => {
+   168→    if (!image.url) return;
+   169→    try {
+   170→      const response = await fetch(image.url);
+   171→      const blob = await response.blob();
+   172→      const url = window.URL.createObjectURL(blob);
+   173→      const a = document.createElement('a');
+   174→      a.href = url;
+   175→      a.download = `nova-${image.id.slice(0, 8)}.png`;
+   176→      document.body.appendChild(a);
+   177→      a.click();
+   178→      document.body.removeChild(a);
+   179→      window.URL.revokeObjectURL(url);
+   180→      toast.success('Image downloaded!');
+   181→    } catch {
+   182→      toast.error('Failed to download image');
+   183→    }
+   184→  };
+   185→
+   186→  return (
+   187→    <motion.div
+   188→      initial={{ x: '100%' }}
+   189→      animate={{ x: 0 }}
+   190→      exit={{ x: '100%' }}
+   191→      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+   192→      className="w-full lg:w-96 border-l border-border bg-card flex flex-col h-full shrink-0"
+   193→    >
+   194→      {/* Header */}
+   195→      <div className="flex items-center justify-between p-4 border-b border-border">
+   196→        <h3 className="font-semibold text-sm flex items-center gap-2">
+   197→          <Info className="w-4 h-4 text-nova" />
+   198→          Image Details
+   199→        </h3>
+   200→        <Button variant="ghost" size="icon" className="w-7 h-7" onClick={onClose}>
+   201→          <X className="w-4 h-4" />
+   202→        </Button>
+   203→      </div>
+   204→
+   205→      <ScrollArea className="flex-1">
+   206→        <div className="p-4 space-y-4">
+   207→          {/* Image preview */}
+   208→          <div className="aspect-square rounded-xl bg-muted overflow-hidden">
+   209→            {image.url ? (
+   210→              <img src={image.url} alt={image.prompt} className="w-full h-full object-cover" />
+   211→            ) : (
+   212→              <div className="w-full h-full flex items-center justify-center">
+   213→                <ImageIcon className="w-12 h-12 text-muted-foreground/30" />
+   214→              </div>
+   215→            )}
+   216→          </div>
+   217→
+   218→          {/* Download button */}
+   219→          <Button
+   220→            onClick={downloadImage}
+   221→            className="w-full bg-nova hover:bg-nova/90 text-nova-foreground"
+   222→            disabled={!image.url}
+   223→          >
+   224→            <Download className="w-4 h-4 mr-2" />
+   225→            Download Image
+   226→          </Button>
+   227→
+   228→          <Separator />
+   229→
+   230→          {/* Details */}
+   231→          <div className="space-y-3">
+   232→            <div className="space-y-1">
+   233→              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+   234→                <Wand2 className="w-3 h-3" /> Prompt
+   235→              </p>
+   236→              <p className="text-sm leading-relaxed">{image.prompt}</p>
+   237→            </div>
+   238→
+   239→            <div className="grid grid-cols-2 gap-3">
+   240→              <div className="space-y-1">
+   241→                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+   242→                  <Palette className="w-3 h-3" /> Style
+   243→                </p>
+   244→                <Badge variant="outline" className="text-xs">
+   245→                  {image.style}
+   246→                </Badge>
+   247→              </div>
+   248→
+   249→              <div className="space-y-1">
+   250→                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+   251→                  <Ruler className="w-3 h-3" /> Size
+   252→                </p>
+   253→                <Badge variant="outline" className="text-xs">
+   254→                  {image.width}×{image.height}
+   255→                </Badge>
+   256→              </div>
+   257→
+   258→              <div className="space-y-1">
+   259→                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+   260→                  <Cpu className="w-3 h-3" /> Model
+   261→                </p>
+   262→                <p className="text-xs font-medium">{image.model || 'Default'}</p>
+   263→              </div>
+   264→
+   265→              <div className="space-y-1">
+   266→                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+   267→                  <Calendar className="w-3 h-3" /> Created
+   268→                </p>
+   269→                <p className="text-xs font-medium">{new Date(image.createdAt).toLocaleDateString()}</p>
+   270→              </div>
+   271→            </div>
+   272→          </div>
+   273→        </div>
+   274→      </ScrollArea>
+   275→    </motion.div>
+   276→  );
+   277→}
+   278→
+   279→export function ImagesView() {
+   280→  const { user } = useAppStore();
+   281→  const [images, setImages] = useState<GeneratedImage[]>([]);
+   282→  const [prompt, setPrompt] = useState('');
+   283→  const [style, setStyle] = useState('realistic');
+   284→  const [aspectRatio, setAspectRatio] = useState('1:1');
+   285→  const [generating, setGenerating] = useState(false);
+   286→  const [selectedImage, setSelectedImage] = useState<GeneratedImage | null>(null);
+   287→  const [batchCount, setBatchCount] = useState(0);
+   288→  const [promptHistory, setPromptHistory] = useState<string[]>([]);
+   289→  const [favoriteImages, setFavoriteImages] = useState<Set<string>>(new Set());
+   290→  const [imageWidth, setImageWidth] = useState(1024);
+   291→  const [imageHeight, setImageHeight] = useState(1024);
+   292→
+   293→  const IMAGE_PRESETS = [
+   294→    { label: '512×512', width: 512, height: 512 },
+   295→    { label: '768×768', width: 768, height: 768 },
+   296→    { label: '1024×1024', width: 1024, height: 1024 },
+   297→    { label: '1024×1792', width: 1024, height: 1792 },
+   298→    { label: '1792×1024', width: 1792, height: 1024 },
+   299→  ];
+   300→
+   301→  const isPresetActive = (preset: typeof IMAGE_PRESETS[number]) => imageWidth === preset.width && imageHeight === preset.height;
+   302→
+   303→  const currentRatio = ASPECT_RATIOS.find((r) => r.id === aspectRatio) || ASPECT_RATIOS[0];
+   304→
+   305→  const load = () => {
+   306→    fetch('/api/images', { headers: authHeaders() }).then((r) => r.json()).then(setImages).catch(() => {});
+   307→  };
+   308→
+   309→  useEffect(() => { load(); }, []);
+   310→
+   311→  const generateSingle = useCallback(async (promptText: string, styleName: string, w: number, h: number): Promise<GeneratedImage | null> => {
+   312→    try {
+   313→      const res = await fetch('/api/images', {
+   314→        method: 'POST', headers: authHeaders(),
+   315→        body: JSON.stringify({ prompt: promptText, style: styleName, width: w, height: h }),
+   316→      });
+   317→      if (!res.ok) { const d = await res.json(); toast.error(d.error); return null; }
+   318→      return await res.json();
+   319→    } catch { toast.error('Failed'); return null; }
+   320→  }, []);
+   321→
+   322→  const addToPromptHistory = (text: string) => {
+   323→    const trimmed = text.trim();
+   324→    if (!trimmed) return;
+   325→    setPromptHistory((prev) => {
+   326→      const filtered = prev.filter((p) => p !== trimmed);
+   327→      return [trimmed, ...filtered].slice(0, 10);
+   328→    });
+   329→  };
+   330→
+   331→  const generate = async () => {
+   332→    if (!prompt.trim()) return;
+   333→    addToPromptHistory(prompt);
+   334→    setGenerating(true);
+   335→    setBatchCount(0);
+   336→    try {
+   337→      const img = await generateSingle(prompt, style, currentRatio.width, currentRatio.height);
+   338→      if (img) {
+   339→        setImages((prev) => [img, ...prev]);
+   340→        toast.success('Image generated!');
+   341→      }
+   342→      setPrompt('');
+   343→    } catch { toast.error('Failed'); } finally { setGenerating(false); setBatchCount(0); }
+   344→  };
+   345→
+   346→  const batchGenerate = async () => {
+   347→    if (!prompt.trim()) return;
+   348→    addToPromptHistory(prompt);
+   349→    setGenerating(true);
+   350→    setBatchCount(4);
+   351→    try {
+   352→      const results = await Promise.allSettled(
+   353→        Array.from({ length: 4 }, (_, i) =>
+   354→          generateSingle(`${prompt}, variation ${i + 1}`, style, currentRatio.width, currentRatio.height)
+   355→        )
+   356→      );
+   357→      const newImages = results
+   358→        .filter((r): r is PromiseFulfilledResult<GeneratedImage | null> => r.status === 'fulfilled' && r.value !== null)
+   359→        .map((r) => r.value!);
+   360→      if (newImages.length > 0) {
+   361→        setImages((prev) => [...newImages.reverse(), ...prev]);
+   362→        toast.success(`${newImages.length} images generated!`);
+   363→      }
+   364→      setPrompt('');
+   365→    } catch { toast.error('Failed'); } finally { setGenerating(false); setBatchCount(0); }
+   366→  };
+   367→
+   368→  const deleteImage = async (id: string) => {
+   369→    await fetch('/api/images', { method: 'DELETE', headers: authHeaders(), body: JSON.stringify({ id }) });
+   370→    setImages((prev) => prev.filter((i) => i.id !== id));
+   371→    if (selectedImage?.id === id) setSelectedImage(null);
+   372→    toast.success('Deleted');
+   373→  };
+   374→
+   375→  const toggleFavoriteImage = (id: string) => {
+   376→    setFavoriteImages((prev) => {
+   377→      const next = new Set(prev);
+   378→      if (next.has(id)) { next.delete(id); } else { next.add(id); }
+   379→      return next;
+   380→    });
+   381→  };
+   382→
+   383→  const downloadImage = async (image: GeneratedImage) => {
+   384→    if (!image.url) return;
+   385→    try {
+   386→      const response = await fetch(image.url);
+   387→      const blob = await response.blob();
+   388→      const url = window.URL.createObjectURL(blob);
+   389→      const a = document.createElement('a');
+   390→      a.href = url;
+   391→      a.download = `nova-${image.id.slice(0, 8)}.png`;
+   392→      document.body.appendChild(a);
+   393→      a.click();
+   394→      document.body.removeChild(a);
+   395→      window.URL.revokeObjectURL(url);
+   396→      toast.success('Image downloaded!');
+   397→    } catch {
+   398→      toast.error('Failed to download image');
+   399→    }
+   400→  };
+   401→
+   402→  return (
+   403→    <div className="flex-1 flex flex-col lg:flex-row h-screen overflow-hidden">
+   404→      {/* Generator panel */}
+   405→      <div className="w-full lg:w-80 border-r border-border p-4 flex flex-col gap-4 shrink-0 overflow-y-auto">
+   406→        <div>
+   407→          <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
+   408→            <Wand2 className="w-4 h-4 text-nova" />
+   409→            Generate Image
+   410→          </h3>
+   411→          <div className="space-y-3">
+   412→            <div className="space-y-2">
+   413→              <Label className="text-xs">Prompt</Label>
+   414→              <Textarea
+   415→                placeholder="Describe the image you want to create..."
+   416→                value={prompt}
+   417→                onChange={(e) => setPrompt(e.target.value)}
+   418→                rows={4}
+   419→                className="text-sm"
+   420→              />
+   421→            </div>
+   422→
+   423→            {/* Style selector - visual cards */}
+   424→            <div className="space-y-2">
+   425→              <Label className="text-xs">Style</Label>
+   426→              <div className="grid grid-cols-2 gap-1.5">
+   427→                {IMAGE_STYLES.map((s) => (
+   428→                  <button
+   429→                    key={s.id}
+   430→                    onClick={() => setStyle(s.id)}
+   431→                    className={`relative overflow-hidden rounded-lg p-2.5 text-left transition-all border ${
+   432→                      style === s.id
+   433→                        ? `bg-gradient-to-br ${STYLE_GRADIENTS[s.id]} border-current`
+   434→                        : 'border-border/50 hover:border-border bg-background'
+   435→                    }`}
+   436→                  >
+   437→                    <p className={`text-xs font-medium truncate ${style === s.id ? STYLE_ACCENT_COLORS[s.id] : 'text-foreground'}`}>
+   438→                      {s.label}
+   439→                    </p>
+   440→                    {style === s.id && (
+   441→                      <motion.div
+   442→                        initial={{ scale: 0 }}
+   443→                        animate={{ scale: 1 }}
+   444→                        className="absolute top-1.5 right-1.5"
+   445→                      >
+   446→                        <div className="w-1.5 h-1.5 rounded-full bg-current" />
+   447→                      </motion.div>
+   448→                    )}
+   449→                  </button>
+   450→                ))}
+   451→              </div>
+   452→            </div>
+   453→
+   454→            {/* Image Size Presets */}
+   455→            <div className="space-y-2">
+   456→              <Label className="text-xs">Size Presets</Label>
+   457→              <div className="flex flex-wrap gap-1.5">
+   458→                {IMAGE_PRESETS.map((preset) => (
+   459→                  <button
+   460→                    key={preset.label}
+   461→                    onClick={() => { setImageWidth(preset.width); setImageHeight(preset.height); }}
+   462→                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-all flex items-center gap-1 ${
+   463→                      isPresetActive(preset)
+   464→                        ? 'bg-nova/10 border-nova/30 text-nova'
+   465→                        : 'border-border/50 text-muted-foreground hover:border-border hover:text-foreground'
+   466→                    }`}
+   467→                  >
+   468→                    {preset.label}
+   469→                    {isPresetActive(preset) && <Check className="w-3 h-3" />}
+   470→                  </button>
+   471→                ))}
+   472→              </div>
+   473→            </div>
+   474→
+   475→            {/* Aspect ratio selector */}
+   476→            <div className="space-y-2">
+   477→              <Label className="text-xs">Aspect Ratio</Label>
+   478→              <div className="flex gap-2">
+   479→                {ASPECT_RATIOS.map((ratio) => (
+   480→                  <AspectRatioButton
+   481→                    key={ratio.id}
+   482→                    ratio={ratio}
+   483→                    selected={aspectRatio === ratio.id}
+   484→                    onClick={() => setAspectRatio(ratio.id)}
+   485→                  />
+   486→                ))}
+   487→              </div>
+   488→            </div>
+   489→
+   490→            {/* Prompt History */}
+   491→            {promptHistory.length > 0 && (
+   492→              <div className="space-y-2">
+   493→                <Label className="text-xs">Recent Prompts</Label>
+   494→                <div className="flex flex-wrap gap-1.5">
+   495→                  {promptHistory.map((histPrompt, i) => (
+   496→                    <button
+   497→                      key={`${i}-${histPrompt.slice(0, 8)}`}
+   498→                      onClick={() => setPrompt(histPrompt)}
+   499→                      className="px-2.5 py-1 rounded-full bg-muted/50 hover:bg-muted text-[11px] text-muted-foreground hover:text-foreground transition-all max-w-[140px] truncate"
+   500→                      title={histPrompt}
+   501→                    >
+   502→                      {histPrompt}
+   503→                    </button>
+   504→                  ))}
+   505→                </div>
+   506→              </div>
+   507→            )}
+   508→
+   509→            {/* Progress bar while generating */}
+   510→            {generating && <ShimmerProgress />}
+   511→
+   512→            <div className="space-y-2">
+   513→              <Button onClick={generate} disabled={generating || !prompt.trim()} className="w-full bg-nova hover:bg-nova/90 text-nova-foreground">
+   514→                {generating ? (
+   515→                  <><Loader2 className="w-4 h-4 animate-spin mr-2" />Generating...</>
+   516→                ) : (
+   517→                  <><Sparkles className="w-4 h-4 mr-2" />Generate (5 credits)</>
+   518→                )}
+   519→              </Button>
+   520→              <Button
+   521→                onClick={batchGenerate}
+   522→                disabled={generating || !prompt.trim()}
+   523→                variant="outline"
+   524→                className="w-full text-sm border-border/50 hover:border-nova/30"
+   525→              >
+   526→                {generating ? (
+   527→                  <><Loader2 className="w-4 h-4 animate-spin mr-2" />Generating...</>
+   528→                ) : (
+   529→                  <><Layers className="w-4 h-4 mr-2 text-nova" />Generate 4 Variations (20 credits)</>
+   530→                )}
+   531→              </Button>
+   532→            </div>
+   533→            <p className="text-[10px] text-muted-foreground text-center">Each generation costs 5 credits. You have {user?.credits ?? 100}.</p>
+   534→          </div>
+   535→        </div>
+   536→      </div>
+   537→
+   538→      {/* Gallery */}
+   539→      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+   540→        <div className="px-6 pt-4 pb-2 flex items-center justify-between shrink-0">
+   541→          <h3 className="font-semibold text-sm flex items-center gap-2">
+   542→            <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+   543→            Gallery ({images.length})
+   544→          </h3>
+   545→        </div>
+   546→        <ScrollArea className="flex-1 px-6 pb-6">
+   547→          {images.length === 0 ? (
+   548→            <EmptyGallery onPromptFill={setPrompt} />
+   549→          ) : (
+   550→            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+   551→              {images.map((img, i) => (
+   552→                <motion.div key={img.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}>
+   553→                  <Card
+   554→                    className={`border-border/50 overflow-hidden group cursor-pointer hover:border-border hover:shadow-lg hover:scale-[1.02] transition-all duration-200 ${favoriteImages.has(img.id) ? 'ring-2 ring-nova/30' : ''}`}
+   555→                    onClick={() => setSelectedImage(img)}
+   556→                  >
+   557→                    <div className="aspect-square bg-muted flex items-center justify-center relative">
+   558→                      {img.url ? (
+   559→                        <img src={img.url} alt={img.prompt} className="w-full h-full object-cover" loading="lazy" />
+   560→                      ) : (
+   561→                        <ImageIcon className="w-8 h-8 text-muted-foreground/30" />
+   562→                      )}
+   563→                      {/* Hover overlay */}
+   564→                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+   565→                        <button
+   566→                          onClick={(e) => { e.stopPropagation(); setSelectedImage(img); }}
+   567→                          className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors"
+   568→                        >
+   569→                          <ZoomIn className="w-4 h-4" />
+   570→                        </button>
+   571→                        {img.url && (
+   572→                          <button
+   573→                            onClick={(e) => { e.stopPropagation(); downloadImage(img); }}
+   574→                            className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors"
+   575→                          >
+   576→                            <Download className="w-4 h-4" />
+   577→                          </button>
+   578→                        )}
+   579→                        <button
+   580→                          onClick={(e) => { e.stopPropagation(); deleteImage(img.id); }}
+   581→                          className="p-2 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors"
+   582→                        >
+   583→                          <Trash2 className="w-4 h-4" />
+   584→                        </button>
+   585→                      </div>
+   586→                      {/* Favorite heart button */}
+   587→                      <button
+   588→                        onClick={(e) => { e.stopPropagation(); toggleFavoriteImage(img.id); }}
+   589→                        className={`absolute top-2 left-2 p-1.5 rounded-full transition-all ${
+   590→                          favoriteImages.has(img.id)
+   591→                            ? 'bg-white/90 shadow-sm'
+   592→                            : 'bg-black/20 opacity-0 group-hover:opacity-100 hover:bg-black/30'
+   593→                        }`}
+   594→                        aria-label={favoriteImages.has(img.id) ? 'Remove from favorites' : 'Add to favorites'}
+   595→                      >
+   596→                        <Heart
+   597→                          className={`w-3.5 h-3.5 ${
+   598→                            favoriteImages.has(img.id)
+   599→                              ? 'fill-red-500 text-red-500'
+   600→                              : 'text-white'
+   601→                          }`}
+   602→                        />
+   603→                      </button>
+   604→                      {/* Download badge on card */}
+   605→                      <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+   606→                        <Badge variant="secondary" className="text-[9px] h-5 bg-background/80 backdrop-blur-sm border-0 shadow-sm">
+   607→                          {img.width}×{img.height}
+   608→                        </Badge>
+   609→                      </div>
+   610→                    </div>
+   611→                    <CardContent className="p-2">
+   612→                      <p className="text-[11px] text-muted-foreground truncate">{img.prompt}</p>
+   613→                      <div className="flex items-center gap-1 mt-1">
+   614→                        <Badge variant="outline" className="text-[9px]">{img.style}</Badge>
+   615→                      </div>
+   616→                    </CardContent>
+   617→                  </Card>
+   618→                </motion.div>
+   619→              ))}
+   620→            </div>
+   621→          )}
+   622→        </ScrollArea>
+   623→      </div>
+   624→
+   625→      {/* Image details side panel */}
+   626→      <AnimatePresence>
+   627→        {selectedImage && (
+   628→          <ImageDetailsPanel
+   629→            image={selectedImage}
+   630→            onClose={() => setSelectedImage(null)}
+   631→          />
+   632→        )}
+   633→      </AnimatePresence>
+   634→
+   635→      {/* Image detail modal (lightbox) */}
+   636→      {selectedImage && (
+   637→        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={() => setSelectedImage(null)}>
+   638→          <motion.div
+   639→            initial={{ opacity: 0, scale: 0.95 }}
+   640→            animate={{ opacity: 1, scale: 1 }}
+   641→            className="max-w-2xl w-full bg-card rounded-2xl overflow-hidden"
+   642→            onClick={(e) => e.stopPropagation()}
+   643→          >
+   644→            <div className="aspect-square bg-muted">
+   645→              {selectedImage.url ? (
+   646→                <img src={selectedImage.url} alt={selectedImage.prompt} className="w-full h-full object-cover" />
+   647→              ) : (
+   648→                <div className="w-full h-full flex items-center justify-center"><ImageIcon className="w-16 h-16 text-muted-foreground/30" /></div>
+   649→              )}
+   650→            </div>
+   651→            <div className="p-4">
+   652→              <p className="text-sm">{selectedImage.prompt}</p>
+   653→              <div className="flex items-center gap-2 mt-2">
+   654→                <Badge variant="outline" className="text-xs">{selectedImage.style}</Badge>
+   655→                <Badge variant="outline" className="text-xs">{selectedImage.width}x{selectedImage.height}</Badge>
+   656→                <span className="text-xs text-muted-foreground ml-auto">{new Date(selectedImage.createdAt).toLocaleDateString()}</span>
+   657→              </div>
+   658→            </div>
+   659→          </motion.div>
+   660→        </div>
+   661→      )}
+   662→    </div>
+   663→  );
+   664→}
+   665→

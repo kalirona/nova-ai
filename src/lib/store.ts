@@ -1,23 +1,23 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { User, Workspace, Project, Chat, Section, Activity } from './types';
+import type { Business, Workspace, AssistantThread, Section, Activity } from './types';
 import type { PermissionAction, WorkspaceRole } from './permissions-client';
 
 interface AppState {
   view: 'auth' | 'app';
   authView: 'login' | 'register';
   currentSection: Section;
-  selectedProjectId: string | null;
-  selectedChatId: string | null;
-  selectedDocumentId: string | null;
+  selectedBusinessId: string | null;
+  selectedThreadId: string | null;
+  selectedPageId: string | null;
   sidebarOpen: boolean;
-  chatSidebarOpen: boolean;
-  user: User | null;
+  threadSidebarOpen: boolean;
+  user: { id: string; email: string; name: string | null; image: string | null; role: string; credits: number; createdAt: string } | null;
   workspace: Workspace | null;
   memberRole: WorkspaceRole;
   permissions: PermissionAction[];
-  projects: Project[];
-  currentChats: Chat[];
+  businesses: Business[];
+  currentThreads: AssistantThread[];
   currentModel: string;
   notifications: Activity[];
   onboardingDone: boolean;
@@ -27,18 +27,18 @@ interface AppState {
   setView: (view: 'auth' | 'app') => void;
   setAuthView: (view: 'login' | 'register') => void;
   setCurrentSection: (section: Section) => void;
-  setSelectedProjectId: (id: string | null) => void;
-  setSelectedChatId: (id: string | null) => void;
-  setSelectedDocumentId: (id: string | null) => void;
+  setSelectedBusinessId: (id: string | null) => void;
+  setSelectedThreadId: (id: string | null) => void;
+  setSelectedPageId: (id: string | null) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
-  toggleChatSidebar: () => void;
-  setUser: (user: User | null) => void;
+  toggleThreadSidebar: () => void;
+  setUser: (user: AppState['user']) => void;
   setWorkspace: (workspace: Workspace | null) => void;
   setMemberRole: (role: WorkspaceRole) => void;
   setPermissions: (perms: PermissionAction[]) => void;
-  setProjects: (projects: Project[]) => void;
-  setCurrentChats: (chats: Chat[]) => void;
+  setBusinesses: (businesses: Business[]) => void;
+  setCurrentThreads: (threads: AssistantThread[]) => void;
   setCurrentModel: (model: string) => void;
   setNotifications: (notifications: Activity[]) => void;
   setOnboardingDone: (done: boolean) => void;
@@ -51,17 +51,17 @@ const initialState = {
   view: 'auth' as const,
   authView: 'login' as const,
   currentSection: 'dashboard' as Section,
-  selectedProjectId: null as string | null,
-  selectedChatId: null as string | null,
-  selectedDocumentId: null as string | null,
+  selectedBusinessId: null as string | null,
+  selectedThreadId: null as string | null,
+  selectedPageId: null as string | null,
   sidebarOpen: true,
-  chatSidebarOpen: true,
-  user: null as User | null,
+  threadSidebarOpen: true,
+  user: null as AppState['user'],
   workspace: null as Workspace | null,
   memberRole: 'owner' as WorkspaceRole,
   permissions: [] as PermissionAction[],
-  projects: [] as Project[],
-  currentChats: [] as Chat[],
+  businesses: [] as Business[],
+  currentThreads: [] as AssistantThread[],
   currentModel: 'openai/gpt-4o-mini',
   notifications: [] as Activity[],
   onboardingDone: false,
@@ -76,18 +76,18 @@ export const useAppStore = create<AppState>()(
       setView: (view) => set({ view }),
       setAuthView: (authView) => set({ authView }),
       setCurrentSection: (currentSection) => set({ currentSection }),
-      setSelectedProjectId: (selectedProjectId) => set({ selectedProjectId }),
-      setSelectedChatId: (selectedChatId) => set({ selectedChatId }),
-      setSelectedDocumentId: (selectedDocumentId) => set({ selectedDocumentId }),
+      setSelectedBusinessId: (selectedBusinessId) => set({ selectedBusinessId }),
+      setSelectedThreadId: (selectedThreadId) => set({ selectedThreadId }),
+      setSelectedPageId: (selectedPageId) => set({ selectedPageId }),
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
-      toggleChatSidebar: () => set((s) => ({ chatSidebarOpen: !s.chatSidebarOpen })),
+      toggleThreadSidebar: () => set((s) => ({ threadSidebarOpen: !s.threadSidebarOpen })),
       setUser: (user) => set({ user }),
       setWorkspace: (workspace) => set({ workspace }),
       setMemberRole: (memberRole) => set({ memberRole }),
       setPermissions: (permissions) => set({ permissions }),
-      setProjects: (projects) => set({ projects }),
-      setCurrentChats: (currentChats) => set({ currentChats }),
+      setBusinesses: (businesses) => set({ businesses }),
+      setCurrentThreads: (currentThreads) => set({ currentThreads }),
       setCurrentModel: (currentModel) => set({ currentModel }),
       setNotifications: (notifications) => set({ notifications }),
       setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
@@ -96,13 +96,13 @@ export const useAppStore = create<AppState>()(
       reset: () => set(initialState),
     }),
     {
-      name: 'nova-app-store',
+      name: 'bh-app-store',
       partialize: (state) => ({
         user: state.user,
         workspace: state.workspace,
         currentModel: state.currentModel,
         sidebarOpen: state.sidebarOpen,
-        chatSidebarOpen: state.chatSidebarOpen,
+        threadSidebarOpen: state.threadSidebarOpen,
         onboardingDone: state.onboardingDone,
       }),
     }

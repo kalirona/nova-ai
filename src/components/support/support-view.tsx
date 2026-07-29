@@ -89,14 +89,14 @@ const SYSTEM_STATUS = [
 ];
 
 const SAMPLE_CHAT_MESSAGES = [
-  { role: 'assistant', content: "Hello! I'm Nova Support AI. How can I help you today? I can answer questions about features, billing, troubleshooting, and more." },
+  { role: 'assistant', content: "Hello! I'm BusinessHub Support AI. How can I help you today? I can answer questions about features, billing, troubleshooting, and more." },
 ];
 
 const QUICK_ACTIONS: { label: string; icon: typeof BookOpen; description: string }[] = [
-  { label: 'Getting Started Guide', icon: BookOpen, description: 'Learn the basics of Nova AI Workspace' },
-  { label: 'API Documentation', icon: FileText, description: 'Integrate Nova AI into your applications' },
+  { label: 'Getting Started Guide', icon: BookOpen, description: 'Learn the basics of BusinessHub AI' },
+  { label: 'API Documentation', icon: FileText, description: 'Integrate BusinessHub AI into your applications' },
   { label: 'Video Tutorials', icon: Video, description: 'Watch step-by-step walkthrough videos' },
-  { label: 'Community Forum', icon: MessageCircle, description: 'Connect with other Nova users' },
+  { label: 'Community Forum', icon: MessageCircle, description: 'Connect with other BusinessHub users' },
 ];
 
 const POPULAR_ARTICLES = [
@@ -169,7 +169,7 @@ export default function SupportView() {
           <h1 className="text-2xl font-bold tracking-tight">Help & Support</h1>
           <p className="text-muted-foreground mt-1">Get help, browse documentation, or contact our team</p>
         </div>
-        <Button onClick={openContact} className="bg-nova hover:bg-nova/90 text-nova-foreground">
+        <Button onClick={openContact} className="bg-bh hover:bg-bh/90 text-bh-foreground">
           <Headphones className="w-4 h-4 mr-2" />
           Contact Us
         </Button>
@@ -284,7 +284,7 @@ export default function SupportView() {
                         <div className="flex items-center gap-3">
                           <cat.icon className={`w-5 h-5 ${cat.color}`} />
                           <div className="flex-1">
-                            <h3 className="font-medium text-sm group-hover:text-nova transition-colors">{cat.label}</h3>
+                            <h3 className="font-medium text-sm group-hover:text-bh transition-colors">{cat.label}</h3>
                             <p className="text-xs text-muted-foreground">{cat.count} articles</p>
                           </div>
                           <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -304,7 +304,7 @@ export default function SupportView() {
               </div>
               <div className="flex gap-2 flex-wrap">
                 {['Account', 'Billing', 'API Keys', 'Integrations', 'Security'].map((chip) => (
-                  <Badge key={chip} variant="outline" className="cursor-pointer hover:bg-nova/10 hover:text-nova hover:border-nova/30 transition-colors text-xs" onClick={() => setFaqSearch(chip)}>
+                  <Badge key={chip} variant="outline" className="cursor-pointer hover:bg-bh/10 hover:text-bh hover:border-bh/30 transition-colors text-xs" onClick={() => setFaqSearch(chip)}>
                     {chip}
                   </Badge>
                 ))}
@@ -343,11 +343,11 @@ export default function SupportView() {
               <Card className="flex flex-col h-[500px]">
                 <CardHeader className="pb-3 border-b">
                   <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-lg bg-gradient-to-r from-nova to-teal-500">
+                    <div className="p-1.5 rounded-lg bg-gradient-to-r from-bh to-teal-500">
                       <Bot className="w-4 h-4 text-white" />
                     </div>
                     <div>
-                      <CardTitle className="text-sm">Nova Support AI</CardTitle>
+                      <CardTitle className="text-sm">BusinessHub Support AI</CardTitle>
                       <CardDescription className="text-xs">Always ready to help</CardDescription>
                     </div>
                   </div>
@@ -355,7 +355,7 @@ export default function SupportView() {
                 <CardContent className="flex-1 overflow-y-auto p-4 space-y-4">
                   {chatMessages.map((msg, i) => (
                     <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${msg.role === 'user' ? 'bg-nova text-white rounded-br-md' : 'bg-muted rounded-bl-md'}`}>
+                      <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${msg.role === 'user' ? 'bg-bh text-white rounded-br-md' : 'bg-muted rounded-bl-md'}`}>
                         {msg.content}
                         {msg.role === 'assistant' && (
                           <div className="flex gap-1 mt-2">
@@ -382,7 +382,7 @@ export default function SupportView() {
                 <div className="p-3 border-t">
                   <div className="flex gap-2">
                     <Input placeholder="Type your question..." value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSendChat()} disabled={isChatLoading} />
-                    <Button onClick={handleSendChat} disabled={!chatInput.trim() || isChatLoading} className="bg-nova hover:bg-nova/90 text-nova-foreground shrink-0">
+                    <Button onClick={handleSendChat} disabled={!chatInput.trim() || isChatLoading} className="bg-bh hover:bg-bh/90 text-bh-foreground shrink-0">
                       {isChatLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     </Button>
                   </div>
@@ -398,14 +398,14 @@ export default function SupportView() {
           <div className="space-y-2">
             {POPULAR_ARTICLES.map((article, i) => (
               <motion.div key={article.title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 + i * 0.05 }}>
-                <Card className="hover:shadow-md hover:border-nova/30 transition-all cursor-pointer group">
+                <Card className="hover:shadow-md hover:border-bh/30 transition-all cursor-pointer group">
                   <CardContent className="p-3">
                     <div className="flex items-start gap-2.5">
-                      <div className="p-2 rounded-lg bg-nova/10 shrink-0">
-                        <FileText className="w-4 h-4 text-nova" />
+                      <div className="p-2 rounded-lg bg-bh/10 shrink-0">
+                        <FileText className="w-4 h-4 text-bh" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-medium group-hover:text-nova transition-colors">{article.title}</h4>
+                        <h4 className="text-sm font-medium group-hover:text-bh transition-colors">{article.title}</h4>
                         <Badge variant="secondary" className="text-[10px] mt-1">{article.readTime}</Badge>
                       </div>
                     </div>
@@ -419,8 +419,8 @@ export default function SupportView() {
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
             <Card className="hover:shadow-md transition-shadow">
               <CardContent className="p-4 flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-nova/10"><Mail className="w-5 h-5 text-nova" /></div>
-                <div><p className="text-sm font-medium">Email Support</p><p className="text-xs text-muted-foreground">support@nova-ai.com</p></div>
+                <div className="p-2.5 rounded-xl bg-bh/10"><Mail className="w-5 h-5 text-bh" /></div>
+                <div><p className="text-sm font-medium">Email Support</p><p className="text-xs text-muted-foreground">support@businesshub.ai</p></div>
               </CardContent>
             </Card>
           </motion.div>
@@ -490,7 +490,7 @@ export default function SupportView() {
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setShowContact(false)}>Cancel</Button>
-                <Button className="bg-nova hover:bg-nova/90 text-nova-foreground" onClick={() => { setContactSent(true); toast.success('Message sent!'); }}>
+                <Button className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => { setContactSent(true); toast.success('Message sent!'); }}>
                   <Send className="w-4 h-4 mr-2" />Send Message
                 </Button>
               </DialogFooter>

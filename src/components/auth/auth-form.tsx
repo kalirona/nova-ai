@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Loader2, Sparkles, ArrowRight, Eye, EyeOff, Github, MessageSquare, FileText, Workflow, Shield } from 'lucide-react';
+import { Loader2, Sparkles, ArrowRight, Eye, EyeOff, Github, Bot, FileText, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 
 function getPasswordStrength(pwd: string): { label: string; color: string; percent: number } {
@@ -33,24 +33,24 @@ function isValidEmail(email: string): boolean {
 
 const FEATURES = [
   {
-    icon: MessageSquare,
-    title: 'AI Chat',
-    description: 'Intelligent conversations with multiple AI models',
+    icon: Bot,
+    title: 'AI Chatbots',
+    description: 'Build custom AI chatbots for your website',
   },
   {
     icon: Sparkles,
-    title: 'Image Generation',
-    description: 'Create stunning visuals from text descriptions',
+    title: 'AI Assistant',
+    description: 'AI-powered content creation and analysis',
   },
   {
     icon: FileText,
-    title: 'Smart Documents',
-    description: 'AI-powered writing, editing & templates',
+    title: 'Website Builder',
+    description: 'Create and manage business web pages',
   },
   {
-    icon: Workflow,
-    title: 'Workflow Automation',
-    description: 'Automate repetitive tasks with custom flows',
+    icon: Shield,
+    title: 'Knowledge Base',
+    description: 'Train AI with your business documents',
   },
 ];
 
@@ -109,7 +109,7 @@ export function AuthForm() {
       }
 
       if (data.token) {
-        localStorage.setItem('nova_token', data.token);
+        localStorage.setItem('bh_token', data.token);
         setUser(data.user);
         setWorkspace(data.workspace);
         // On fresh login/register, the API returns user/workspace but not memberRole.
@@ -135,7 +135,7 @@ export function AuthForm() {
   return (
     <div className="min-h-screen flex relative overflow-hidden">
       {/* Top gradient line */}
-      <div className="absolute top-0 left-0 right-0 h-1 nova-gradient z-50" />
+      <div className="absolute top-0 left-0 right-0 h-1 bh-gradient z-50" />
 
       {/* ========== Left branding panel – hidden on mobile ========== */}
       <div className="hidden lg:flex lg:w-1/2 relative flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-12 overflow-hidden">
@@ -143,9 +143,9 @@ export function AuthForm() {
         <div className="absolute inset-0 dot-pattern opacity-30" />
 
         {/* Animated gradient orbs */}
-        <div className="absolute -top-32 -left-32 w-[500px] h-[500px] bg-nova/8 rounded-full blur-[120px] animate-pulse-glow" />
-        <div className="absolute -bottom-40 -right-40 w-[400px] h-[400px] bg-nova/5 rounded-full blur-[100px]" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-nova/4 rounded-full blur-[80px] animate-float" />
+        <div className="absolute -top-32 -left-32 w-[500px] h-[500px] bg-bh/8 rounded-full blur-[120px] animate-pulse-glow" />
+        <div className="absolute -bottom-40 -right-40 w-[400px] h-[400px] bg-bh/5 rounded-full blur-[100px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-bh/4 rounded-full blur-[80px] animate-float" />
 
         {/* Top section – Logo + tagline */}
         <div className="relative z-10">
@@ -155,12 +155,12 @@ export function AuthForm() {
             transition={{ duration: 0.5 }}
             className="flex items-center gap-3 mb-4"
           >
-            <div className="flex items-center justify-center w-10 h-10 rounded-xl nova-gradient animate-pulse-glow">
+            <div className="flex items-center justify-center w-10 h-10 rounded-xl bh-gradient animate-pulse-glow">
               <Sparkles className="w-5 h-5 text-white" />
             </div>
             <div>
               <span className="text-lg font-bold text-white">{APP_NAME}</span>
-              <span className="ml-2 text-xs font-medium text-nova/70 bg-nova/10 px-1.5 py-0.5 rounded-md">v2.0</span>
+              <span className="ml-2 text-xs font-medium text-bh/70 bg-bh/10 px-1.5 py-0.5 rounded-md">v0.3</span>
             </div>
           </motion.div>
           <motion.p
@@ -188,8 +188,8 @@ export function AuthForm() {
               transition={{ type: 'spring', stiffness: 300, damping: 20 }}
               className="bg-white/5 border border-white/10 rounded-xl p-4 group cursor-default"
             >
-              <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-nova/10 mb-3 group-hover:bg-nova/15 transition-colors">
-                <feature.icon className="w-4 h-4 text-nova" />
+              <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-bh/10 mb-3 group-hover:bg-bh/15 transition-colors">
+                <feature.icon className="w-4 h-4 text-bh" />
               </div>
               <h3 className="text-sm font-semibold text-white/90 mb-1">{feature.title}</h3>
               <p className="text-xs text-white/50 leading-relaxed">{feature.description}</p>
@@ -205,7 +205,7 @@ export function AuthForm() {
           className="relative z-10 flex items-center gap-3"
         >
           <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-4 py-2">
-            <Shield className="w-3.5 h-3.5 text-nova" />
+            <Shield className="w-3.5 h-3.5 text-bh" />
             <span className="text-xs text-white/60">Trusted by 10,000+ teams worldwide</span>
           </div>
         </motion.div>
@@ -222,7 +222,7 @@ export function AuthForm() {
           {/* Mobile logo – visible only on mobile/tablet */}
           <div className="lg:hidden text-center mb-8">
             <motion.div
-              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl nova-gradient mb-4 animate-pulse-glow"
+              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bh-gradient mb-4 animate-pulse-glow"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
@@ -248,7 +248,7 @@ export function AuthForm() {
                   <CardDescription>
                     {authView === 'login'
                       ? 'Sign in to your workspace'
-                      : 'Get started with Nova AI for free'}
+                      : 'Get started with BusinessHub AI for free'}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -306,7 +306,7 @@ export function AuthForm() {
                   {/* No credit card badge */}
                   <div className="flex items-center justify-center gap-2 mb-4">
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/50 rounded-full px-3 py-1">
-                      <Shield className="w-3 h-3 text-nova" />
+                      <Shield className="w-3 h-3 text-bh" />
                       No credit card required
                     </span>
                   </div>
@@ -321,7 +321,7 @@ export function AuthForm() {
                         className="absolute inset-0 z-10 rounded-lg bg-background/60 backdrop-blur-[1px] flex items-center justify-center"
                       >
                         <div className="flex flex-col items-center gap-3">
-                          <Loader2 className="w-6 h-6 animate-spin text-nova" />
+                          <Loader2 className="w-6 h-6 animate-spin text-bh" />
                           <span className="text-sm text-muted-foreground">Authenticating...</span>
                         </div>
                       </motion.div>
@@ -336,7 +336,7 @@ export function AuthForm() {
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           disabled={loading}
-                          className="rounded-xl h-11 focus-visible:ring-nova/30"
+                          className="rounded-xl h-11 focus-visible:ring-bh/30"
                         />
                       </div>
                     )}
@@ -357,7 +357,7 @@ export function AuthForm() {
                         }}
                         required
                         disabled={loading}
-                        className={`rounded-xl h-11 focus-visible:ring-nova/30 ${emailInvalid ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+                        className={`rounded-xl h-11 focus-visible:ring-bh/30 ${emailInvalid ? 'border-destructive focus-visible:ring-destructive' : ''}`}
                       />
                       {emailInvalid && (
                         <motion.p
@@ -381,7 +381,7 @@ export function AuthForm() {
                           required
                           minLength={6}
                           disabled={loading}
-                          className="rounded-xl h-11 pr-10 focus-visible:ring-nova/30"
+                          className="rounded-xl h-11 pr-10 focus-visible:ring-bh/30"
                         />
                         <button
                           type="button"
@@ -430,7 +430,7 @@ export function AuthForm() {
                     </div>
                     <Button
                       type="submit"
-                      className="w-full h-11 nova-gradient text-white font-medium hover:shadow-lg hover:shadow-nova/20 transition-shadow active:scale-[0.98]"
+                      className="w-full h-11 bh-gradient text-white font-medium hover:shadow-lg hover:shadow-bh/20 transition-shadow active:scale-[0.98]"
                       disabled={loading}
                     >
                       {loading ? (
@@ -449,9 +449,9 @@ export function AuthForm() {
                       disabled={loading}
                     >
                       {authView === 'login' ? (
-                        <>Don&apos;t have an account? <span className="text-nova font-medium">Sign up</span></>
+                        <>Don&apos;t have an account? <span className="text-bh font-medium">Sign up</span></>
                       ) : (
-                        <>Already have an account? <span className="text-nova font-medium">Sign in</span></>
+                        <>Already have an account? <span className="text-bh font-medium">Sign in</span></>
                       )}
                     </button>
                   </div>
@@ -462,11 +462,11 @@ export function AuthForm() {
 
           {/* Footer links */}
           <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground/60 mt-6">
-            <a href="#" className="hover:text-nova transition-colors">Terms</a>
+            <a href="#" className="hover:text-bh transition-colors">Terms</a>
             <span>·</span>
-            <a href="#" className="hover:text-nova transition-colors">Privacy</a>
+            <a href="#" className="hover:text-bh transition-colors">Privacy</a>
             <span>·</span>
-            <a href="#" className="hover:text-nova transition-colors">Docs</a>
+            <a href="#" className="hover:text-bh transition-colors">Docs</a>
           </div>
         </motion.div>
       </div>

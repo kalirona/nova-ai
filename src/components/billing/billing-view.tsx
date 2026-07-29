@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useState, useEffect } from 'react';
 import { useAppStore } from '@/lib/store';
@@ -91,7 +92,7 @@ const BILLING_HISTORY = [
 ];
 
 const USAGE_DATA_FALLBACK = [
-  { feature: 'Chat', credits: 2450, total: 5000, color: 'bg-nova', icon: MessageSquare },
+  { feature: 'Chat', credits: 2450, total: 5000, color: 'bg-bh', icon: MessageSquare },
   { feature: 'Images', credits: 1200, total: 5000, color: 'bg-purple-500', icon: ImageIcon },
   { feature: 'Documents', credits: 800, total: 5000, color: 'bg-amber-500', icon: FileText },
   { feature: 'Agents', credits: 550, total: 5000, color: 'bg-rose-500', icon: Bot },
@@ -174,7 +175,7 @@ function CreditDonut({ credits, total }: { credits: number; total: number }) {
             fill="none"
             strokeWidth="10"
             strokeLinecap="round"
-            className="stroke-nova"
+            className="stroke-bh"
             strokeDasharray={circumference}
             initial={{ strokeDashoffset: circumference }}
             animate={{ strokeDashoffset: dashOffset }}
@@ -210,7 +211,7 @@ export function BillingView() {
 
   // Fetch billing data from API on mount
   useEffect(() => {
-    const token = localStorage.getItem('nova_token');
+    const token = localStorage.getItem('bh_token');
     fetch('/api/billing', {
       headers: token ? { authorization: `Bearer ${token}` } : {},
     })
@@ -306,7 +307,7 @@ export function BillingView() {
             <h2 className="text-xl font-bold">Billing & Plans</h2>
             <p className="text-sm text-muted-foreground">Manage your subscription, usage, and payment methods.</p>
           </div>
-          <Badge className="bg-nova/10 text-nova border-nova/20 capitalize text-sm">{apiPlan} Plan</Badge>
+          <Badge className="bg-bh/10 text-bh border-bh/20 capitalize text-sm">{apiPlan} Plan</Badge>
         </div>
 
         <Tabs defaultValue="overview" className="space-y-6">
@@ -323,10 +324,10 @@ export function BillingView() {
             {/* Top row: Donut + Stats */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Credit Donut Card */}
-              <Card className="border-nova/30 nova-glow">
+              <Card className="border-bh/30 bh-glow">
                 <CardContent className="p-6 flex flex-col items-center justify-center">
                   <p className="text-sm font-semibold mb-3 flex items-center gap-2">
-                    <CircleDollarSign className="w-4 h-4 text-nova" />
+                    <CircleDollarSign className="w-4 h-4 text-bh" />
                     Credit Usage
                   </p>
                   <CreditDonut credits={usedCredits} total={totalCredits} />
@@ -395,7 +396,7 @@ export function BillingView() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-md bg-muted flex items-center justify-center">
-                          <item.icon className="w-3.5 h-3.5 text-nova" />
+                          <item.icon className="w-3.5 h-3.5 text-bh" />
                         </div>
                         <span className="text-sm font-medium">{item.feature}</span>
                       </div>
@@ -403,7 +404,7 @@ export function BillingView() {
                     </div>
                     <div className="h-3 bg-muted rounded-full overflow-hidden">
                       <motion.div
-                        className="h-full rounded-full bg-nova"
+                        className="h-full rounded-full bg-bh"
                         initial={{ width: 0 }}
                         animate={{ width: `${(item.credits / maxUsage) * 100}%` }}
                         transition={{ duration: 0.8, delay: 0.2 }}
@@ -424,7 +425,7 @@ export function BillingView() {
                     <p className="text-xs text-muted-foreground">Expires 12/26</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] bg-nova/5 text-nova border-nova/20">Default</Badge>
+                    <Badge variant="outline" className="text-[10px] bg-bh/5 text-bh border-bh/20">Default</Badge>
                     <Button variant="ghost" size="sm" className="text-xs" onClick={() => toast.info('Update payment method coming soon!')}>Update</Button>
                   </div>
                 </div>
@@ -494,7 +495,7 @@ export function BillingView() {
                           <CardHeader className="pb-3">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
-                                <div className="w-8 h-8 rounded-lg nova-gradient flex items-center justify-center">
+                                <div className="w-8 h-8 rounded-lg bh-gradient flex items-center justify-center">
                                   {key === 'pro' ? (
                                     <Sparkles className="w-4 h-4 text-white" />
                                   ) : key === 'business' ? (
@@ -515,13 +516,13 @@ export function BillingView() {
                             <ul className="space-y-2 flex-1">
                               {features.map((f) => (
                                 <li key={f} className="flex items-start gap-2 text-xs text-muted-foreground">
-                                  <Check className="w-3.5 h-3.5 text-nova shrink-0 mt-0.5" />
+                                  <Check className="w-3.5 h-3.5 text-bh shrink-0 mt-0.5" />
                                   {f}
                                 </li>
                               ))}
                             </ul>
                             <Button
-                              className="w-full mt-4 bg-nova hover:bg-nova/90 text-nova-foreground"
+                              className="w-full mt-4 bg-bh hover:bg-bh/90 text-bh-foreground"
                               onClick={() => toast.info(`Upgrade to ${planInfo.name} coming soon!`)}
                             >
                               Upgrade
@@ -540,10 +541,10 @@ export function BillingView() {
           {/* ===== PLANS TAB ===== */}
           <TabsContent value="plans" className="space-y-6">
             {/* Current Plan Summary */}
-            <Card className="border-nova/30 nova-glow">
+            <Card className="border-bh/30 bh-glow">
               <CardContent className="p-5 flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl nova-gradient flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-xl bh-gradient flex items-center justify-center">
                     <Zap className="w-6 h-6 text-white" />
                   </div>
                   <div>
@@ -572,7 +573,7 @@ export function BillingView() {
               <button
                 onClick={() => setBillingCycle(billingCycle === 'monthly' ? 'annual' : 'monthly')}
                 className={`relative inline-flex h-7 w-14 items-center rounded-full transition-colors ${
-                  billingCycle === 'annual' ? 'bg-nova' : 'bg-input'
+                  billingCycle === 'annual' ? 'bg-bh' : 'bg-input'
                 }`}
               >
                 <span
@@ -595,15 +596,15 @@ export function BillingView() {
                 const planIcon = key === 'free' ? Zap : key === 'pro' ? Sparkles : key === 'business' ? Crown : Shield;
                 return (
                   <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-                    <Card className={`border-border/50 h-full flex flex-col ${isPopular ? 'border-nova/40 nova-glow relative' : ''} ${isCurrent ? 'ring-2 ring-nova/30' : ''}`}>
+                    <Card className={`border-border/50 h-full flex flex-col ${isPopular ? 'border-bh/40 bh-glow relative' : ''} ${isCurrent ? 'ring-2 ring-bh/30' : ''}`}>
                       {isPopular && (
                         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                          <Badge className="bg-nova text-nova-foreground text-[10px]">Most Popular</Badge>
+                          <Badge className="bg-bh text-bh-foreground text-[10px]">Most Popular</Badge>
                         </div>
                       )}
                       <CardHeader className="pb-3">
                         <div className="flex items-center gap-2">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isCurrent ? 'nova-gradient' : 'bg-muted'}`}>
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isCurrent ? 'bh-gradient' : 'bg-muted'}`}>
                             <planIcon className={`w-4 h-4 ${isCurrent ? 'text-white' : 'text-muted-foreground'}`} />
                           </div>
                           <CardTitle className="text-base">{plan.name}</CardTitle>
@@ -622,13 +623,13 @@ export function BillingView() {
                         <ul className="space-y-2 flex-1">
                           {plan.features.map((f) => (
                             <li key={f} className="flex items-start gap-2 text-xs text-muted-foreground">
-                              <Check className="w-3.5 h-3.5 text-nova shrink-0 mt-0.5" />{f}
+                              <Check className="w-3.5 h-3.5 text-bh shrink-0 mt-0.5" />{f}
                             </li>
                           ))}
                         </ul>
                         <Button
                           variant={isCurrent ? 'outline' : isPopular ? 'default' : 'outline'}
-                          className={`w-full mt-4 ${isPopular && !isCurrent ? 'bg-nova hover:bg-nova/90 text-nova-foreground' : ''}`}
+                          className={`w-full mt-4 ${isPopular && !isCurrent ? 'bg-bh hover:bg-bh/90 text-bh-foreground' : ''}`}
                           disabled={isCurrent}
                           onClick={() => !isCurrent && toast.info(`Upgrade to ${plan.name} coming soon!`)}
                         >
@@ -658,7 +659,7 @@ export function BillingView() {
                           <span className="text-xs font-medium">Free</span>
                         </TableHead>
                         <TableHead className="text-center">
-                          <span className="text-xs font-medium text-nova">Pro</span>
+                          <span className="text-xs font-medium text-bh">Pro</span>
                         </TableHead>
                         <TableHead className="text-center">
                           <span className="text-xs font-medium">Business</span>
@@ -676,15 +677,15 @@ export function BillingView() {
                             const val = feature[planKey];
                             const isPlanCurrent = apiPlan === planKey;
                             return (
-                              <TableCell key={planKey} className={`text-center text-sm ${isPlanCurrent ? 'bg-nova/5' : ''}`}>
+                              <TableCell key={planKey} className={`text-center text-sm ${isPlanCurrent ? 'bg-bh/5' : ''}`}>
                                 {typeof val === 'boolean' ? (
                                   val ? (
-                                    <Check className="w-4 h-4 text-nova mx-auto" />
+                                    <Check className="w-4 h-4 text-bh mx-auto" />
                                   ) : (
                                     <X className="w-4 h-4 text-muted-foreground/40 mx-auto" />
                                   )
                                 ) : (
-                                  <span className={typeof val === 'string' && val.includes('Unlimited') ? 'text-nova font-medium' : 'text-muted-foreground'}>
+                                  <span className={typeof val === 'string' && val.includes('Unlimited') ? 'text-bh font-medium' : 'text-muted-foreground'}>
                                     {val}
                                   </span>
                                 )}
@@ -704,10 +705,10 @@ export function BillingView() {
           <TabsContent value="usage" className="space-y-6">
             {/* Credits Overview */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Card className="border-nova/30 nova-glow">
+              <Card className="border-bh/30 bh-glow">
                 <CardContent className="p-4">
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="w-9 h-9 rounded-lg nova-gradient flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-lg bh-gradient flex items-center justify-center">
                       <CircleDollarSign className="w-5 h-5 text-white" />
                     </div>
                     <div>
@@ -716,7 +717,7 @@ export function BillingView() {
                     </div>
                   </div>
                   <div className="h-2 bg-muted rounded-full overflow-hidden">
-                    <div className="h-full nova-gradient rounded-full" style={{ width: `${totalCredits > 0 ? (usedCredits / totalCredits) * 100 : 0}%` }} />
+                    <div className="h-full bh-gradient rounded-full" style={{ width: `${totalCredits > 0 ? (usedCredits / totalCredits) * 100 : 0}%` }} />
                   </div>
                   <p className="text-[11px] text-muted-foreground mt-2">Resets on Feb 1, 2025</p>
                 </CardContent>
@@ -767,7 +768,7 @@ export function BillingView() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-md bg-muted flex items-center justify-center">
-                            <item.icon className="w-3.5 h-3.5 text-nova" />
+                            <item.icon className="w-3.5 h-3.5 text-bh" />
                           </div>
                           <span className="text-sm font-medium">{item.feature}</span>
                         </div>
@@ -778,7 +779,7 @@ export function BillingView() {
                       </div>
                       <div className="h-3 bg-muted rounded-full overflow-hidden">
                         <motion.div
-                          className="h-full rounded-full bg-nova"
+                          className="h-full rounded-full bg-bh"
                           initial={{ width: 0 }}
                           animate={{ width: `${pct}%` }}
                           transition={{ duration: 0.8, delay: 0.2 }}
@@ -809,7 +810,7 @@ export function BillingView() {
                   </div>
                   <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
                     <DialogTrigger asChild>
-                      <Button size="sm" className="gap-2 bg-nova hover:bg-nova/90 text-nova-foreground">
+                      <Button size="sm" className="gap-2 bg-bh hover:bg-bh/90 text-bh-foreground">
                         <Plus className="w-4 h-4" />
                         Add Payment Method
                       </Button>
@@ -860,7 +861,7 @@ export function BillingView() {
                         </div>
                         <DialogFooter>
                           <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button>
-                          <Button onClick={handleSaveCard} className="bg-nova hover:bg-nova/90 text-nova-foreground">
+                          <Button onClick={handleSaveCard} className="bg-bh hover:bg-bh/90 text-bh-foreground">
                             Save Card
                           </Button>
                         </DialogFooter>
@@ -879,7 +880,7 @@ export function BillingView() {
                     <div>
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium">•••• •••• •••• 4242</p>
-                        <Badge variant="outline" className="text-[10px] bg-nova/5 text-nova border-nova/20">Default</Badge>
+                        <Badge variant="outline" className="text-[10px] bg-bh/5 text-bh border-bh/20">Default</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">Expires 12/26 · Visa</p>
                     </div>
@@ -903,7 +904,7 @@ export function BillingView() {
                   <p className="text-sm text-muted-foreground">123 Innovation Drive</p>
                   <p className="text-sm text-muted-foreground">San Francisco, CA 94105</p>
                   <p className="text-sm text-muted-foreground">United States</p>
-                  <Button variant="link" size="sm" className="text-nova mt-2 p-0 h-auto">Edit address</Button>
+                  <Button variant="link" size="sm" className="text-bh mt-2 p-0 h-auto">Edit address</Button>
                 </div>
               </CardContent>
             </Card>

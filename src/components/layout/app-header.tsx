@@ -24,8 +24,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   Sparkles, User, Moon, Sun, LogOut, ChevronRight, Zap, Settings,
-  LayoutDashboard, MessageSquare, FolderKanban, FileText, Search,
-  Database, Image as ImageIcon, Video, Bot, Workflow, Store, CreditCard, Key, HelpCircle,
+  LayoutDashboard, Bot, Building2, Globe, BookOpen, Image as ImageIcon,
+  Database, MessageSquareCode, CreditCard, HelpCircle,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import type { Section } from '@/lib/types';
@@ -50,18 +50,13 @@ const SECTION_LABELS: Record<string, string> = {
 
 const SECTION_ICONS: Record<Section, React.ElementType> = {
   dashboard: LayoutDashboard,
-  chat: MessageSquare,
-  projects: FolderKanban,
-  documents: FileText,
-  research: Search,
+  assistant: Bot,
+  businesses: Building2,
+  pages: Globe,
   knowledge: Database,
-  images: ImageIcon,
-  videos: Video,
-  agents: Bot,
-  workflows: Workflow,
-  marketplace: Store,
+  media: ImageIcon,
+  chatbots: MessageSquareCode,
   billing: CreditCard,
-  'api-keys': Key,
   settings: Settings,
   support: HelpCircle,
 };
@@ -70,7 +65,7 @@ export function AppHeader() {
   const { currentSection, user, memberRole, setCurrentSection, setView, setUser, setWorkspace, setCommandPaletteOpen } = useAppStore();
   const roleConfig = ROLE_CONFIG[memberRole];
   const { theme, setTheme } = useTheme();
-  const title = SECTION_LABELS[currentSection] || 'Nova';
+  const title = SECTION_LABELS[currentSection] || 'BusinessHub AI';
 
   const credits = user?.credits ?? 100;
   const totalCredits = 100;
@@ -79,11 +74,11 @@ export function AppHeader() {
   const SectionIcon = SECTION_ICONS[currentSection] || LayoutDashboard;
 
   const handleLogout = async () => {
-    const token = localStorage.getItem('nova_token');
+    const token = localStorage.getItem('bh_token');
     if (token) {
       try { await fetch('/api/auth/logout', { method: 'POST', headers: { authorization: `Bearer ${token}` } }); } catch {}
     }
-    localStorage.removeItem('nova_token');
+    localStorage.removeItem('bh_token');
     setUser(null);
     setWorkspace(null);
     setView('auth');
@@ -92,7 +87,7 @@ export function AppHeader() {
   return (
     <header className="relative h-14 border-b border-border flex items-center justify-between px-4 md:px-6 shrink-0 bg-background/80 backdrop-blur-sm">
       {/* Gradient Accent Line */}
-      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-nova via-teal-400 to-emerald-400" />
+      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-bh via-teal-400 to-emerald-400" />
 
       {/* Left side: Breadcrumbs */}
       <div className="flex items-center gap-3 min-w-0">
@@ -103,14 +98,14 @@ export function AppHeader() {
                 onClick={(e) => { e.preventDefault(); setCurrentSection('dashboard'); }}
                 className="text-xs font-medium cursor-pointer"
               >
-                <Sparkles className="w-3 h-3 mr-1 text-nova inline" />
-                Nova
+                <Sparkles className="w-3 h-3 mr-1 text-bh inline" />
+                BusinessHub AI
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
               <BreadcrumbPage className="text-xs font-medium flex items-center gap-1.5">
-                <SectionIcon className="w-3 h-3 text-nova" />
+                <SectionIcon className="w-3 h-3 text-bh" />
                 <span className="gradient-text">{title}</span>
               </BreadcrumbPage>
             </BreadcrumbItem>
@@ -153,7 +148,7 @@ export function AppHeader() {
             <button className="flex items-center gap-2 rounded-lg hover:bg-accent transition-colors p-1 -m-1 cursor-pointer">
               <div className="relative">
                 <Avatar className="w-7 h-7">
-                  <AvatarFallback className="text-[10px] bg-nova/10 text-nova font-medium">
+                  <AvatarFallback className="text-[10px] bg-bh/10 text-bh font-medium">
                     {user?.name?.slice(0, 2)?.toUpperCase() || 'U'}
                   </AvatarFallback>
                 </Avatar>

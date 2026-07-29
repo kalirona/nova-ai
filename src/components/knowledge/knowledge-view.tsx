@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useRef, useCallback, type DragEvent } from 'react';
 import { useAppStore } from '@/lib/store';
@@ -17,11 +18,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import ReactMarkdown from 'react-markdown';
 
-function authHeaders() { return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` }; }
-
 const FILE_TYPE_CONFIG: Record<string, { icon: typeof FileText; color: string; label: string }> = {
   pdf: { icon: FileType, color: 'text-red-500', label: 'PDF' },
-  txt: { icon: FileText, color: 'text-nova', label: 'TXT' },
+  txt: { icon: FileText, color: 'text-bh', label: 'TXT' },
   md: { icon: FileCode, color: 'text-purple-500', label: 'MD' },
   csv: { icon: FileSpreadsheet, color: 'text-emerald-500', label: 'CSV' },
   json: { icon: FileCode, color: 'text-amber-500', label: 'JSON' },
@@ -68,13 +67,13 @@ function KnowledgeGraphPlaceholder() {
           const from = GRAPH_NODES.find(n => n.id === edge.from)!;
           const to = GRAPH_NODES.find(n => n.id === edge.to)!;
           return (
-            <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="currentColor" className="text-nova/20" strokeWidth="1.5" />
+            <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="currentColor" className="text-bh/20" strokeWidth="1.5" />
           );
         })}
         {/* Nodes */}
         {GRAPH_NODES.map((node) => (
           <g key={node.id}>
-            <circle cx={node.x} cy={node.y} r={node.size / 2} fill="currentColor" className="text-nova/15" stroke="currentColor" strokeWidth="1.5" />
+            <circle cx={node.x} cy={node.y} r={node.size / 2} fill="currentColor" className="text-bh/15" stroke="currentColor" strokeWidth="1.5" />
             <text x={node.x} y={node.y + 1} textAnchor="middle" dominantBaseline="central" className="fill-current text-[9px] font-medium text-foreground" fontSize="9">
               {node.label}
             </text>
@@ -272,7 +271,7 @@ export function KnowledgeView() {
           {/* Knowledge Graph */}
           <div className="mb-6">
             <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
-              <Network className="w-4 h-4 text-nova" />
+              <Network className="w-4 h-4 text-bh" />
               Knowledge Graph
             </h4>
             <KnowledgeGraphPlaceholder />
@@ -290,7 +289,7 @@ export function KnowledgeView() {
         <div className="w-full lg:w-[420px] border-t lg:border-t-0 lg:border-l border-border flex flex-col">
           <div className="p-4 border-b border-border">
             <h4 className="text-sm font-semibold flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-nova" />
+              <MessageSquare className="w-4 h-4 text-bh" />
               Chat with Knowledge
             </h4>
             <p className="text-[11px] text-muted-foreground mt-0.5">Ask questions about this document</p>
@@ -303,7 +302,7 @@ export function KnowledgeView() {
                 <div key={i} className={`${msg.role === 'user' ? 'ml-auto max-w-[85%]' : 'max-w-[90%]'}`}>
                   <div className={`rounded-lg px-3 py-2 text-sm ${
                     msg.role === 'user'
-                      ? 'bg-nova text-nova-foreground ml-auto'
+                      ? 'bg-bh text-bh-foreground ml-auto'
                       : 'bg-muted'
                   }`}>
                     {msg.role === 'assistant' ? <ReactMarkdown>{msg.content}</ReactMarkdown> : msg.content}
@@ -347,7 +346,7 @@ export function KnowledgeView() {
               onKeyDown={(e) => e.key === 'Enter' && chatWithKnowledge()}
               className="flex-1"
             />
-            <Button size="icon" className="bg-nova hover:bg-nova/90 text-nova-foreground shrink-0" onClick={() => chatWithKnowledge()} disabled={chatting || !chatQuery.trim()}>
+            <Button size="icon" className="bg-bh hover:bg-bh/90 text-bh-foreground shrink-0" onClick={() => chatWithKnowledge()} disabled={chatting || !chatQuery.trim()}>
               {chatting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </Button>
           </div>
@@ -370,10 +369,10 @@ export function KnowledgeView() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-nova/10 backdrop-blur-sm flex items-center justify-center pointer-events-none"
+            className="fixed inset-0 z-50 bg-bh/10 backdrop-blur-sm flex items-center justify-center pointer-events-none"
           >
-            <div className="bg-background border-2 border-dashed border-nova rounded-2xl p-12 flex flex-col items-center gap-4 shadow-2xl">
-              <div className="w-16 h-16 rounded-2xl nova-gradient flex items-center justify-center">
+            <div className="bg-background border-2 border-dashed border-bh rounded-2xl p-12 flex flex-col items-center gap-4 shadow-2xl">
+              <div className="w-16 h-16 rounded-2xl bh-gradient flex items-center justify-center">
                 <Upload className="w-8 h-8 text-white" />
               </div>
               <p className="text-lg font-semibold">Drop files here</p>
@@ -391,7 +390,7 @@ export function KnowledgeView() {
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button className="bg-nova hover:bg-nova/90 text-nova-foreground"><Plus className="w-4 h-4 mr-2" />Add Knowledge</Button>
+              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground"><Plus className="w-4 h-4 mr-2" />Add Knowledge</Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>Add to Knowledge Base</DialogTitle></DialogHeader>
@@ -402,7 +401,7 @@ export function KnowledgeView() {
                   <Input ref={fileRef} type="file" accept=".txt,.md,.csv,.json,.pdf" onChange={handleFileUpload} />
                 </div>
                 <div className="space-y-2"><Label>Or paste content</Label><Textarea placeholder="Paste text content..." value={content} onChange={(e) => setContent(e.target.value)} rows={4} /></div>
-                <Button onClick={create} disabled={creating || !name.trim()} className="w-full bg-nova hover:bg-nova/90 text-nova-foreground">
+                <Button onClick={create} disabled={creating || !name.trim()} className="w-full bg-bh hover:bg-bh/90 text-bh-foreground">
                   {creating ? 'Adding...' : 'Add Knowledge'}
                 </Button>
               </div>
@@ -413,15 +412,15 @@ export function KnowledgeView() {
         {/* Stats Bar */}
         <div className="flex flex-wrap items-center gap-3">
           <Badge variant="outline" className="text-xs gap-1.5 px-3 py-1.5 bg-muted/50">
-            <Database className="w-3.5 h-3.5 text-nova" />
+            <Database className="w-3.5 h-3.5 text-bh" />
             {totalDocs} {totalDocs === 1 ? 'base' : 'bases'}
           </Badge>
           <Badge variant="outline" className="text-xs gap-1.5 px-3 py-1.5 bg-muted/50">
-            <FileStack className="w-3.5 h-3.5 text-nova" />
+            <FileStack className="w-3.5 h-3.5 text-bh" />
             {totalDocs} {totalDocs === 1 ? 'document' : 'documents'}
           </Badge>
           <Badge variant="outline" className="text-xs gap-1.5 px-3 py-1.5 bg-muted/50">
-            <Clock className="w-3.5 h-3.5 text-nova" />
+            <Clock className="w-3.5 h-3.5 text-bh" />
             Last updated {lastUpdated}
           </Badge>
         </div>
@@ -433,8 +432,8 @@ export function KnowledgeView() {
           transition={{ delay: 0.05 }}
           className={`relative rounded-xl border-2 border-dashed p-8 text-center transition-all cursor-pointer ${
             isDragging
-              ? 'border-nova bg-nova/5'
-              : 'border-border/50 hover:border-nova/40 hover:bg-muted/30'
+              ? 'border-bh bg-bh/5'
+              : 'border-border/50 hover:border-bh/40 hover:bg-muted/30'
           }`}
           onClick={() => fileRef.current?.click()}
         >
@@ -484,9 +483,9 @@ export function KnowledgeView() {
           >
             {/* CSS Art - brain-like overlapping circles */}
             <div className="relative w-[120px] h-[120px] mb-6">
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-20 h-20 rounded-full bg-nova/10 border border-nova/15" />
-              <div className="absolute bottom-2 left-4 w-14 h-14 rounded-full bg-nova/5 border border-nova/10" />
-              <div className="absolute bottom-2 right-4 w-14 h-14 rounded-full bg-nova/5 border border-nova/10" />
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-20 h-20 rounded-full bg-bh/10 border border-bh/15" />
+              <div className="absolute bottom-2 left-4 w-14 h-14 rounded-full bg-bh/5 border border-bh/10" />
+              <div className="absolute bottom-2 right-4 w-14 h-14 rounded-full bg-bh/5 border border-bh/10" />
             </div>
             <h3 className="text-lg font-semibold mb-2">Build your knowledge base</h3>
             <p className="text-sm text-muted-foreground max-w-md mb-6">Upload documents to give AI context about your business, products, or research</p>
@@ -551,7 +550,7 @@ export function KnowledgeView() {
             {/* Panel Header */}
             <div className="p-4 border-b border-border flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg nova-gradient flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bh-gradient flex items-center justify-center">
                   <MessageSquare className="w-4 h-4 text-white" />
                 </div>
                 <div>
@@ -571,7 +570,7 @@ export function KnowledgeView() {
                   <div key={i} className={msg.role === 'user' ? 'ml-auto max-w-[85%]' : 'max-w-[90%]'}>
                     <div className={`rounded-lg px-3 py-2 text-sm ${
                       msg.role === 'user'
-                        ? 'bg-nova text-nova-foreground ml-auto'
+                        ? 'bg-bh text-bh-foreground ml-auto'
                         : 'bg-muted'
                     }`}>
                       {msg.content}
@@ -601,7 +600,7 @@ export function KnowledgeView() {
                 onKeyDown={(e) => e.key === 'Enter' && floatingChatSend()}
                 className="flex-1 text-sm"
               />
-              <Button size="icon" className="bg-nova hover:bg-nova/90 text-nova-foreground shrink-0" onClick={floatingChatSend} disabled={floatingChatting || !floatingChatQuery.trim()}>
+              <Button size="icon" className="bg-bh hover:bg-bh/90 text-bh-foreground shrink-0" onClick={floatingChatSend} disabled={floatingChatting || !floatingChatQuery.trim()}>
                 {floatingChatting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               </Button>
             </div>
@@ -618,7 +617,7 @@ export function KnowledgeView() {
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => setFloatingChatOpen(true)}
-          className="fixed bottom-6 right-6 w-14 h-14 rounded-full nova-gradient shadow-lg flex items-center justify-center z-50"
+          className="fixed bottom-6 right-6 w-14 h-14 rounded-full bh-gradient shadow-lg flex items-center justify-center z-50"
         >
           <MessageSquare className="w-6 h-6 text-white" />
         </motion.button>

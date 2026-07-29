@@ -1,8 +1,9 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAppStore } from '@/lib/store';
-import { DOCUMENT_TYPES } from '@/lib/types';
+import { PAGE_TYPES } from '@/lib/types';
 import type { Document } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,21 +61,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import ReactMarkdown from 'react-markdown';
-
-function authHeaders() { return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` }; }
-
-const DOCUMENT_TEMPLATES = [
-  { id: 'blog', label: 'Blog Post', icon: PenLine, color: 'text-purple-500', description: 'Engaging blog article with headings, intro, body, and conclusion' },
-  { id: 'meeting-notes', label: 'Meeting Notes', icon: FileSignature, color: 'text-nova', description: 'Structured meeting notes with attendees, agenda, action items' },
-  { id: 'technical-spec', label: 'Technical Spec', icon: Code, color: 'text-amber-500', description: 'Technical specification document with requirements and architecture' },
-  { id: 'email', label: 'Email', icon: Mail, color: 'text-blue-500', description: 'Professional email template for various purposes' },
-  { id: 'report', label: 'Report', icon: BarChart3, color: 'text-emerald-500', description: 'Comprehensive report with executive summary and findings' },
-  { id: 'proposal', label: 'Proposal', icon: Presentation, color: 'text-rose-500', description: 'Project or business proposal with problem, solution, and timeline' },
-  { id: 'contract', label: 'Contract', icon: ScrollText, color: 'text-orange-500', description: 'Legal contract template with parties, terms, and clauses' },
-  { id: 'resume', label: 'Resume', icon: User, color: 'text-teal-500', description: 'Professional resume template for job applications' },
-  { id: 'guide', label: 'User Guide', icon: BookOpen, color: 'text-indigo-500', description: 'Step-by-step user guide or tutorial document' },
-  { id: 'business-plan', label: 'Business Plan', icon: Briefcase, color: 'text-violet-500', description: 'Business plan with market analysis, strategy, and projections' },
-];
 
 // Quick-start templates for the template selector dialog
 const QUICK_TEMPLATES = [
@@ -244,7 +230,7 @@ function ToolbarButton({ icon: Icon, label, onClick, active }: { icon: typeof Bo
       onClick={onClick}
       title={label}
       className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors ${
-        active ? 'bg-nova/10 text-nova' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+        active ? 'bg-bh/10 text-bh' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
       }`}
     >
       <Icon className="w-4 h-4" />
@@ -279,7 +265,7 @@ function estimateReadingTime(wordCount: number): string {
   return `${minutes} min read`;
 }
 
-export function DocumentsView() {
+export function PagesView() {
   const [docs, setDocs] = useState<Document[]>([]);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -303,7 +289,7 @@ export function DocumentsView() {
   const [activeFilter, setActiveFilter] = useState('all');
 
   const loadDocs = () => {
-    fetch('/api/documents', { headers: authHeaders() }).then((r) => r.json()).then(setDocs).catch(() => {});
+    fetch('/api/pages', { headers: authHeaders() }).then((r) => r.json()).then(setDocs).catch(() => {});
   };
 
   useEffect(() => { loadDocs(); }, []);
@@ -318,7 +304,7 @@ export function DocumentsView() {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(async () => {
         try {
-          await fetch(`/api/documents/${selectedDoc.id}`, {
+          await fetch(`/api/pages/${selectedDoc.id}`, {
             method: 'PUT',
             headers: authHeaders(),
             body: JSON.stringify({ content: selectedDoc.content }),
@@ -350,7 +336,7 @@ export function DocumentsView() {
     if (!title.trim()) return;
     setGenerating(true);
     try {
-      const res = await fetch('/api/documents', {
+      const res = await fetch('/api/pages', {
         method: 'POST', headers: authHeaders(),
         body: JSON.stringify({ title, type }),
       });
@@ -358,7 +344,7 @@ export function DocumentsView() {
       const doc = await res.json();
       setSelectedDoc(doc);
 
-      const templateInfo = DOCUMENT_TEMPLATES.find(t => t.id === type);
+      const templateInfo = PAGE_TEMPLATES.find(t => t.id === type);
       const userPrompt = prompt || `Write a professional ${templateInfo?.label || type} titled "${title}". ${templateInfo?.description || ''}`;
       const aiRes = await fetch('/api/ai/chat', {
         method: 'POST', headers: authHeaders(),
@@ -373,7 +359,7 @@ export function DocumentsView() {
       if (!aiRes.ok) { toast.error('Failed to generate'); return; }
       const data = await aiRes.json();
       const content = data.content || JSON.stringify(data);
-      const updated = await fetch(`/api/documents/${doc.id}`, {
+      const updated = await fetch(`/api/pages/${doc.id}`, {
         method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content, status: 'completed' }),
       }).then((r) => r.json());
 
@@ -401,7 +387,7 @@ export function DocumentsView() {
             : 'article';
 
     try {
-      const res = await fetch('/api/documents', {
+      const res = await fetch('/api/pages', {
         method: 'POST', headers: authHeaders(),
         body: JSON.stringify({ title: docTitle, type: docType }),
       });
@@ -409,7 +395,7 @@ export function DocumentsView() {
       const doc = await res.json();
 
       if (template.content) {
-        const updated = await fetch(`/api/documents/${doc.id}`, {
+        const updated = await fetch(`/api/pages/${doc.id}`, {
           method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content: template.content, status: 'completed' }),
         }).then((r) => r.json());
         setSelectedDoc(updated);
@@ -430,7 +416,7 @@ export function DocumentsView() {
 
   const saveDoc = async () => {
     if (!selectedDoc) return;
-    const updated = await fetch(`/api/documents/${selectedDoc.id}`, {
+    const updated = await fetch(`/api/pages/${selectedDoc.id}`, {
       method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content: selectedDoc.content }),
     }).then((r) => r.json());
     setSelectedDoc(updated);
@@ -442,7 +428,7 @@ export function DocumentsView() {
   };
 
   const deleteDoc = async (id: string) => {
-    await fetch(`/api/documents/${id}`, { method: 'DELETE', headers: authHeaders() });
+    await fetch(`/api/pages/${id}`, { method: 'DELETE', headers: authHeaders() });
     if (selectedDoc?.id === id) { setSelectedDoc(null); }
     loadDocs();
     toast.success('Deleted');
@@ -478,7 +464,7 @@ export function DocumentsView() {
     : docs.filter((d) => d.type === activeFilter);
 
   if (selectedDoc) {
-    const templateInfo = DOCUMENT_TEMPLATES.find(t => t.id === selectedDoc.type);
+    const templateInfo = PAGE_TEMPLATES.find(t => t.id === selectedDoc.type);
     const TemplateIcon = templateInfo?.icon || FileText;
     return (
       <div className="flex-1 flex flex-col h-screen overflow-hidden">
@@ -530,7 +516,7 @@ export function DocumentsView() {
                 </Button>
               )}
               {editing ? (
-                <Button size="sm" className="bg-nova hover:bg-nova/90 text-nova-foreground" onClick={saveDoc}>Save</Button>
+                <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={saveDoc}>Save</Button>
               ) : (
                 <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>
               )}
@@ -620,7 +606,7 @@ export function DocumentsView() {
             <div className={`max-w-3xl mx-auto p-6 ${showToc && headings.length > 0 ? 'lg:max-w-none lg:pl-6' : ''}`}>
               {editing ? (
                 previewMode ? (
-                  <div className="prose-nova">{selectedDoc.content ? <ReactMarkdown>{selectedDoc.content}</ReactMarkdown> : <p className="text-muted-foreground">Empty document</p>}</div>
+                  <div className="prose-bh">{selectedDoc.content ? <ReactMarkdown>{selectedDoc.content}</ReactMarkdown> : <p className="text-muted-foreground">Empty document</p>}</div>
                 ) : (
                   <Textarea
                     value={selectedDoc.content}
@@ -630,7 +616,7 @@ export function DocumentsView() {
                   />
                 )
               ) : (
-                <div className="prose-nova">{selectedDoc.content ? <ReactMarkdown>{selectedDoc.content}</ReactMarkdown> : <p className="text-muted-foreground">Empty document</p>}</div>
+                <div className="prose-bh">{selectedDoc.content ? <ReactMarkdown>{selectedDoc.content}</ReactMarkdown> : <p className="text-muted-foreground">Empty document</p>}</div>
               )}
             </div>
           </ScrollArea>
@@ -654,7 +640,7 @@ export function DocumentsView() {
             )}
           </div>
           <div className="flex items-center gap-3">
-            {editing && <span className="text-nova">Editing</span>}
+            {editing && <span className="text-bh">Editing</span>}
             <span>{new Date(selectedDoc.updatedAt).toLocaleDateString()}</span>
           </div>
         </div>
@@ -690,12 +676,12 @@ export function DocumentsView() {
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
                         onClick={() => createFromTemplate(template.id)}
-                        className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all hover:border-nova/50 hover:bg-nova/5 ${
+                        className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all hover:border-bh/50 hover:bg-bh/5 ${
                           template.id === 'blank' ? 'border-dashed border-border/50' : 'border-border/50'
                         }`}
                       >
                         <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                          <TIcon className="w-5 h-5 text-nova" />
+                          <TIcon className="w-5 h-5 text-bh" />
                         </div>
                         <div>
                           <p className="text-sm font-semibold">{template.label}</p>
@@ -710,7 +696,7 @@ export function DocumentsView() {
 
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
-                <Button className="bg-nova hover:bg-nova/90 text-nova-foreground"><Sparkles className="w-4 h-4 mr-2" />Generate</Button>
+                <Button className="bg-bh hover:bg-bh/90 text-bh-foreground"><Sparkles className="w-4 h-4 mr-2" />Generate</Button>
               </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                 <DialogHeader>
@@ -721,7 +707,7 @@ export function DocumentsView() {
                   <div>
                     <Label className="text-sm font-medium mb-3 block">Choose a Template</Label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {DOCUMENT_TEMPLATES.map((template) => {
+                      {PAGE_TEMPLATES.map((template) => {
                         const isSelected = type === template.id;
                         return (
                           <button
@@ -729,17 +715,17 @@ export function DocumentsView() {
                             onClick={() => setType(template.id)}
                             className={`relative flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all ${
                               isSelected
-                                ? 'border-nova/50 bg-nova/5 ring-1 ring-nova/30'
+                                ? 'border-bh/50 bg-bh/5 ring-1 ring-bh/30'
                                 : 'border-border/50 hover:border-border hover:bg-accent/50'
                             }`}
                           >
                             <div className="flex items-center gap-2">
-                              <template.icon className={`w-4 h-4 ${isSelected ? 'text-nova' : template.color}`} />
-                              <span className={`text-xs font-medium ${isSelected ? 'text-nova' : ''}`}>{template.label}</span>
+                              <template.icon className={`w-4 h-4 ${isSelected ? 'text-bh' : template.color}`} />
+                              <span className={`text-xs font-medium ${isSelected ? 'text-bh' : ''}`}>{template.label}</span>
                             </div>
                             <p className="text-[10px] text-muted-foreground line-clamp-2 leading-relaxed">{template.description}</p>
                             {isSelected && (
-                              <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-nova" />
+                              <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-bh" />
                             )}
                           </button>
                         );
@@ -749,7 +735,7 @@ export function DocumentsView() {
 
                   <div className="space-y-2"><Label>Title</Label><Input placeholder="Document title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
                   <div className="space-y-2"><Label>Custom Prompt (optional)</Label><Textarea placeholder="Add specific instructions for the AI..." value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} /></div>
-                  <Button onClick={generateDocument} disabled={generating || !title.trim()} className="w-full bg-nova hover:bg-nova/90 text-nova-foreground">
+                  <Button onClick={generateDocument} disabled={generating || !title.trim()} className="w-full bg-bh hover:bg-bh/90 text-bh-foreground">
                     {generating ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Generating...</> : <><Sparkles className="w-4 h-4 mr-2" />Generate with AI</>}
                   </Button>
                 </div>
@@ -766,7 +752,7 @@ export function DocumentsView() {
               onClick={() => setActiveFilter(pill.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
                 activeFilter === pill.id
-                  ? 'bg-nova text-nova-foreground'
+                  ? 'bg-bh text-bh-foreground'
                   : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
@@ -787,20 +773,20 @@ export function DocumentsView() {
             >
               {/* CSS Art - 3 overlapping document shapes */}
               <div className="relative w-[120px] h-[120px] mb-6">
-                <div className="absolute bottom-0 left-0 w-16 h-20 rounded-xl bg-nova/[0.03] border border-nova/10 -rotate-3" />
-                <div className="absolute bottom-1 right-2 w-16 h-20 rounded-xl bg-nova/5 border border-nova/10 rotate-2" />
-                <div className="absolute top-0 left-5 w-16 h-20 rounded-xl bg-nova/10 border border-nova/15 -rotate-1">
+                <div className="absolute bottom-0 left-0 w-16 h-20 rounded-xl bg-bh/[0.03] border border-bh/10 -rotate-3" />
+                <div className="absolute bottom-1 right-2 w-16 h-20 rounded-xl bg-bh/5 border border-bh/10 rotate-2" />
+                <div className="absolute top-0 left-5 w-16 h-20 rounded-xl bg-bh/10 border border-bh/15 -rotate-1">
                   <div className="flex flex-col gap-1 px-3 pt-4">
-                    <div className="h-1.5 w-8 rounded bg-nova/20" />
-                    <div className="h-1.5 w-10 rounded bg-nova/15" />
-                    <div className="h-1.5 w-6 rounded bg-nova/10" />
+                    <div className="h-1.5 w-8 rounded bg-bh/20" />
+                    <div className="h-1.5 w-10 rounded bg-bh/15" />
+                    <div className="h-1.5 w-6 rounded bg-bh/10" />
                   </div>
                 </div>
               </div>
               <h3 className="text-lg font-semibold mb-2">Your first document awaits</h3>
               <p className="text-sm text-muted-foreground max-w-md mb-6">Create articles, blogs, reports, and more with AI assistance</p>
               <div className="flex items-center gap-3">
-                <Button onClick={() => createFromTemplate('blank')} className="bg-nova hover:bg-nova/90 text-nova-foreground h-10 px-6">
+                <Button onClick={() => createFromTemplate('blank')} className="bg-bh hover:bg-bh/90 text-bh-foreground h-10 px-6">
                   <Plus className="w-4 h-4 mr-2" />Start Writing
                 </Button>
                 <Button variant="outline" className="h-10 px-6" onClick={() => setTemplateDialogOpen(true)}>
@@ -818,9 +804,9 @@ export function DocumentsView() {
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredDocs.map((doc, i) => {
-              const templateInfo = DOCUMENT_TEMPLATES.find(t => t.id === doc.type);
+              const templateInfo = PAGE_TEMPLATES.find(t => t.id === doc.type);
               const DocIcon = templateInfo?.icon || FileText;
-              const docColor = templateInfo?.color || 'text-nova';
+              const docColor = templateInfo?.color || 'text-bh';
               return (
                 <motion.div key={doc.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
                   <Card className="border-border/50 hover:border-border transition-colors cursor-pointer group" onClick={() => setSelectedDoc(doc)}>

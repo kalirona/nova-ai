@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useCallback } from 'react';
 import { useAppStore } from '@/lib/store';
@@ -19,9 +20,6 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 
-function authHeaders() { return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` }; }
-
-// Aspect ratio options
 const ASPECT_RATIOS = [
   { id: '1:1', label: '1:1', width: 1024, height: 1024, shape: 'square' as const },
   { id: '16:9', label: '16:9', width: 1024, height: 576, shape: 'wide' as const },
@@ -67,7 +65,7 @@ function ShimmerProgress() {
     >
       <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
         <motion.div
-          className="h-full rounded-full bg-gradient-to-r from-nova/40 via-nova to-nova/40"
+          className="h-full rounded-full bg-gradient-to-r from-bh/40 via-bh to-bh/40"
           initial={{ width: '0%' }}
           animate={{ width: '100%' }}
           transition={{ duration: 12, ease: 'linear' }}
@@ -83,7 +81,7 @@ function ShimmerProgress() {
           animate={{ rotate: 360 }}
           transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
         >
-          <Sparkles className="w-3 h-3 text-nova" />
+          <Sparkles className="w-3 h-3 text-bh" />
         </motion.div>
         <span>Creating your masterpiece...</span>
       </div>
@@ -106,11 +104,11 @@ function EmptyGallery({ onPromptFill }: { onPromptFill: (p: string) => void }) {
     >
       {/* CSS Art - 3 overlapping image frames */}
       <div className="relative w-[120px] h-[120px] mb-6">
-        <div className="absolute bottom-0 left-0 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/[0.03] -rotate-6" />
-        <div className="absolute bottom-1 right-0 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/5 rotate-3" />
-        <div className="absolute top-0 left-5 w-16 h-16 rounded-lg border-2 border-nova/20 bg-nova/10 rotate-1">
+        <div className="absolute bottom-0 left-0 w-16 h-16 rounded-lg border-2 border-bh/20 bg-bh/[0.03] -rotate-6" />
+        <div className="absolute bottom-1 right-0 w-16 h-16 rounded-lg border-2 border-bh/20 bg-bh/5 rotate-3" />
+        <div className="absolute top-0 left-5 w-16 h-16 rounded-lg border-2 border-bh/20 bg-bh/10 rotate-1">
           <div className="flex items-center justify-center h-full">
-            <ImageIcon className="w-5 h-5 text-nova/30" />
+            <ImageIcon className="w-5 h-5 text-bh/30" />
           </div>
         </div>
       </div>
@@ -121,7 +119,7 @@ function EmptyGallery({ onPromptFill }: { onPromptFill: (p: string) => void }) {
           <button
             key={item.label}
             onClick={() => onPromptFill(item.prompt)}
-            className="rounded-lg border border-border/50 px-3 py-2 text-xs hover:bg-nova/10 hover:border-nova/30 cursor-pointer transition-all flex items-center gap-1.5"
+            className="rounded-lg border border-border/50 px-3 py-2 text-xs hover:bg-bh/10 hover:border-bh/30 cursor-pointer transition-all flex items-center gap-1.5"
           >
             {item.icon}
             <span>{item.label}</span>
@@ -139,25 +137,25 @@ function AspectRatioButton({ ratio, selected, onClick }: { ratio: typeof ASPECT_
       onClick={onClick}
       className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border transition-all ${
         selected
-          ? 'border-nova bg-nova/10 shadow-sm shadow-nova/10'
+          ? 'border-bh bg-bh/10 shadow-sm shadow-bh/10'
           : 'border-border/50 hover:border-border bg-background'
       }`}
     >
       <div className="flex items-center justify-center w-8 h-8">
         {ratio.shape === 'square' && (
-          <div className="w-5 h-5 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+          <div className="w-5 h-5 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--bh)' : 'currentColor' }} />
         )}
         {ratio.shape === 'wide' && (
-          <div className="w-7 h-4 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+          <div className="w-7 h-4 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--bh)' : 'currentColor' }} />
         )}
         {ratio.shape === 'tall' && (
-          <div className="w-4 h-6 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+          <div className="w-4 h-6 rounded-sm border-2 border-current" style={{ color: selected ? 'var(--bh)' : 'currentColor' }} />
         )}
         {ratio.shape === 'landscape' && (
-          <div className="w-6 h-[18px] rounded-sm border-2 border-current" style={{ color: selected ? 'var(--nova)' : 'currentColor' }} />
+          <div className="w-6 h-[18px] rounded-sm border-2 border-current" style={{ color: selected ? 'var(--bh)' : 'currentColor' }} />
         )}
       </div>
-      <span className={`text-[10px] font-medium ${selected ? 'text-nova' : 'text-muted-foreground'}`}>{ratio.label}</span>
+      <span className={`text-[10px] font-medium ${selected ? 'text-bh' : 'text-muted-foreground'}`}>{ratio.label}</span>
     </button>
   );
 }
@@ -172,7 +170,7 @@ function ImageDetailsPanel({ image, onClose }: { image: GeneratedImage; onClose:
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `nova-${image.id.slice(0, 8)}.png`;
+      a.download = `bh-${image.id.slice(0, 8)}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -194,7 +192,7 @@ function ImageDetailsPanel({ image, onClose }: { image: GeneratedImage; onClose:
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-border">
         <h3 className="font-semibold text-sm flex items-center gap-2">
-          <Info className="w-4 h-4 text-nova" />
+          <Info className="w-4 h-4 text-bh" />
           Image Details
         </h3>
         <Button variant="ghost" size="icon" className="w-7 h-7" onClick={onClose}>
@@ -218,7 +216,7 @@ function ImageDetailsPanel({ image, onClose }: { image: GeneratedImage; onClose:
           {/* Download button */}
           <Button
             onClick={downloadImage}
-            className="w-full bg-nova hover:bg-nova/90 text-nova-foreground"
+            className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
             disabled={!image.url}
           >
             <Download className="w-4 h-4 mr-2" />
@@ -276,7 +274,7 @@ function ImageDetailsPanel({ image, onClose }: { image: GeneratedImage; onClose:
   );
 }
 
-export function ImagesView() {
+export function MediaView() {
   const { user } = useAppStore();
   const [images, setImages] = useState<GeneratedImage[]>([]);
   const [prompt, setPrompt] = useState('');
@@ -303,14 +301,14 @@ export function ImagesView() {
   const currentRatio = ASPECT_RATIOS.find((r) => r.id === aspectRatio) || ASPECT_RATIOS[0];
 
   const load = () => {
-    fetch('/api/images', { headers: authHeaders() }).then((r) => r.json()).then(setImages).catch(() => {});
+    fetch('/api/media', { headers: authHeaders() }).then((r) => r.json()).then(setImages).catch(() => {});
   };
 
   useEffect(() => { load(); }, []);
 
   const generateSingle = useCallback(async (promptText: string, styleName: string, w: number, h: number): Promise<GeneratedImage | null> => {
     try {
-      const res = await fetch('/api/images', {
+      const res = await fetch('/api/media', {
         method: 'POST', headers: authHeaders(),
         body: JSON.stringify({ prompt: promptText, style: styleName, width: w, height: h }),
       });
@@ -366,7 +364,7 @@ export function ImagesView() {
   };
 
   const deleteImage = async (id: string) => {
-    await fetch('/api/images', { method: 'DELETE', headers: authHeaders(), body: JSON.stringify({ id }) });
+    await fetch('/api/media', { method: 'DELETE', headers: authHeaders(), body: JSON.stringify({ id }) });
     setImages((prev) => prev.filter((i) => i.id !== id));
     if (selectedImage?.id === id) setSelectedImage(null);
     toast.success('Deleted');
@@ -388,7 +386,7 @@ export function ImagesView() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `nova-${image.id.slice(0, 8)}.png`;
+      a.download = `bh-${image.id.slice(0, 8)}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -405,7 +403,7 @@ export function ImagesView() {
       <div className="w-full lg:w-80 border-r border-border p-4 flex flex-col gap-4 shrink-0 overflow-y-auto">
         <div>
           <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-            <Wand2 className="w-4 h-4 text-nova" />
+            <Wand2 className="w-4 h-4 text-bh" />
             Generate Image
           </h3>
           <div className="space-y-3">
@@ -461,7 +459,7 @@ export function ImagesView() {
                     onClick={() => { setImageWidth(preset.width); setImageHeight(preset.height); }}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-all flex items-center gap-1 ${
                       isPresetActive(preset)
-                        ? 'bg-nova/10 border-nova/30 text-nova'
+                        ? 'bg-bh/10 border-bh/30 text-bh'
                         : 'border-border/50 text-muted-foreground hover:border-border hover:text-foreground'
                     }`}
                   >
@@ -510,7 +508,7 @@ export function ImagesView() {
             {generating && <ShimmerProgress />}
 
             <div className="space-y-2">
-              <Button onClick={generate} disabled={generating || !prompt.trim()} className="w-full bg-nova hover:bg-nova/90 text-nova-foreground">
+              <Button onClick={generate} disabled={generating || !prompt.trim()} className="w-full bg-bh hover:bg-bh/90 text-bh-foreground">
                 {generating ? (
                   <><Loader2 className="w-4 h-4 animate-spin mr-2" />Generating...</>
                 ) : (
@@ -521,12 +519,12 @@ export function ImagesView() {
                 onClick={batchGenerate}
                 disabled={generating || !prompt.trim()}
                 variant="outline"
-                className="w-full text-sm border-border/50 hover:border-nova/30"
+                className="w-full text-sm border-border/50 hover:border-bh/30"
               >
                 {generating ? (
                   <><Loader2 className="w-4 h-4 animate-spin mr-2" />Generating...</>
                 ) : (
-                  <><Layers className="w-4 h-4 mr-2 text-nova" />Generate 4 Variations (20 credits)</>
+                  <><Layers className="w-4 h-4 mr-2 text-bh" />Generate 4 Variations (20 credits)</>
                 )}
               </Button>
             </div>
@@ -551,7 +549,7 @@ export function ImagesView() {
               {images.map((img, i) => (
                 <motion.div key={img.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}>
                   <Card
-                    className={`border-border/50 overflow-hidden group cursor-pointer hover:border-border hover:shadow-lg hover:scale-[1.02] transition-all duration-200 ${favoriteImages.has(img.id) ? 'ring-2 ring-nova/30' : ''}`}
+                    className={`border-border/50 overflow-hidden group cursor-pointer hover:border-border hover:shadow-lg hover:scale-[1.02] transition-all duration-200 ${favoriteImages.has(img.id) ? 'ring-2 ring-bh/30' : ''}`}
                     onClick={() => setSelectedImage(img)}
                   >
                     <div className="aspect-square bg-muted flex items-center justify-center relative">

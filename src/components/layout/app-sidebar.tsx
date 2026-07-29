@@ -9,9 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-  LayoutDashboard, MessageSquare, FolderKanban, FileText, Search,
-  Brain, Image, Video, Bot, Workflow, Store, CreditCard, Key,
-  Settings, HelpCircle, Sparkles, LogOut, Moon, Sun, ChevronLeft, Zap,
+  LayoutDashboard, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
+  CreditCard, Settings, HelpCircle, Sparkles, LogOut, Moon, Sun, ChevronLeft, Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useTheme } from 'next-themes';
@@ -20,16 +19,14 @@ import { toast } from 'sonner';
 type Section = typeof SIDEBAR_SECTIONS[number]['id'] | typeof BOTTOM_SECTIONS[number]['id'];
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  LayoutDashboard, MessageSquare, FolderKanban, FileText, Search,
-  Brain, Image, Video, Bot, Workflow, Store, CreditCard, Key,
-  Settings, HelpCircle,
+  LayoutDashboard, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
+  CreditCard, Settings, HelpCircle,
 };
 
 const SECTION_GROUPS: Array<{ label?: string; items: readonly string[] }> = [
-  { items: ['dashboard', 'chat'] },
-  { label: 'WORKSPACE', items: ['projects', 'documents', 'research', 'knowledge'] },
-  { label: 'CREATIVE', items: ['images', 'videos'] },
-  { label: 'PLATFORM', items: ['agents', 'workflows', 'marketplace'] },
+  { items: ['dashboard', 'assistant'] },
+  { label: 'BUSINESS', items: ['businesses', 'pages', 'knowledge'] },
+  { label: 'CONTENT', items: ['media', 'chatbots'] },
 ];
 
 const RING_MASK_STYLE = {
@@ -50,7 +47,7 @@ function LogoIcon() {
         animate={{ rotate: 360 }}
         transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
       />
-      <div className="relative w-7 h-7 rounded-lg nova-gradient flex items-center justify-center nova-glow-sm transition-transform duration-200 group-hover/logo:scale-105">
+      <div className="relative w-7 h-7 rounded-lg bh-gradient flex items-center justify-center bh-glow-sm transition-transform duration-200 group-hover/logo:scale-105">
         <Sparkles className="w-3.5 h-3.5 text-white" />
       </div>
     </div>
@@ -62,18 +59,17 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
-  const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace, currentChats, projects } = useAppStore();
+  const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace, currentThreads, businesses } = useAppStore();
   const { theme, setTheme } = useTheme();
   const can = usePermission();
   const canBilling = can('billing:read');
-  const canApiKeys = can('apikey:read');
 
   const handleLogout = async () => {
-    const token = localStorage.getItem('nova_token');
+    const token = localStorage.getItem('bh_token');
     if (token) {
       try { await fetch('/api/auth/logout', { method: 'POST', headers: { authorization: `Bearer ${token}` } }); } catch {}
     }
-    localStorage.removeItem('nova_token');
+    localStorage.removeItem('bh_token');
     setUser(null);
     setWorkspace(null);
     setView('auth');
@@ -93,7 +89,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         onClick={() => setCurrentSection(section.id as Section)}
         className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 group relative overflow-hidden
           ${isActive
-            ? 'text-nova font-semibold'
+            ? 'text-bh font-semibold'
             : 'text-muted-foreground hover:text-foreground'
           }
           ${collapsed ? 'justify-center px-2' : ''}
@@ -103,7 +99,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         {isActive && (
           <motion.div
             layoutId="sidebar-active"
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-nova z-20"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-bh z-20"
             style={{ boxShadow: '0 0 8px oklch(0.696 0.17 162.48 / 0.4)' }}
             transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
           />
@@ -113,32 +109,24 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           <span className="absolute inset-y-0 left-0 w-full -translate-x-full group-hover:translate-x-0 transition-transform duration-200 ease-out bg-accent/50" />
         )}
 
-        <Icon className={`w-4 h-4 shrink-0 relative z-10 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-nova' : ''}`} />
+        <Icon className={`w-4 h-4 shrink-0 relative z-10 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-bh' : ''}`} />
         {!collapsed && (
           <>
             <span className={`relative z-10 truncate ${isActive ? 'font-semibold' : ''}`}>{section.label}</span>
-            {section.id === 'chat' && currentChats.length > 0 && (
+            {section.id === 'assistant' && currentThreads.length > 0 && (
               <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10">
-                {currentChats.length}
+                {currentThreads.length}
               </Badge>
             )}
-            {section.id === 'projects' && projects.length > 0 && (
+            {section.id === 'businesses' && businesses.length > 0 && (
               <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10">
-                {projects.length}
-              </Badge>
-            )}
-            {section.id === 'workflows' && (
-              <Badge className="ml-auto text-[9px] px-1.5 py-0 h-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 relative z-10 hover:bg-emerald-500/15">
-                New
+                {businesses.length}
               </Badge>
             )}
           </>
         )}
-        {collapsed && section.id === 'chat' && currentChats.length > 0 && (
-          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-nova" />
-        )}
-        {collapsed && section.id === 'workflows' && (
-          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
+        {collapsed && section.id === 'assistant' && currentThreads.length > 0 && (
+          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-bh" />
         )}
       </button>
     );
@@ -175,8 +163,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           <div className="flex items-center gap-2.5">
             <LogoIcon />
             <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-sm tracking-tight">Nova</span>
-              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-nova/10 text-nova leading-none animate-pulse">v2.0</span>
+              <span className="font-semibold text-sm tracking-tight">BusinessHub AI</span>
+              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-bh/10 text-bh leading-none animate-pulse">v0.3</span>
             </div>
           </div>
         ) : (
@@ -214,7 +202,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         </motion.div>
         <div className="h-[2px] w-full rounded-full bg-border/30 overflow-hidden mt-1">
           <motion.div
-            className={`h-full rounded-full ${creditsPercent > 20 ? 'bg-nova' : 'bg-rose-500'}`}
+            className={`h-full rounded-full ${creditsPercent > 20 ? 'bg-bh' : 'bg-rose-500'}`}
             initial={{ width: 0 }}
             animate={{ width: `${creditsPercent}%` }}
             transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -247,7 +235,6 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         <div className="space-y-0.5">
           {BOTTOM_SECTIONS.filter((section) => {
             if (section.id === 'billing') return canBilling;
-            if (section.id === 'api-keys') return canApiKeys;
             return true;
           }).map((section) => (
             <NavItem key={section.id} section={section} isBottom />

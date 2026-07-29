@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useCallback } from 'react';
 import { useAppStore } from '@/lib/store';
@@ -30,8 +31,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-
-function authHeaders() { return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` }; }
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -114,7 +113,7 @@ export function SettingsView() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'nova-data-export.json';
+        a.download = 'bh-data-export.json';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -135,7 +134,7 @@ export function SettingsView() {
     try {
       const res = await fetch('/api/user/delete', { method: 'DELETE', headers: authHeaders() });
       if (res.ok) {
-        localStorage.removeItem('nova_token');
+        localStorage.removeItem('bh_token');
         setUser(null);
         setWorkspace(null);
         setView('auth');
@@ -169,15 +168,15 @@ export function SettingsView() {
                   cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3"
                   strokeDasharray="100 100"
                   strokeDashoffset={`${100 - profileCompletion}`}
-                  className="text-nova"
+                  className="text-bh"
                   transform="rotate(-90 18 18)"
                 />
               </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-nova">{profileCompletion}%</span>
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
             </div>
             <div>
               <p className="text-sm font-semibold">Profile Completion</p>
-              <p className="text-sm font-semibold text-nova">{profileCompletion}%</p>
+              <p className="text-sm font-semibold text-bh">{profileCompletion}%</p>
               <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
             </div>
           </div>
@@ -198,13 +197,13 @@ export function SettingsView() {
                   <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/30" />
                   <circle
                     cx="32" cy="32" r="28" fill="none" strokeWidth="4" strokeLinecap="round"
-                    stroke="var(--nova)"
+                    stroke="var(--bh)"
                     strokeDasharray={`${2 * Math.PI * 28}`}
                     strokeDashoffset={`${2 * Math.PI * 28 * (1 - profileCompletion / 100)}`}
                     className="transition-all duration-500"
                   />
                 </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-nova">{profileCompletion}%</span>
+                <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
               </div>
               <div>
                 <p className="text-sm font-medium">Profile Completion</p>
@@ -220,7 +219,7 @@ export function SettingsView() {
                 aria-label="Change avatar"
               >
                 <Avatar className="w-16 h-16">
-                  <AvatarFallback className="text-lg bg-nova/10 text-nova font-medium">
+                  <AvatarFallback className="text-lg bg-bh/10 text-bh font-medium">
                     {user?.name?.slice(0, 2)?.toUpperCase() || 'U'}
                   </AvatarFallback>
                 </Avatar>
@@ -294,7 +293,7 @@ export function SettingsView() {
 
             {/* Save button (hidden when auto-save is on) */}
             {!autoSave && (
-              <Button onClick={save} disabled={saving || nameOverLimit} className="bg-nova hover:bg-nova/90 text-nova-foreground">
+              <Button onClick={save} disabled={saving || nameOverLimit} className="bg-bh hover:bg-bh/90 text-bh-foreground">
                 {saving ? 'Saving...' : 'Save Changes'}
               </Button>
             )}

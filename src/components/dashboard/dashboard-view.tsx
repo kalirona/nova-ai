@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useAppStore } from '@/lib/store';
@@ -79,7 +80,7 @@ function getActivityIcon(type: string) {
     image: <ImageIcon className="w-3.5 h-3.5 text-rose-500" />,
     agent: <Bot className="w-3.5 h-3.5 text-cyan-500" />,
   };
-  return icons[type] || <Activity className="w-3.5 h-3.5 text-nova" />;
+  return icons[type] || <Activity className="w-3.5 h-3.5 text-bh" />;
 }
 
 function getActivityColor(type: string): string {
@@ -90,7 +91,7 @@ function getActivityColor(type: string): string {
     image: 'bg-rose-500',
     agent: 'bg-cyan-500',
   };
-  return colors[type] || 'bg-nova';
+  return colors[type] || 'bg-bh';
 }
 
 function getActivityBgColor(type: string): string {
@@ -101,7 +102,7 @@ function getActivityBgColor(type: string): string {
     image: 'bg-rose-500/10',
     agent: 'bg-cyan-500/10',
   };
-  return colors[type] || 'bg-nova/10';
+  return colors[type] || 'bg-bh/10';
 }
 
 /* ---------- Animated Counter ---------- */
@@ -153,8 +154,8 @@ function MiniSparkline({ data }: { data: number[] }) {
 
   return (
     <svg width={w} height={h} className="overflow-visible">
-      <polygon points={fillPoints} className="fill-nova/10" />
-      <polyline points={linePoints} className="stroke-nova" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <polygon points={fillPoints} className="fill-bh/10" />
+      <polyline points={linePoints} className="stroke-bh" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -176,7 +177,7 @@ function CreditRing({ used, total }: { used: number; total: number }) {
         />
         <defs>
           <linearGradient id="creditGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="hsl(var(--nova))" />
+            <stop offset="0%" stopColor="hsl(var(--bh))" />
             <stop offset="100%" stopColor="#f59e0b" />
           </linearGradient>
         </defs>
@@ -194,10 +195,10 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function getHeatColor(value: number): string {
   if (value === 0) return 'bg-muted/40';
-  if (value <= 2) return 'bg-nova/20';
-  if (value <= 5) return 'bg-nova/40';
-  if (value <= 8) return 'bg-nova/60';
-  return 'bg-nova';
+  if (value <= 2) return 'bg-bh/20';
+  if (value <= 5) return 'bg-bh/40';
+  if (value <= 8) return 'bg-bh/60';
+  return 'bg-bh';
 }
 
 function WeeklyHeatmap({ stats }: { stats: DashboardStats | null }) {
@@ -277,7 +278,7 @@ function ChecklistItem({ text, done, section, onNavigate }: { text: string; done
       tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
     >
-      <div className={`w-5 h-5 border-2 rounded-full shrink-0 flex items-center justify-center transition-all duration-300 ${checked ? 'border-nova bg-nova' : 'border-muted-foreground/30 group-hover:border-nova'}`}>
+      <div className={`w-5 h-5 border-2 rounded-full shrink-0 flex items-center justify-center transition-all duration-300 ${checked ? 'border-bh bg-bh' : 'border-muted-foreground/30 group-hover:border-bh'}`}>
         <AnimatePresence>
           {checked && (
             <motion.svg
@@ -300,14 +301,12 @@ function ChecklistItem({ text, done, section, onNavigate }: { text: string; done
 
 /* ---------- Main Component ---------- */
 export function DashboardView() {
-  const { user, setCurrentSection, setSelectedChatId, projects, setSelectedProjectId } = useAppStore();
+  const { user, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('nova_token');
-    if (!token) return;
-    fetch('/api/dashboard', { headers: { authorization: `Bearer ${token}` } })
+    fetch('/api/dashboard', { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => {
         setStats(data);
@@ -324,24 +323,24 @@ export function DashboardView() {
   }, [stats]);
 
   const statCards = [
-    { label: 'Projects', value: stats?.totalProjects ?? 0, icon: FolderKanban, gradient: 'from-emerald-500/20 to-emerald-600/5', iconColor: 'text-emerald-500', trend: '+12%', up: true, sparkline: [2, 4, 3, 6, 5, 8, 7], onClick: () => setCurrentSection('projects') },
-    { label: 'AI Chats', value: stats?.totalChats ?? 0, icon: MessageSquare, gradient: 'from-violet-500/20 to-violet-600/5', iconColor: 'text-violet-500', trend: '+8%', up: true, sparkline: [5, 7, 6, 9, 8, 12, 10], onClick: () => setCurrentSection('chat') },
-    { label: 'Documents', value: stats?.totalDocuments ?? 0, icon: FileText, gradient: 'from-amber-500/20 to-amber-600/5', iconColor: 'text-amber-500', trend: '-2%', up: false, sparkline: [8, 6, 7, 5, 6, 4, 5], onClick: () => setCurrentSection('documents') },
-    { label: 'Images', value: stats?.totalImages ?? 0, icon: ImageIcon, gradient: 'from-rose-500/20 to-rose-600/5', iconColor: 'text-rose-500', trend: '+24%', up: true, sparkline: [1, 3, 2, 5, 4, 7, 9], onClick: () => setCurrentSection('images') },
+    { label: 'Businesses', value: stats?.totalProjects ?? 0, icon: FolderKanban, gradient: 'from-emerald-500/20 to-emerald-600/5', iconColor: 'text-emerald-500', trend: '+12%', up: true, sparkline: [2, 4, 3, 6, 5, 8, 7], onClick: () => setCurrentSection('businesses') },
+    { label: 'AI Assistant', value: stats?.totalChats ?? 0, icon: MessageSquare, gradient: 'from-violet-500/20 to-violet-600/5', iconColor: 'text-violet-500', trend: '+8%', up: true, sparkline: [5, 7, 6, 9, 8, 12, 10], onClick: () => setCurrentSection('assistant') },
+    { label: 'Pages', value: stats?.totalDocuments ?? 0, icon: FileText, gradient: 'from-amber-500/20 to-amber-600/5', iconColor: 'text-amber-500', trend: '-2%', up: false, sparkline: [8, 6, 7, 5, 6, 4, 5], onClick: () => setCurrentSection('pages') },
+    { label: 'Media', value: stats?.totalImages ?? 0, icon: ImageIcon, gradient: 'from-rose-500/20 to-rose-600/5', iconColor: 'text-rose-500', trend: '+24%', up: true, sparkline: [1, 3, 2, 5, 4, 7, 9], onClick: () => setCurrentSection('media') },
   ];
 
   const creditsUsed = stats?.creditsUsed ?? 0;
   const creditsTotal = 100;
 
   const quickActionCards = [
-    { label: 'New Chat', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedChatId(null); setCurrentSection('chat'); } },
-    { label: 'Create Document', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('documents') },
-    { label: 'Generate Image', icon: ImageIcon, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('images') },
-    { label: 'Build Agent', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('agents') },
+    { label: 'New Chat', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedThreadId(null); setCurrentSection('assistant'); } },
+    { label: 'Create Page', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('pages') },
+    { label: 'Generate Media', icon: ImageIcon, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('media') },
+    { label: 'Build Chatbot', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('chatbots') },
   ];
 
   const hasActivities = (stats?.recentActivities?.length ?? 0) > 0;
-  const hasProjects = (stats?.totalProjects ?? 0) > 0 || projects.length > 0;
+  const hasProjects = (stats?.totalProjects ?? 0) > 0 || businesses.length > 0;
   const favoriteProjects = stats?.favoriteProjects || [];
 
 
@@ -350,7 +349,7 @@ export function DashboardView() {
       <motion.div variants={container} initial="hidden" animate="show" className="max-w-6xl mx-auto space-y-6">
         {/* Premium Welcome Banner */}
         <motion.div variants={item}>
-          <div className="bg-gradient-to-br from-nova/5 via-teal-500/5 to-emerald-500/5 border border-nova/10 rounded-2xl p-6 relative overflow-hidden">
+          <div className="bg-gradient-to-br from-bh/5 via-teal-500/5 to-emerald-500/5 border border-bh/10 rounded-2xl p-6 relative overflow-hidden">
             {/* Grid Pattern Overlay */}
             <div
               className="absolute inset-0 opacity-[0.03]"
@@ -360,13 +359,13 @@ export function DashboardView() {
               }}
             />
             {/* Decorative Sparkle */}
-            <Sparkles className="absolute top-4 right-4 w-10 h-10 text-nova opacity-20 animate-float" />
+            <Sparkles className="absolute top-4 right-4 w-10 h-10 text-bh opacity-20 animate-float" />
             <div className="relative">
               <div className="flex items-center gap-2 mb-1">
                 <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
                   <span className="gradient-text">{user?.name?.split(' ')[0] || 'User'}</span>
                 </h2>
-                <Sparkles className="w-5 h-5 text-nova animate-pulse-glow" />
+                <Sparkles className="w-5 h-5 text-bh animate-pulse-glow" />
               </div>
               <p className="text-muted-foreground text-sm mt-0.5">
                 {getGreeting()}! {formatDate()}
@@ -388,7 +387,7 @@ export function DashboardView() {
                 whileTap={{ scale: 0.98 }}
               >
                 <Card
-                  className="border-border/50 cursor-pointer group hover:border-nova/30 hover:shadow-md transition-all duration-200"
+                  className="border-border/50 cursor-pointer group hover:border-bh/30 hover:shadow-md transition-all duration-200"
                   onClick={action.onClick}
                   role="button"
                   tabIndex={0}
@@ -398,7 +397,7 @@ export function DashboardView() {
                     <div className={`${action.bg} p-2.5 rounded-xl`}>
                       <action.icon className={`w-4.5 h-4.5 ${action.iconColor}`} />
                     </div>
-                    <span className="text-sm font-medium group-hover:text-nova transition-colors flex-1">{action.label}</span>
+                    <span className="text-sm font-medium group-hover:text-bh transition-colors flex-1">{action.label}</span>
                     <ArrowRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
                   </CardContent>
                 </Card>
@@ -408,7 +407,7 @@ export function DashboardView() {
           <div className="mt-3 flex justify-center">
             <button
               onClick={() => toast.info('Coming soon')}
-              className="text-xs text-muted-foreground hover:text-nova transition-colors flex items-center gap-1 cursor-pointer"
+              className="text-xs text-muted-foreground hover:text-bh transition-colors flex items-center gap-1 cursor-pointer"
             >
               View All <ArrowRight className="w-3 h-3" />
             </button>
@@ -425,7 +424,7 @@ export function DashboardView() {
                   <p className="text-xs text-muted-foreground">This Week</p>
                 </div>
                 <Badge variant="outline" className="text-[10px] font-normal">
-                  <BarChart3 className="w-3 h-3 mr-1 text-nova" />
+                  <BarChart3 className="w-3 h-3 mr-1 text-bh" />
                   {loading ? '...' : `${creditsUsed} credits used`}
                 </Badge>
               </div>
@@ -433,9 +432,9 @@ export function DashboardView() {
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={weeklyUsage} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="novaGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="hsl(var(--nova))" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="hsl(var(--nova))" stopOpacity={0.02} />
+                      <linearGradient id="bhGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="hsl(var(--bh))" stopOpacity={0.3} />
+                        <stop offset="100%" stopColor="hsl(var(--bh))" stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
@@ -463,11 +462,11 @@ export function DashboardView() {
                     <Area
                       type="monotone"
                       dataKey="credits"
-                      stroke="hsl(var(--nova))"
+                      stroke="hsl(var(--bh))"
                       strokeWidth={2.5}
-                      fill="url(#novaGradient)"
-                      dot={{ r: 4, fill: 'hsl(var(--nova))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
-                      activeDot={{ r: 6, fill: 'hsl(var(--nova))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+                      fill="url(#bhGradient)"
+                      dot={{ r: 4, fill: 'hsl(var(--bh))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+                      activeDot={{ r: 6, fill: 'hsl(var(--bh))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -519,11 +518,11 @@ export function DashboardView() {
 
         {/* Credits + Upgrade CTA */}
         <motion.div variants={item}>
-          <Card className="border-nova/20">
+          <Card className="border-bh/20">
             <div className="p-5 flex flex-col sm:flex-row items-center gap-6">
               <div className="flex flex-col items-center gap-3">
                 <CardTitle className="text-sm font-medium flex items-center gap-2 mb-0">
-                  <Zap className="w-4 h-4 text-nova" /> Credits
+                  <Zap className="w-4 h-4 text-bh" /> Credits
                 </CardTitle>
                 <CreditRing used={loading ? 0 : creditsUsed} total={creditsTotal} />
                 <p className="text-xs text-muted-foreground text-center">
@@ -541,7 +540,7 @@ export function DashboardView() {
                   <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Advanced analytics</li>
                 </ul>
                 <Button variant="outline" size="sm" onClick={() => setCurrentSection('billing')}>
-                  <Sparkles className="w-3.5 h-3.5 mr-1.5 text-nova" />
+                  <Sparkles className="w-3.5 h-3.5 mr-1.5 text-bh" />
                   Upgrade plan
                 </Button>
               </div>
@@ -558,7 +557,7 @@ export function DashboardView() {
                   <CardTitle className="text-sm font-medium flex items-center gap-2">
                     <Star className="w-4 h-4 text-amber-500" /> Favorite Projects
                   </CardTitle>
-                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('projects')}>
+                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('businesses')}>
                     View all <ArrowRight className="w-3 h-3 ml-1" />
                   </Button>
                 </div>
@@ -571,8 +570,8 @@ export function DashboardView() {
                       whileHover={{ scale: 1.03, y: -2 }}
                       className="shrink-0 cursor-pointer"
                       onClick={() => {
-                        setSelectedProjectId(project.id);
-                        setCurrentSection('chat');
+                        setSelectedBusinessId(project.id);
+                        setCurrentSection('assistant');
                       }}
                     >
                       <Card className="w-48 border-border/50 hover:border-border transition-colors">
@@ -609,7 +608,7 @@ export function DashboardView() {
             <Card className="border-border/50">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-nova" /> Weekly Activity
+                  <Flame className="w-4 h-4 text-bh" /> Weekly Activity
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -625,7 +624,7 @@ export function DashboardView() {
             <Card className="border-border/50">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Rocket className="w-4 h-4 text-nova" /> Get Started
+                  <Rocket className="w-4 h-4 text-bh" /> Get Started
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -634,25 +633,25 @@ export function DashboardView() {
                     text="Start your first AI chat"
                     done={(stats?.totalChats ?? 0) > 0}
                     section="chat"
-                    onNavigate={() => { setSelectedChatId(null); setCurrentSection('chat'); }}
+                    onNavigate={() => { setSelectedThreadId(null); setCurrentSection('assistant'); }}
                   />
                   <ChecklistItem
                     text="Create a project"
                     done={(stats?.totalProjects ?? 0) > 0}
-                    section="projects"
-                    onNavigate={() => setCurrentSection('projects')}
+                    section="businesses"
+                    onNavigate={() => setCurrentSection('businesses')}
                   />
                   <ChecklistItem
                     text="Write a document"
                     done={(stats?.totalDocuments ?? 0) > 0}
                     section="documents"
-                    onNavigate={() => setCurrentSection('documents')}
+                    onNavigate={() => setCurrentSection('pages')}
                   />
                   <ChecklistItem
                     text="Generate an image"
                     done={(stats?.totalImages ?? 0) > 0}
                     section="images"
-                    onNavigate={() => setCurrentSection('images')}
+                    onNavigate={() => setCurrentSection('media')}
                   />
                 </div>
               </CardContent>
@@ -703,13 +702,13 @@ export function DashboardView() {
                 </div>
               ) : (
                 <div className="text-center py-8">
-                  <Sparkles className="w-8 h-8 text-nova/20 mx-auto mb-3" />
+                  <Sparkles className="w-8 h-8 text-bh/20 mx-auto mb-3" />
                   <p className="text-sm text-muted-foreground">No activity yet. Start by creating a chat!</p>
                   <Button
                     variant="outline"
                     size="sm"
                     className="mt-3 text-xs"
-                    onClick={() => { setSelectedChatId(null); setCurrentSection('chat'); }}
+                    onClick={() => { setSelectedThreadId(null); setCurrentSection('assistant'); }}
                   >
                     <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
                     Start a Chat

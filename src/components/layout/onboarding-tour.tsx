@@ -13,7 +13,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const TOUR_STEPS = [
   {
-    title: 'Welcome to Nova AI!',
+    title: 'Welcome to BusinessHub AI!',
     description: 'Your all-in-one AI workspace. Let\'s take a quick tour of the key features.',
     icon: Rocket,
     highlight: null,
@@ -98,15 +98,15 @@ export function OnboardingTour() {
         className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4"
       >
         <Card className="shadow-xl shadow-black/10 border-border/60 overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-0.5 bg-nova" />
+          <div className="absolute top-0 left-0 right-0 h-0.5 bg-bh" />
           <CardContent className="p-5">
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl nova-gradient flex items-center justify-center shadow-sm">
+                <div className="w-10 h-10 rounded-xl bh-gradient flex items-center justify-center shadow-sm">
                   <Icon className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-medium text-nova uppercase tracking-wider">Step {step + 1} of {TOUR_STEPS.length}</p>
+                  <p className="text-[10px] font-medium text-bh uppercase tracking-wider">Step {step + 1} of {TOUR_STEPS.length}</p>
                   <h3 className="text-sm font-semibold mt-0.5">{current.title}</h3>
                 </div>
               </div>
@@ -121,7 +121,7 @@ export function OnboardingTour() {
                 <button onClick={handleDismiss} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                   Skip tour
                 </button>
-                <Button size="sm" onClick={handleNext} className="h-8 bg-nova hover:bg-nova/90 text-nova-foreground text-xs px-4">
+                <Button size="sm" onClick={handleNext} className="h-8 bg-bh hover:bg-bh/90 text-bh-foreground text-xs px-4">
                   {isLast ? 'Get Started' : 'Next'}
                   <ChevronRight className="w-3.5 h-3.5 ml-1" />
                 </Button>

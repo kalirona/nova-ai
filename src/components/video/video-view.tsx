@@ -136,9 +136,9 @@ function TimelineScrubber({ duration, className }: { duration: string; className
         const rect = e.currentTarget.getBoundingClientRect();
         setPosition(Math.round(((e.clientX - rect.left) / rect.width) * totalSeconds));
       }}>
-        <div className="h-full bg-nova/60 rounded-full transition-all" style={{ width: `${(position / totalSeconds) * 100}%` }} />
+        <div className="h-full bg-bh/60 rounded-full transition-all" style={{ width: `${(position / totalSeconds) * 100}%` }} />
         <div
-          className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-nova rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
+          className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-bh rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
           style={{ left: `${(position / totalSeconds) * 100}%`, transform: 'translate(-50%, -50%)' }}
         />
         <div className="absolute inset-0 flex justify-between px-0.5 pointer-events-none">
@@ -242,7 +242,7 @@ export default function VideoView() {
         <Card className="border-border/50">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
-              <Wand2 className="w-5 h-5 text-nova" />
+              <Wand2 className="w-5 h-5 text-bh" />
               Create New Video
             </CardTitle>
             <CardDescription>Describe the video you want to generate</CardDescription>
@@ -263,7 +263,7 @@ export default function VideoView() {
                   <button
                     key={preset.label}
                     onClick={() => setPrompt(preset.prompt)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border/50 hover:border-nova/40 hover:bg-nova/5 text-xs font-medium transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border/50 hover:border-bh/40 hover:bg-bh/5 text-xs font-medium transition-colors"
                   >
                     <preset.icon className="w-3.5 h-3.5 text-muted-foreground" />
                     {preset.label}
@@ -284,17 +284,17 @@ export default function VideoView() {
                       onClick={() => setSelectedStyle(style.id)}
                       className={`relative rounded-lg border p-3 text-left transition-all ${
                         isSelected
-                          ? 'border-nova/50 bg-nova/5 ring-1 ring-nova/30'
+                          ? 'border-bh/50 bg-bh/5 ring-1 ring-bh/30'
                           : 'border-border/50 hover:border-border'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1">
-                        <style.icon className={`w-4 h-4 ${isSelected ? 'text-nova' : 'text-muted-foreground'}`} />
-                        <span className={`text-xs font-medium ${isSelected ? 'text-nova' : ''}`}>{style.label}</span>
+                        <style.icon className={`w-4 h-4 ${isSelected ? 'text-bh' : 'text-muted-foreground'}`} />
+                        <span className={`text-xs font-medium ${isSelected ? 'text-bh' : ''}`}>{style.label}</span>
                       </div>
                       <div className={`h-1 rounded-full bg-gradient-to-r ${style.gradient} opacity-60`} />
                       {isSelected && (
-                        <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-nova" />
+                        <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-bh" />
                       )}
                     </button>
                   );
@@ -315,7 +315,7 @@ export default function VideoView() {
                     onClick={() => setAspectRatio('16:9')}
                     className={`flex-1 flex items-center justify-center gap-2 rounded-lg border p-3 transition-all ${
                       aspectRatio === '16:9'
-                        ? 'border-nova/50 bg-nova/5 text-nova'
+                        ? 'border-bh/50 bg-bh/5 text-bh'
                         : 'border-border/50 hover:border-border text-muted-foreground'
                     }`}
                   >
@@ -326,7 +326,7 @@ export default function VideoView() {
                     onClick={() => setAspectRatio('9:16')}
                     className={`flex-1 flex items-center justify-center gap-2 rounded-lg border p-3 transition-all ${
                       aspectRatio === '9:16'
-                        ? 'border-nova/50 bg-nova/5 text-nova'
+                        ? 'border-bh/50 bg-bh/5 text-bh'
                         : 'border-border/50 hover:border-border text-muted-foreground'
                     }`}
                   >
@@ -349,7 +349,7 @@ export default function VideoView() {
                       onClick={() => setSelectedDuration(d)}
                       className={`flex-1 rounded-lg px-3 py-2.5 text-xs font-medium transition-all ${
                         selectedDuration === d
-                          ? 'bg-nova text-nova-foreground'
+                          ? 'bg-bh text-bh-foreground'
                           : 'border border-border/50 hover:border-border text-muted-foreground'
                       }`}
                     >
@@ -363,7 +363,7 @@ export default function VideoView() {
               <div className="space-y-2">
                 <label className="text-sm font-medium">Estimated Cost</label>
                 <div className="flex items-center h-10">
-                  <span className="text-2xl font-bold text-nova">{selectedDuration}</span>
+                  <span className="text-2xl font-bold text-bh">{selectedDuration}</span>
                   <span className="text-sm text-muted-foreground ml-2">credits</span>
                 </div>
               </div>
@@ -383,7 +383,7 @@ export default function VideoView() {
                       onClick={() => setSelectedResolution(res)}
                       className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
                         selectedResolution === res
-                          ? 'bg-nova text-nova-foreground'
+                          ? 'bg-bh text-bh-foreground'
                           : 'border border-border/50 hover:border-border text-muted-foreground'
                       }`}
                     >
@@ -398,7 +398,7 @@ export default function VideoView() {
                   Est. Time
                 </label>
                 <div className="flex items-center h-10">
-                  <span className="text-lg font-bold text-nova">~{selectedDuration <= 15 ? '30s' : selectedDuration <= 30 ? '1m' : selectedDuration <= 45 ? '2m' : '3m'}</span>
+                  <span className="text-lg font-bold text-bh">~{selectedDuration <= 15 ? '30s' : selectedDuration <= 30 ? '1m' : selectedDuration <= 45 ? '2m' : '3m'}</span>
                   <span className="text-xs text-muted-foreground ml-2">generation</span>
                 </div>
               </div>
@@ -417,10 +417,10 @@ export default function VideoView() {
                   <button
                     key={tmpl.id}
                     onClick={() => { setPrompt(tmpl.promptText); setSelectedStyle('cinematic'); }}
-                    className="border border-border/50 rounded-lg p-3 hover:border-nova/30 hover:bg-nova/5 cursor-pointer transition-all text-left"
+                    className="border border-border/50 rounded-lg p-3 hover:border-bh/30 hover:bg-bh/5 cursor-pointer transition-all text-left"
                   >
                     <div className="flex items-center gap-2 mb-1">
-                      <tmpl.icon className="w-4 h-4 text-nova" />
+                      <tmpl.icon className="w-4 h-4 text-bh" />
                       <span className="text-xs font-medium">{tmpl.label}</span>
                     </div>
                     <p className="text-[10px] text-muted-foreground">{tmpl.desc}</p>
@@ -433,7 +433,7 @@ export default function VideoView() {
             <Button
               onClick={handleGenerate}
               disabled={!prompt.trim() || isGenerating}
-              className="w-full bg-nova hover:bg-nova/90 text-nova-foreground"
+              className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
               size="lg"
             >
               {isGenerating ? (
@@ -456,7 +456,7 @@ export default function VideoView() {
                 key={f}
                 variant={filter === f ? 'default' : 'ghost'}
                 size="sm"
-                className={`text-xs h-7 ${filter === f ? 'bg-nova hover:bg-nova/90 text-nova-foreground' : ''}`}
+                className={`text-xs h-7 ${filter === f ? 'bg-bh hover:bg-bh/90 text-bh-foreground' : ''}`}
                 onClick={() => setFilter(f)}
               >
                 {f === 'all' ? 'All' : f === 'completed' ? 'Completed' : 'Processing'}
@@ -491,7 +491,7 @@ export default function VideoView() {
                         </>
                       ) : (
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-                          <Loader2 className="w-6 h-6 text-nova animate-spin" />
+                          <Loader2 className="w-6 h-6 text-bh animate-spin" />
                           <span className="text-xs text-white/80 font-medium">Generating...</span>
                           {video.progress !== undefined && (
                             <div className="w-3/4">
@@ -541,7 +541,7 @@ export default function VideoView() {
             </div>
             <h3 className="font-medium">No videos yet</h3>
             <p className="text-sm text-muted-foreground mt-1 mb-4">Generate your first video</p>
-            <Button className="bg-nova hover:bg-nova/90 text-nova-foreground" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+            <Button className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
               <Sparkles className="w-4 h-4 mr-2" />
               Generate your first video
             </Button>

@@ -6,18 +6,13 @@ import { Badge } from '@/components/ui/badge';
 import {
   Building2,
   LayoutDashboard,
-  MessageSquare,
-  FolderKanban,
-  FileText,
-  Search,
-  Brain,
-  ImageIcon,
-  Video,
   Bot,
-  Workflow,
-  Store,
+  Building2 as Building2Icon,
+  Globe,
+  BookOpen,
+  Image as ImageIcon,
+  MessageSquareCode,
   CreditCard,
-  Key,
   Settings,
   HelpCircle,
   Clock,
@@ -30,20 +25,15 @@ import type { Section } from '@/lib/types';
 // ---------------------------------------------------------------------------
 const SECTION_META: Record<Section, { label: string; icon: LucideIcon }> = {
   dashboard:    { label: 'Dashboard',    icon: LayoutDashboard },
-  chat:         { label: 'AI Chat',      icon: MessageSquare },
-  projects:     { label: 'Projects',     icon: FolderKanban },
-  documents:     { label: 'Documents',    icon: FileText },
-  research:      { label: 'Research',     icon: Search },
-  knowledge:     { label: 'Knowledge Base', icon: Brain },
-  images:        { label: 'Image Studio', icon: ImageIcon },
-  videos:        { label: 'Video Studio', icon: Video },
-  agents:        { label: 'AI Agents',    icon: Bot },
-  workflows:     { label: 'Workflows',    icon: Workflow },
-  marketplace:   { label: 'Marketplace',  icon: Store },
-  billing:       { label: 'Billing',     icon: CreditCard },
-  'api-keys':    { label: 'API Keys',     icon: Key },
-  settings:      { label: 'Settings',     icon: Settings },
-  support:       { label: 'Support',      icon: HelpCircle },
+  assistant:    { label: 'AI Assistant',  icon: Bot },
+  businesses:   { label: 'Businesses',   icon: Building2Icon },
+  pages:        { label: 'Websites',     icon: Globe },
+  knowledge:    { label: 'Knowledge Base', icon: BookOpen },
+  media:        { label: 'Media Library', icon: ImageIcon },
+  chatbots:     { label: 'AI Chatbots',  icon: MessageSquareCode },
+  billing:      { label: 'Billing',      icon: CreditCard },
+  settings:     { label: 'Settings',     icon: Settings },
+  support:      { label: 'Support',      icon: HelpCircle },
 };
 
 // ---------------------------------------------------------------------------
@@ -85,13 +75,13 @@ function useLiveTime() {
 // AppFooter
 // ---------------------------------------------------------------------------
 export function AppFooter() {
-  const { workspace, currentSection, projects, setCommandPaletteOpen } =
+  const { workspace, currentSection, businesses, setCommandPaletteOpen } =
     useAppStore();
 
   const liveTime = useLiveTime();
   const plan = workspace?.plan ?? 'Free';
   const workspaceName = workspace?.name ?? 'Personal Workspace';
-  const projectCount = projects.length;
+  const businessCount = businesses.length;
   const meta = SECTION_META[currentSection];
   const SectionIcon = meta.icon;
 
@@ -116,7 +106,7 @@ export function AppFooter() {
         <SectionIcon className="w-3 h-3" />
         <span>{meta.label}</span>
         <Separator />
-        <span>{projectCount} project{projectCount !== 1 ? 's' : ''}</span>
+        <span>{businessCount} business{businessCount !== 1 ? 'es' : ''}</span>
       </div>
 
       {/* ---- Right: status + clock + shortcut ---- */}

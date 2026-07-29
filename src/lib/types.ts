@@ -3,18 +3,13 @@ export type AuthView = 'login' | 'register';
 
 export type Section =
   | 'dashboard'
-  | 'chat'
-  | 'projects'
-  | 'documents'
-  | 'research'
+  | 'assistant'
+  | 'businesses'
+  | 'pages'
   | 'knowledge'
-  | 'images'
-  | 'videos'
-  | 'agents'
-  | 'workflows'
-  | 'marketplace'
+  | 'media'
+  | 'chatbots'
   | 'billing'
-  | 'api-keys'
   | 'settings'
   | 'support';
 
@@ -37,7 +32,9 @@ export interface Workspace {
   createdAt: string;
 }
 
-export interface Project {
+/** @deprecated Use `Business` instead. Kept for DB compatibility. */
+export type Project = Business;
+export interface Business {
   id: string;
   name: string;
   description: string | null;
@@ -56,7 +53,9 @@ export interface Project {
   };
 }
 
-export interface Chat {
+/** @deprecated Use `AssistantThread` instead. Kept for DB compatibility. */
+export type Chat = AssistantThread;
+export interface AssistantThread {
   id: string;
   title: string;
   model: string;
@@ -79,7 +78,9 @@ export interface Message {
   chatId: string;
 }
 
-export interface Document {
+/** @deprecated Use `WebsitePage` instead. Kept for DB compatibility. */
+export type Document = WebsitePage;
+export interface WebsitePage {
   id: string;
   title: string;
   content: string;
@@ -104,7 +105,9 @@ export interface KnowledgeBase {
   projectId: string | null;
 }
 
-export interface GeneratedImage {
+/** @deprecated Use `MediaItem` instead. Kept for DB compatibility. */
+export type GeneratedImage = MediaItem;
+export interface MediaItem {
   id: string;
   prompt: string;
   url: string | null;
@@ -117,7 +120,9 @@ export interface GeneratedImage {
   projectId: string | null;
 }
 
-export interface Agent {
+/** @deprecated Use `Chatbot` instead. Kept for DB compatibility. */
+export type Agent = Chatbot;
+export interface Chatbot {
   id: string;
   name: string;
   description: string | null;
@@ -175,7 +180,7 @@ export interface DashboardStats {
   creditsUsed: number;
   creditsRemaining: number;
   recentActivities: Activity[];
-  favoriteProjects: Project[];
+  favoriteProjects: Business[];
 }
 
 export interface AIModel {
@@ -254,18 +259,21 @@ export const AI_MODELS: AIModel[] = [
   },
 ];
 
-export const DOCUMENT_TYPES = [
-  { id: 'article', label: 'Article', icon: 'FileText' },
+export const PAGE_TYPES = [
+  { id: 'landing', label: 'Landing Page', icon: 'Layout' },
+  { id: 'about', label: 'About Page', icon: 'Info' },
+  { id: 'contact', label: 'Contact Page', icon: 'Phone' },
   { id: 'blog', label: 'Blog Post', icon: 'PenLine' },
-  { id: 'email', label: 'Email', icon: 'Mail' },
-  { id: 'contract', label: 'Contract', icon: 'ScrollText' },
-  { id: 'proposal', label: 'Proposal', icon: 'Presentation' },
-  { id: 'report', label: 'Report', icon: 'BarChart3' },
-  { id: 'resume', label: 'Resume', icon: 'User' },
-  { id: 'cover-letter', label: 'Cover Letter', icon: 'FileSignature' },
+  { id: 'pricing', label: 'Pricing Page', icon: 'CreditCard' },
+  { id: 'faq', label: 'FAQ Page', icon: 'HelpCircle' },
+  { id: 'terms', label: 'Terms Page', icon: 'ScrollText' },
+  { id: 'privacy', label: 'Privacy Page', icon: 'Shield' },
+  { id: 'article', label: 'Article', icon: 'FileText' },
   { id: 'guide', label: 'Guide', icon: 'BookOpen' },
-  { id: 'business-plan', label: 'Business Plan', icon: 'Briefcase' },
 ];
+
+/** @deprecated Use PAGE_TYPES instead. */
+export const DOCUMENT_TYPES = PAGE_TYPES;
 
 export const IMAGE_STYLES = [
   { id: 'realistic', label: 'Realistic' },
@@ -280,13 +288,19 @@ export const IMAGE_STYLES = [
   { id: 'illustration', label: 'Illustration' },
 ];
 
-export const PROJECT_COLORS = [
+export const BUSINESS_COLORS = [
   '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
   '#06b6d4', '#ec4899', '#f97316', '#14b8a6',
   '#6366f1', '#84cc16', '#e11d48', '#0ea5e9',
 ];
 
-export const PROJECT_ICONS = [
-  'folder', 'rocket', 'star', 'heart', 'zap', 'globe',
+/** @deprecated Use BUSINESS_COLORS instead. */
+export const PROJECT_COLORS = BUSINESS_COLORS;
+
+export const BUSINESS_ICONS = [
+  'building-2', 'rocket', 'star', 'heart', 'zap', 'globe',
   'code', 'book', 'lightbulb', 'target', 'shield', 'crown',
 ];
+
+/** @deprecated Use BUSINESS_ICONS instead. */
+export const PROJECT_ICONS = BUSINESS_ICONS;

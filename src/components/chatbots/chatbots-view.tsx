@@ -1,9 +1,10 @@
 'use client';
+import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
 import { AI_MODELS } from '@/lib/types';
-import { AGENT_TEMPLATES } from '@/lib/constants';
+import { CHATBOT_TEMPLATES } from '@/lib/constants';
 import type { Agent } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,10 +26,6 @@ import {
   Code, PenLine, BarChart3, Headphones, Languages, Copy, Check, Rocket,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-
-function authHeaders() {
-  return { 'Content-Type': 'application/json', authorization: `Bearer ${localStorage.getItem('nova_token')}` };
-}
 
 const AGENT_CAPABILITIES: string[][] = [
   ['Web Search', 'Code Execution', 'Summarization'],
@@ -67,11 +64,11 @@ function formatRelativeTime(dateStr: string): string {
 type CategoryFilter = 'all' | 'custom' | 'template';
 type AgentStatus = 'active' | 'draft' | 'archived';
 
-export function AgentsView() {
+export function ChatbotsView() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [open, setOpen] = useState(false);
   const [dialogStep, setDialogStep] = useState<'template' | 'custom'>('template');
-  const [selectedTemplate, setSelectedTemplate] = useState<typeof AGENT_TEMPLATES[number] | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<typeof CHATBOT_TEMPLATES[number] | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
@@ -89,7 +86,7 @@ export function AgentsView() {
   const [tryChatting, setTryChatting] = useState(false);
 
   const load = () => {
-    fetch('/api/agents', { headers: authHeaders() })
+    fetch('/api/chatbots', { headers: authHeaders() })
       .then((r) => r.json())
       .then(setAgents)
       .catch(() => {});
@@ -97,7 +94,7 @@ export function AgentsView() {
 
   useEffect(() => { load(); }, []);
 
-  const handleTemplateSelect = (t: typeof AGENT_TEMPLATES[number]) => {
+  const handleTemplateSelect = (t: typeof CHATBOT_TEMPLATES[number]) => {
     setSelectedTemplate(t);
     setName(t.name);
     setDescription(t.description);
@@ -110,7 +107,7 @@ export function AgentsView() {
     if (!name.trim()) return;
     setCreating(true);
     try {
-      const res = await fetch('/api/agents', {
+      const res = await fetch('/api/chatbots', {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({ name, description, instructions, model, temperature }),
@@ -124,7 +121,7 @@ export function AgentsView() {
   };
 
   const deleteAgent = async (id: string) => {
-    await fetch(`/api/agents/${id}`, { method: 'DELETE', headers: authHeaders() });
+    await fetch(`/api/chatbots/${id}`, { method: 'DELETE', headers: authHeaders() });
     load();
     toast.success('Deleted');
   };
@@ -185,8 +182,8 @@ export function AgentsView() {
 
   const filteredAgents = useMemo(() => {
     if (categoryFilter === 'all') return agents;
-    if (categoryFilter === 'template') return agents.filter((a) => AGENT_TEMPLATES.some((t) => t.name === a.name));
-    return agents.filter((a) => !AGENT_TEMPLATES.some((t) => t.name === a.name));
+    if (categoryFilter === 'template') return agents.filter((a) => CHATBOT_TEMPLATES.some((t) => t.name === a.name));
+    return agents.filter((a) => !CHATBOT_TEMPLATES.some((t) => t.name === a.name));
   }, [agents, categoryFilter]);
 
   return (
@@ -203,7 +200,7 @@ export function AgentsView() {
             onOpenChange={(v) => { setOpen(v); if (!v) resetDialog(); }}
           >
             <DialogTrigger asChild>
-              <Button className="bg-nova hover:bg-nova/90 text-nova-foreground">
+              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground">
                 <Plus className="w-4 h-4 mr-2" />New Agent
               </Button>
             </DialogTrigger>
@@ -223,14 +220,14 @@ export function AgentsView() {
                       <div key={step} className="flex items-center">
                         <div className="flex flex-col items-center">
                           <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium transition-colors ${
-                            isActive ? 'bg-nova text-nova-foreground' : isCompleted ? 'bg-nova/20 text-nova' : 'bg-muted text-muted-foreground'
+                            isActive ? 'bg-bh text-bh-foreground' : isCompleted ? 'bg-bh/20 text-bh' : 'bg-muted text-muted-foreground'
                           }`}>
                             {isCompleted ? <Check className="w-3.5 h-3.5" /> : stepNum}
                           </div>
-                          <span className={`text-[10px] mt-1 ${isActive ? 'text-nova font-medium' : 'text-muted-foreground'}`}>{step}</span>
+                          <span className={`text-[10px] mt-1 ${isActive ? 'text-bh font-medium' : 'text-muted-foreground'}`}>{step}</span>
                         </div>
                         {idx < 2 && (
-                          <div className={`w-12 h-0.5 mx-1 mb-4 ${wizardStep > stepNum ? 'bg-nova/40' : 'bg-muted'}`} />
+                          <div className={`w-12 h-0.5 mx-1 mb-4 ${wizardStep > stepNum ? 'bg-bh/40' : 'bg-muted'}`} />
                         )}
                       </div>
                     );
@@ -240,14 +237,14 @@ export function AgentsView() {
 
               {dialogStep === 'template' ? (
                 <div className="space-y-3 mt-2">
-                  {AGENT_TEMPLATES.map((t) => {
+                  {CHATBOT_TEMPLATES.map((t) => {
                     const TIcon = TEMPLATE_ICONS[t.id] || Bot;
                     return (
                       <motion.button
                         key={t.id}
                         whileHover={{ scale: 1.01 }}
                         whileTap={{ scale: 0.99 }}
-                        className="w-full p-3 rounded-xl border border-border/50 hover:border-nova/40 transition-colors text-left group flex items-center gap-4"
+                        className="w-full p-3 rounded-xl border border-border/50 hover:border-bh/40 transition-colors text-left group flex items-center gap-4"
                         onClick={() => handleTemplateSelect(t)}
                       >
                         <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: t.avatarColor + '15' }}>
@@ -258,7 +255,7 @@ export function AgentsView() {
                           <p className="text-xs text-muted-foreground line-clamp-1">{t.description}</p>
                         </div>
                         <Badge variant="secondary" className="text-[10px] shrink-0">{t.model.split('/').pop()}</Badge>
-                        <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-nova transition-colors shrink-0" />
+                        <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-bh transition-colors shrink-0" />
                       </motion.button>
                     );
                   })}
@@ -299,7 +296,7 @@ export function AgentsView() {
                     <Label>Temperature: {temperature}</Label>
                     <Slider value={[temperature]} onValueChange={([v]) => { setTemperature(v); setWizardStep(2); }} min={0} max={2} step={0.1} />
                   </div>
-                  <Button onClick={() => { setWizardStep(3); createAgent(); }} disabled={creating || !name.trim()} className="w-full bg-nova hover:bg-nova/90 text-nova-foreground">
+                  <Button onClick={() => { setWizardStep(3); createAgent(); }} disabled={creating || !name.trim()} className="w-full bg-bh hover:bg-bh/90 text-bh-foreground">
                     {creating ? 'Creating...' : 'Create Agent'}
                   </Button>
                 </div>
@@ -342,7 +339,7 @@ export function AgentsView() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredAgents.map((agent, i) => {
               const stats = MOCK_STATS[agent.id] || MOCK_STATS.default;
-              const template = AGENT_TEMPLATES.find((t) => t.name === agent.name);
+              const template = CHATBOT_TEMPLATES.find((t) => t.name === agent.name);
               const agentColor = template?.avatarColor || '#8b5cf6';
               const status = agentStatuses[agent.id] || 'active' as AgentStatus;
               return (
@@ -378,7 +375,7 @@ export function AgentsView() {
                       <h3 className="font-semibold text-sm mb-1">{agent.name}</h3>
                       <div className="flex items-center gap-1.5 mb-1">
                         {template && (
-                          <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-nova/20 text-nova">Template</Badge>
+                          <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-bh/20 text-bh">Template</Badge>
                         )}
                         {!template && (
                           <Badge variant="outline" className="text-[9px] px-1.5 py-0">Custom</Badge>
@@ -412,7 +409,7 @@ export function AgentsView() {
                         </Button>
                           <button
                             onClick={() => toast.success('Agent deployed successfully!')}
-                            className="h-7 text-[11px] bg-nova/10 text-nova hover:bg-nova/20 rounded-md px-2 transition-colors inline-flex items-center gap-1"
+                            className="h-7 text-[11px] bg-bh/10 text-bh hover:bg-bh/20 rounded-md px-2 transition-colors inline-flex items-center gap-1"
                           >
                             <Rocket className="w-3 h-3" />
                             Deploy
@@ -435,9 +432,9 @@ export function AgentsView() {
               exit={{ opacity: 0, y: 20 }}
               className="fixed bottom-6 right-6 w-[380px] max-w-[calc(100vw-3rem)] rounded-2xl border border-border/50 bg-background shadow-2xl z-50 overflow-hidden"
             >
-              <div className="flex items-center gap-3 p-3 border-b bg-gradient-to-r from-nova/5 to-transparent">
-                <div className="w-8 h-8 rounded-lg bg-nova/10 flex items-center justify-center">
-                  <Bot className="w-4 h-4 text-nova" />
+              <div className="flex items-center gap-3 p-3 border-b bg-gradient-to-r from-bh/5 to-transparent">
+                <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center">
+                  <Bot className="w-4 h-4 text-bh" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="font-semibold text-sm truncate">{tryAgent.name}</h3>
@@ -457,8 +454,8 @@ export function AgentsView() {
                   )}
                   {tryChatMessages.map((m, i) => (
                     <div key={i} className={`flex gap-2 ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                      <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${m.role === 'user' ? 'bg-secondary' : 'bg-nova/10'}`}>
-                        {m.role === 'user' ? <span className="text-[10px] font-medium">U</span> : <Bot className="w-3 h-3 text-nova" />}
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${m.role === 'user' ? 'bg-secondary' : 'bg-bh/10'}`}>
+                        {m.role === 'user' ? <span className="text-[10px] font-medium">U</span> : <Bot className="w-3 h-3 text-bh" />}
                       </div>
                       <div className={`rounded-xl px-3 py-2 text-xs max-w-[85%] ${m.role === 'user' ? 'bg-secondary' : 'bg-muted'}`}>{m.content}</div>
                     </div>
@@ -468,7 +465,7 @@ export function AgentsView() {
               <div className="p-3 border-t">
                 <div className="flex gap-2">
                   <Input placeholder="Test message..." value={tryChatInput} onChange={(e) => setTryChatInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && chatWithAgent()} className="h-8 text-xs" />
-                  <Button size="icon" className="h-8 w-8 bg-nova hover:bg-nova/90 text-nova-foreground shrink-0" onClick={chatWithAgent} disabled={tryChatting || !tryChatInput.trim()}>
+                  <Button size="icon" className="h-8 w-8 bg-bh hover:bg-bh/90 text-bh-foreground shrink-0" onClick={chatWithAgent} disabled={tryChatting || !tryChatInput.trim()}>
                     {tryChatting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                   </Button>
                 </div>

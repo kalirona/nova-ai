@@ -14,23 +14,25 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Menu } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
-// 15 Section views - keep exact import patterns (named-export vs default)
+// Section views - keep exact import patterns (named-export vs default)
 // ---------------------------------------------------------------------------
 const DashboardView = dynamic(() => import('@/components/dashboard/dashboard-view').then(m => ({ default: m.DashboardView })), { ssr: false });
-const ChatView = dynamic(() => import('@/components/chat/chat-view').then(m => ({ default: m.ChatView })), { ssr: false });
-const ProjectsView = dynamic(() => import('@/components/projects/projects-view').then(m => ({ default: m.ProjectsView })), { ssr: false });
-const DocumentsView = dynamic(() => import('@/components/documents/documents-view').then(m => ({ default: m.DocumentsView })), { ssr: false });
-const ResearchView = dynamic(() => import('@/components/research/research-view'), { ssr: false });
+const AssistantView = dynamic(() => import('@/components/assistant/assistant-view').then(m => ({ default: m.AssistantView })), { ssr: false });
+const BusinessesView = dynamic(() => import('@/components/businesses/businesses-view').then(m => ({ default: m.BusinessesView })), { ssr: false });
+const PagesView = dynamic(() => import('@/components/pages/pages-view').then(m => ({ default: m.PagesView })), { ssr: false });
 const KnowledgeView = dynamic(() => import('@/components/knowledge/knowledge-view').then(m => ({ default: m.KnowledgeView })), { ssr: false });
-const ImagesView = dynamic(() => import('@/components/images/images-view').then(m => ({ default: m.ImagesView })), { ssr: false });
-const VideoView = dynamic(() => import('@/components/video/video-view'), { ssr: false });
-const AgentsView = dynamic(() => import('@/components/agents/agents-view').then(m => ({ default: m.AgentsView })), { ssr: false });
-const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view'), { ssr: false });
-const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view'), { ssr: false });
+const MediaView = dynamic(() => import('@/components/media/media-view').then(m => ({ default: m.MediaView })), { ssr: false });
+const ChatbotsView = dynamic(() => import('@/components/chatbots/chatbots-view').then(m => ({ default: m.ChatbotsView })), { ssr: false });
 const BillingView = dynamic(() => import('@/components/billing/billing-view').then(m => ({ default: m.BillingView })), { ssr: false });
-const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
 const SettingsView = dynamic(() => import('@/components/settings/settings-view').then(m => ({ default: m.SettingsView })), { ssr: false });
 const SupportView = dynamic(() => import('@/components/support/support-view'), { ssr: false });
+
+// Hidden module views (kept but not in sidebar)
+const ResearchView = dynamic(() => import('@/components/research/research-view'), { ssr: false });
+const VideoView = dynamic(() => import('@/components/video/video-view'), { ssr: false });
+const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view'), { ssr: false });
+const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view'), { ssr: false });
+const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
 
 // ---------------------------------------------------------------------------
 // New layout components - dynamic import with graceful fallback on failure
@@ -88,8 +90,8 @@ export default function Home() {
     setUser,
     setWorkspace,
     setView,
-    setProjects,
-    setCurrentChats,
+    setBusinesses,
+    setCurrentThreads,
     setMobileMenuOpen,
     setMemberRole,
     setPermissions,
@@ -99,7 +101,7 @@ export default function Home() {
 
   // ---- Auth: validate session on mount ----
   useEffect(() => {
-    const token = localStorage.getItem('nova_token');
+    const token = localStorage.getItem('bh_token');
     if (!token) { setView('auth'); return; }
     fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } })
       .then((r) => r.json())
@@ -116,15 +118,15 @@ export default function Home() {
       .catch(() => setView('auth'));
   }, [setUser, setWorkspace, setView, setMemberRole, setPermissions]);
 
-  // ---- Load projects & chats when entering app ----
+  // ---- Load businesses & threads when entering app ----
   useEffect(() => {
     if (view !== 'app') return;
-    const token = localStorage.getItem('nova_token');
+    const token = localStorage.getItem('bh_token');
     if (!token) return;
     const h = { authorization: `Bearer ${token}` };
-    fetch('/api/projects', { headers: h }).then((r) => r.json()).then(setProjects).catch(() => {});
-    fetch('/api/chats', { headers: h }).then((r) => r.json()).then(setCurrentChats).catch(() => {});
-  }, [view, setProjects, setCurrentChats]);
+    fetch('/api/businesses', { headers: h }).then((r) => r.json()).then(setBusinesses).catch(() => {});
+    fetch('/api/assistant', { headers: h }).then((r) => r.json()).then(setCurrentThreads).catch(() => {});
+  }, [view, setBusinesses, setCurrentThreads]);
 
   // ---- Close mobile menu on section change ----
   useEffect(() => {
@@ -151,20 +153,21 @@ export default function Home() {
   const renderSection = () => {
     switch (currentSection) {
       case 'dashboard': return <DashboardView />;
-      case 'chat': return <ChatView />;
-      case 'projects': return <ProjectsView />;
-      case 'documents': return <DocumentsView />;
-      case 'research': return <ResearchView />;
+      case 'assistant': return <AssistantView />;
+      case 'businesses': return <BusinessesView />;
+      case 'pages': return <PagesView />;
       case 'knowledge': return <KnowledgeView />;
-      case 'images': return <ImagesView />;
-      case 'videos': return <VideoView />;
-      case 'agents': return <AgentsView />;
-      case 'workflows': return <WorkflowsView />;
-      case 'marketplace': return <MarketplaceView />;
+      case 'media': return <MediaView />;
+      case 'chatbots': return <ChatbotsView />;
       case 'billing': return <BillingView />;
-      case 'api-keys': return <ApiKeysView />;
       case 'settings': return <SettingsView />;
       case 'support': return <SupportView />;
+      // Hidden modules
+      case 'research': return <ResearchView />;
+      case 'videos': return <VideoView />;
+      case 'workflows': return <WorkflowsView />;
+      case 'marketplace': return <MarketplaceView />;
+      case 'api-keys': return <ApiKeysView />;
       default: return <DashboardView />;
     }
   };

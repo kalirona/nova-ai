@@ -31,7 +31,7 @@ function validatePassword(password: string): string | null {
 }
 
 function generateToken(): string {
-  return 'nova_' + crypto.randomBytes(24).toString('base64url');
+  return 'bh_' + crypto.randomBytes(24).toString('base64url');
 }
 
 // ---------------------------------------------------------------------------

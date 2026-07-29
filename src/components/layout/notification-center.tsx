@@ -24,7 +24,7 @@ function getActivityColor(type: string): string {
     document: 'bg-amber-500/10 text-amber-500', agent: 'bg-cyan-500/10 text-cyan-500',
     project: 'bg-emerald-500/10 text-emerald-500',
   };
-  return map[type] || 'bg-nova/10 text-nova';
+  return map[type] || 'bg-bh/10 text-bh';
 }
 
 function timeAgo(date: string): string {
@@ -43,7 +43,7 @@ export function NotificationCenter() {
   const fetchedRef = useRef(false);
 
   const fetchNotifications = async () => {
-    const token = localStorage.getItem('nova_token');
+    const token = localStorage.getItem('bh_token');
     if (!token) return;
     try {
       const res = await fetch('/api/notifications', { headers: { authorization: `Bearer ${token}` } });
@@ -82,7 +82,7 @@ export function NotificationCenter() {
           <Button
             variant="ghost" size="sm" className="text-xs h-6 text-muted-foreground"
             onClick={async () => {
-              const token = localStorage.getItem('nova_token');
+              const token = localStorage.getItem('bh_token');
               if (token) { await fetch('/api/notifications', { method: 'PUT', headers: { authorization: `Bearer ${token}` } }); setNotifications([]); }
             }}
           >

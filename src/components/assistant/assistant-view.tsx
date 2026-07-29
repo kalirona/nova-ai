@@ -3,8 +3,9 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
 import { AI_MODELS } from '@/lib/types';
-import { CHAT_TEMPLATES } from '@/lib/constants';
-import type { Chat, Message } from '@/lib/types';
+import { ASSISTANT_TEMPLATES } from '@/lib/constants';
+import type { AssistantThread as Chat, Message } from '@/lib/types';
+import { authHeaders } from '@/hooks/use-auth-headers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -28,10 +29,6 @@ import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
-function authHeaders() {
-  const token = localStorage.getItem('nova_token');
-  return { 'Content-Type': 'application/json', authorization: `Bearer ${token}` };
-}
 
 function timeAgo(date: string) {
   const diff = Date.now() - new Date(date).getTime();
@@ -80,23 +77,23 @@ function TypingIndicator() {
   return (
     <div className="flex gap-3">
       <Avatar className="w-8 h-8 shrink-0">
-        <AvatarFallback className="text-xs bg-nova/10 text-nova">
+        <AvatarFallback className="text-xs bg-bh/10 text-bh">
           <Sparkles className="w-4 h-4" />
         </AvatarFallback>
       </Avatar>
       <div className="flex items-center gap-1.5 py-3">
         <motion.span
-          className="w-2 h-2 rounded-full bg-nova/50"
+          className="w-2 h-2 rounded-full bg-bh/50"
           animate={{ y: [0, -6, 0] }}
           transition={{ duration: 0.6, repeat: Infinity, delay: 0 }}
         />
         <motion.span
-          className="w-2 h-2 rounded-full bg-nova/50"
+          className="w-2 h-2 rounded-full bg-bh/50"
           animate={{ y: [0, -6, 0] }}
           transition={{ duration: 0.6, repeat: Infinity, delay: 0.15 }}
         />
         <motion.span
-          className="w-2 h-2 rounded-full bg-nova/50"
+          className="w-2 h-2 rounded-full bg-bh/50"
           animate={{ y: [0, -6, 0] }}
           transition={{ duration: 0.6, repeat: Infinity, delay: 0.3 }}
         />
@@ -131,7 +128,7 @@ function FloatingSparkles() {
             ease: 'easeInOut',
           }}
         >
-          <Sparkles className="w-3 h-3 text-nova/40" />
+          <Sparkles className="w-3 h-3 text-bh/40" />
         </motion.div>
       ))}
     </div>
@@ -187,12 +184,12 @@ function generateSuggestions(content: string, userMessage?: string): string[] {
   return suggestions.slice(0, 3);
 }
 
-export function ChatView() {
+export function AssistantView() {
   const {
     user, currentModel, setCurrentModel,
-    selectedChatId, setSelectedChatId,
-    chatSidebarOpen, toggleChatSidebar,
-    selectedProjectId,
+    selectedThreadId, setSelectedThreadId,
+    threadSidebarOpen, toggleThreadSidebar,
+    selectedBusinessId,
   } = useAppStore();
 
   const [chats, setChats] = useState<Chat[]>([]);
@@ -231,22 +228,22 @@ export function ChatView() {
 
   // Current chat title for export
   const currentChatTitle = useMemo(() => {
-    if (!selectedChatId) return 'chat';
-    const chat = chats.find(c => c.id === selectedChatId);
+    if (!selectedThreadId) return 'chat';
+    const chat = chats.find(c => c.id === selectedThreadId);
     return chat?.title || 'chat';
-  }, [selectedChatId, chats]);
+  }, [selectedThreadId, chats]);
 
   // Load chats list
   const loadChats = useCallback(() => {
-    fetch(`/api/chats${selectedProjectId ? `?projectId=${selectedProjectId}` : ''}`, { headers: authHeaders() })
+    fetch(`/api/assistant${selectedBusinessId ? `?projectId=${selectedBusinessId}` : ''}`, { headers: authHeaders() })
       .then((r) => r.json())
       .then(setChats)
       .catch(() => {});
-  }, [selectedProjectId]);
+  }, [selectedBusinessId]);
 
   // Load chat messages
   const loadMessages = useCallback((chatId: string) => {
-    fetch(`/api/chats/${chatId}`, { headers: authHeaders() })
+    fetch(`/api/assistant/${chatId}`, { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => {
         setMessages(data.messages || []);
@@ -281,9 +278,9 @@ export function ChatView() {
 
   useEffect(() => { loadChats(); }, [loadChats]);
   useEffect(() => {
-    if (selectedChatId) loadMessages(selectedChatId);
+    if (selectedThreadId) loadMessages(selectedThreadId);
     else { setMessages([]); setSuggestions([]); setLastAssistantContent(''); setPinnedMessageIds(new Set()); }
-  }, [selectedChatId, loadMessages]);
+  }, [selectedThreadId, loadMessages]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -315,13 +312,13 @@ export function ChatView() {
   };
 
   const createChat = async () => {
-    const res = await fetch('/api/chats', {
+    const res = await fetch('/api/assistant', {
       method: 'POST', headers: authHeaders(),
-      body: JSON.stringify({ model: currentModel, projectId: selectedProjectId }),
+      body: JSON.stringify({ model: currentModel, projectId: selectedBusinessId }),
     });
     const chat = await res.json();
     setChats((prev) => [chat, ...prev]);
-    setSelectedChatId(chat.id);
+    setSelectedThreadId(chat.id);
     return chat;
   };
 
@@ -344,7 +341,7 @@ export function ChatView() {
       inputRef.current.style.height = 'auto';
     }
 
-    let chatId = selectedChatId;
+    let chatId = selectedThreadId;
     if (!chatId) {
       const chat = await createChat();
       chatId = chat.id;
@@ -361,7 +358,7 @@ export function ChatView() {
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
 
-      const res = await fetch(`/api/chats/${chatId}/messages`, {
+      const res = await fetch(`/api/assistant/${chatId}/messages`, {
         method: 'POST', headers: authHeaders(),
         body: JSON.stringify({ messages: allMessages, model: currentModel }),
         signal: abortController.signal,
@@ -441,9 +438,9 @@ export function ChatView() {
   };
 
   const deleteChat = async (id: string) => {
-    await fetch(`/api/chats/${id}`, { method: 'DELETE', headers: authHeaders() });
+    await fetch(`/api/assistant/${id}`, { method: 'DELETE', headers: authHeaders() });
     setChats((prev) => prev.filter((c) => c.id !== id));
-    if (selectedChatId === id) { setSelectedChatId(null); setMessages([]); setSuggestions([]); }
+    if (selectedThreadId === id) { setSelectedThreadId(null); setMessages([]); setSuggestions([]); }
   };
 
   const exportChat = () => {
@@ -452,9 +449,9 @@ export function ChatView() {
       return;
     }
     let md = `# ${currentChatTitle}\n\n`;
-    md += `Exported from Nova AI Workspace\n\n---\n\n`;
+    md += `Exported from BusinessHub AI\n\n---\n\n`;
     for (const msg of messages) {
-      const role = msg.role === 'user' ? '**You**' : '**Nova AI**';
+      const role = msg.role === 'user' ? '**You**' : '**BusinessHub AI**';
       md += `### ${role}\n\n${msg.content}\n\n---\n\n`;
     }
     const blob = new Blob([md], { type: 'text/markdown' });
@@ -492,7 +489,7 @@ export function ChatView() {
     <div className="flex-1 flex h-screen overflow-hidden">
       {/* Chat sidebar */}
       <AnimatePresence>
-        {chatSidebarOpen && (
+        {threadSidebarOpen && (
           <motion.div
             initial={{ width: 0, opacity: 0 }}
             animate={{ width: 260, opacity: 1 }}
@@ -524,16 +521,16 @@ export function ChatView() {
                       transition={{ type: 'spring', stiffness: 200, damping: 20 }}
                       className="relative"
                     >
-                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-nova/20 to-nova/5 flex items-center justify-center">
-                        <Sparkles className="w-8 h-8 text-nova" />
+                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-bh/20 to-bh/5 flex items-center justify-center">
+                        <Sparkles className="w-8 h-8 text-bh" />
                       </div>
                       <motion.div
-                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-nova/30"
+                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-bh/30"
                         animate={{ scale: [1, 1.3, 1], opacity: [0.5, 1, 0.5] }}
                         transition={{ duration: 2, repeat: Infinity }}
                       />
                       <motion.div
-                        className="absolute -bottom-1 -left-1 w-3 h-3 rounded-full bg-nova/20"
+                        className="absolute -bottom-1 -left-1 w-3 h-3 rounded-full bg-bh/20"
                         animate={{ scale: [1, 1.4, 1], opacity: [0.3, 0.8, 0.3] }}
                         transition={{ duration: 2.5, repeat: Infinity, delay: 0.5 }}
                       />
@@ -553,12 +550,12 @@ export function ChatView() {
                             {groupChats.map((chat) => (
                               <button
                                 key={chat.id}
-                                onClick={() => setSelectedChatId(chat.id)}
+                                onClick={() => setSelectedThreadId(chat.id)}
                                 className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-sm transition-colors group
-                                  ${selectedChatId === chat.id ? 'bg-accent' : 'hover:bg-accent/50'}
+                                  ${selectedThreadId === chat.id ? 'bg-accent' : 'hover:bg-accent/50'}
                                 `}
                               >
-                                <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${selectedChatId === chat.id ? 'text-nova' : 'text-muted-foreground'}`} />
+                                <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${selectedThreadId === chat.id ? 'text-bh' : 'text-muted-foreground'}`} />
                                 <span className="flex-1 truncate">{chat.title}</span>
                                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                                   {chat.isPinned && <Pin className="w-3 h-3 text-muted-foreground" />}
@@ -588,8 +585,8 @@ export function ChatView() {
         {/* Chat header */}
         <div className="h-12 border-b border-border flex items-center justify-between px-4 shrink-0">
           <div className="flex items-center gap-2">
-            {!chatSidebarOpen && (
-              <Button variant="ghost" size="icon" className="w-8 h-8 mr-1" onClick={toggleChatSidebar}>
+            {!threadSidebarOpen && (
+              <Button variant="ghost" size="icon" className="w-8 h-8 mr-1" onClick={toggleThreadSidebar}>
                 <ChevronLeft className="w-4 h-4" />
               </Button>
             )}
@@ -636,7 +633,7 @@ export function ChatView() {
               </Badge>
             )}
             {/* Export chat button */}
-            {selectedChatId && messages.length > 0 && (
+            {selectedThreadId && messages.length > 0 && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -657,11 +654,11 @@ export function ChatView() {
         {/* Messages area */}
         <div className="flex-1 relative" ref={scrollContainerRef}>
           <ScrollArea className="h-full">
-            {selectedChatId && messages.length === 0 && !streamContent ? (
+            {selectedThreadId && messages.length === 0 && !streamContent ? (
               <div className="flex items-center justify-center h-full">
                 <p className="text-sm text-muted-foreground">Loading...</p>
               </div>
-            ) : !selectedChatId ? (
+            ) : !selectedThreadId ? (
               <div className="flex flex-col items-center justify-center h-full px-4 py-8 relative">
                 <FloatingSparkles />
                 <motion.div
@@ -676,13 +673,13 @@ export function ChatView() {
                   >
                     {/* CSS Art - 3 overlapping chat bubbles */}
                     <div className="relative w-[120px] h-[120px] mb-6">
-                      <div className="absolute bottom-0 left-0 w-16 h-14 rounded-2xl bg-nova/[0.03] border border-nova/10 -rotate-6" />
-                      <div className="absolute bottom-2 right-0 w-16 h-14 rounded-2xl bg-nova/5 border border-nova/10 rotate-3" />
-                      <div className="absolute top-0 left-4 w-16 h-14 rounded-2xl bg-nova/10 border border-nova/15 rotate-2">
+                      <div className="absolute bottom-0 left-0 w-16 h-14 rounded-2xl bg-bh/[0.03] border border-bh/10 -rotate-6" />
+                      <div className="absolute bottom-2 right-0 w-16 h-14 rounded-2xl bg-bh/5 border border-bh/10 rotate-3" />
+                      <div className="absolute top-0 left-4 w-16 h-14 rounded-2xl bg-bh/10 border border-bh/15 rotate-2">
                         <div className="flex items-center justify-center gap-1.5 pt-5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-nova/40" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-nova/30" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-nova/20" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-bh/40" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-bh/30" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-bh/20" />
                         </div>
                       </div>
                     </div>
@@ -693,7 +690,7 @@ export function ChatView() {
                         <button
                           key={chip}
                           onClick={() => { setInput(chip.replace(/^[^\s]+\s/, '')); inputRef.current?.focus(); }}
-                          className="rounded-full border border-border/50 px-4 py-2 text-sm hover:bg-nova/10 hover:border-nova/30 cursor-pointer transition-all"
+                          className="rounded-full border border-border/50 px-4 py-2 text-sm hover:bg-bh/10 hover:border-bh/30 cursor-pointer transition-all"
                         >
                           {chip}
                         </button>
@@ -714,14 +711,14 @@ export function ChatView() {
                         {recentChats.map((chat) => (
                           <button
                             key={chat.id}
-                            onClick={() => setSelectedChatId(chat.id)}
+                            onClick={() => setSelectedThreadId(chat.id)}
                             className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-accent/50 transition-colors text-left group"
                           >
-                            <div className="w-8 h-8 rounded-lg bg-nova/10 flex items-center justify-center shrink-0">
-                              <MessageSquare className="w-4 h-4 text-nova" />
+                            <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center shrink-0">
+                              <MessageSquare className="w-4 h-4 text-bh" />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium truncate group-hover:text-nova transition-colors">{chat.title}</p>
+                              <p className="text-sm font-medium truncate group-hover:text-bh transition-colors">{chat.title}</p>
                               <p className="text-[10px] text-muted-foreground">{timeAgo(chat.updatedAt)}</p>
                             </div>
                             <span className="text-xs text-muted-foreground/60 shrink-0">{timeAgo(chat.updatedAt)}</span>
@@ -762,7 +759,7 @@ export function ChatView() {
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ delay: i * 0.08 }}
                           onClick={() => handleSuggestionClick(suggestion)}
-                          className="px-3 py-1.5 rounded-full border border-border/60 bg-background/80 hover:bg-nova/5 hover:border-nova/30 text-xs text-muted-foreground hover:text-foreground transition-all whitespace-nowrap backdrop-blur-sm"
+                          className="px-3 py-1.5 rounded-full border border-border/60 bg-background/80 hover:bg-bh/5 hover:border-bh/30 text-xs text-muted-foreground hover:text-foreground transition-all whitespace-nowrap backdrop-blur-sm"
                         >
                           {suggestion}
                         </motion.button>
@@ -776,11 +773,11 @@ export function ChatView() {
                 {streamContent && (
                   <div className="flex gap-3">
                     <Avatar className="w-8 h-8 shrink-0">
-                      <AvatarFallback className="text-xs bg-nova/10 text-nova"><Sparkles className="w-4 h-4" /></AvatarFallback>
+                      <AvatarFallback className="text-xs bg-bh/10 text-bh"><Sparkles className="w-4 h-4" /></AvatarFallback>
                     </Avatar>
-                    <div className="flex-1 min-w-0 border-l-2 border-nova/20 pl-4">
-                      <div className="prose-nova text-sm"><ReactMarkdown>{streamContent}</ReactMarkdown></div>
-                      <span className="inline-block w-1.5 h-4 bg-nova/60 animate-pulse rounded-sm mt-1" />
+                    <div className="flex-1 min-w-0 border-l-2 border-bh/20 pl-4">
+                      <div className="prose-bh text-sm"><ReactMarkdown>{streamContent}</ReactMarkdown></div>
+                      <span className="inline-block w-1.5 h-4 bg-bh/60 animate-pulse rounded-sm mt-1" />
                     </div>
                   </div>
                 )}
@@ -813,7 +810,7 @@ export function ChatView() {
         {/* Input area */}
         <div className="border-t border-border p-4 shrink-0">
           <div className="max-w-3xl mx-auto">
-            <div className="relative flex items-end gap-2 rounded-xl border border-border bg-card p-2 focus-within:ring-2 focus-within:ring-nova/20 focus-within:border-nova/40 transition-all">
+            <div className="relative flex items-end gap-2 rounded-xl border border-border bg-card p-2 focus-within:ring-2 focus-within:ring-bh/20 focus-within:border-bh/40 transition-all">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -862,7 +859,7 @@ export function ChatView() {
               ) : (
                 <Button
                   size="icon"
-                  className="w-8 h-8 rounded-lg bg-nova hover:bg-nova/90 text-nova-foreground shrink-0"
+                  className="w-8 h-8 rounded-lg bg-bh hover:bg-bh/90 text-bh-foreground shrink-0"
                   onClick={() => sendMessage()}
                   disabled={!input.trim()}
                 >
@@ -882,11 +879,11 @@ export function ChatView() {
               <p className="text-[10px] text-muted-foreground">
                 {input.length > 0 ? (
                   <span className="flex items-center gap-1.5">
-                    <span className="text-nova/70 font-medium">~{tokenEstimate} tokens</span>
+                    <span className="text-bh/70 font-medium">~{tokenEstimate} tokens</span>
                     <span className="text-border">·</span>
                     <span>{input.length.toLocaleString()} / 10,000</span>
                   </span>
-                ) : 'Nova can make mistakes. Verify important information.'}
+                ) : 'BusinessHub can make mistakes. Verify important information.'}
               </p>
             </div>
           </div>
@@ -937,14 +934,14 @@ function MessageBubble({ message, isLastAssistant, isPinned, onTogglePin, onRege
       className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}
     >
       <Avatar className="w-8 h-8 shrink-0">
-        <AvatarFallback className={`text-xs ${isUser ? 'bg-secondary' : 'bg-nova/10 text-nova'}`}>
+        <AvatarFallback className={`text-xs ${isUser ? 'bg-secondary' : 'bg-bh/10 text-bh'}`}>
           {isUser ? 'U' : <Sparkles className="w-4 h-4" />}
         </AvatarFallback>
       </Avatar>
       <div className={`flex-1 min-w-0 ${isUser ? 'flex flex-col items-end' : ''}`}>
-        <div className={`text-xs font-medium mb-1 ${isUser ? 'text-right' : ''}`}>{isUser ? 'You' : 'Nova AI'}</div>
+        <div className={`text-xs font-medium mb-1 ${isUser ? 'text-right' : ''}`}>{isUser ? 'You' : 'BusinessHub AI'}</div>
         {isUser ? (
-          <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%] bg-gradient-to-br from-nova/[0.08] to-nova/[0.03] border border-nova/10 border-l-2 border-l-nova/30">
+          <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%] bg-gradient-to-br from-bh/[0.08] to-bh/[0.03] border border-bh/10 border-l-2 border-l-bh/30">
             <p className="whitespace-pre-wrap">{message.content}</p>
           </div>
         ) : (
@@ -985,7 +982,7 @@ function MessageBubble({ message, isLastAssistant, isPinned, onTogglePin, onRege
                 </Tooltip>
               </div>
             )}
-            <div className={`prose-nova text-sm border-l-2 ${isPinned ? 'border-l-amber-400/50' : 'border-l-nova/20'} pl-4 rounded-r-lg hover:bg-muted/30 transition-colors duration-150 py-1 -my-1 px-2`}>
+            <div className={`prose-bh text-sm border-l-2 ${isPinned ? 'border-l-amber-400/50' : 'border-l-bh/20'} pl-4 rounded-r-lg hover:bg-muted/30 transition-colors duration-150 py-1 -my-1 px-2`}>
               <ReactMarkdown
                 components={{
                   code({ className, children, ...props }) {
