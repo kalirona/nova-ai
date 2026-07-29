@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '@/lib/store';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
+import { getPermissionSet, type WorkspaceRole } from '@/lib/permissions-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -74,7 +75,7 @@ const itemVariants = {
 };
 
 export function AuthForm() {
-  const { authView, setAuthView, setView, setUser, setWorkspace } = useAppStore();
+  const { authView, setAuthView, setView, setUser, setWorkspace, setMemberRole, setPermissions } = useAppStore();
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -111,6 +112,12 @@ export function AuthForm() {
         localStorage.setItem('nova_token', data.token);
         setUser(data.user);
         setWorkspace(data.workspace);
+        // On fresh login/register, the API returns user/workspace but not memberRole.
+        // Page.tsx session check will populate memberRole and permissions.
+        // For register, the user is always 'owner' of their new workspace.
+        const role = 'owner' as WorkspaceRole;
+        setMemberRole(role);
+        setPermissions(getPermissionSet(role));
         setView('app');
         toast.success(authView === 'login' ? 'Welcome back!' : 'Account created!');
       }

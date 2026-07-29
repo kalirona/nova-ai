@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/permissions';
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,6 +10,10 @@ export async function GET(request: NextRequest) {
 
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: workspace:read (guest+)
+    const permCheck = requirePermission(session, 'workspace:read');
+    if (!permCheck.allowed) return permCheck.response;
 
     const activities = await db.activity.findMany({
       where: { userId: session.user.id },
@@ -30,6 +35,10 @@ export async function PUT(request: NextRequest) {
 
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: workspace:read (guest+)
+    const permCheck = requirePermission(session, 'workspace:read');
+    if (!permCheck.allowed) return permCheck.response;
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User, Workspace, Project, Chat, Section, Activity } from './types';
+import type { PermissionAction, WorkspaceRole } from './permissions-client';
 
 interface AppState {
   view: 'auth' | 'app';
@@ -13,6 +14,8 @@ interface AppState {
   chatSidebarOpen: boolean;
   user: User | null;
   workspace: Workspace | null;
+  memberRole: WorkspaceRole;
+  permissions: PermissionAction[];
   projects: Project[];
   currentChats: Chat[];
   currentModel: string;
@@ -32,6 +35,8 @@ interface AppState {
   toggleChatSidebar: () => void;
   setUser: (user: User | null) => void;
   setWorkspace: (workspace: Workspace | null) => void;
+  setMemberRole: (role: WorkspaceRole) => void;
+  setPermissions: (perms: PermissionAction[]) => void;
   setProjects: (projects: Project[]) => void;
   setCurrentChats: (chats: Chat[]) => void;
   setCurrentModel: (model: string) => void;
@@ -53,6 +58,8 @@ const initialState = {
   chatSidebarOpen: true,
   user: null as User | null,
   workspace: null as Workspace | null,
+  memberRole: 'owner' as WorkspaceRole,
+  permissions: [] as PermissionAction[],
   projects: [] as Project[],
   currentChats: [] as Chat[],
   currentModel: 'openai/gpt-4o-mini',
@@ -77,6 +84,8 @@ export const useAppStore = create<AppState>()(
       toggleChatSidebar: () => set((s) => ({ chatSidebarOpen: !s.chatSidebarOpen })),
       setUser: (user) => set({ user }),
       setWorkspace: (workspace) => set({ workspace }),
+      setMemberRole: (memberRole) => set({ memberRole }),
+      setPermissions: (permissions) => set({ permissions }),
       setProjects: (projects) => set({ projects }),
       setCurrentChats: (currentChats) => set({ currentChats }),
       setCurrentModel: (currentModel) => set({ currentModel }),

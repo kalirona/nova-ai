@@ -1,5 +1,6 @@
 import { db } from './db';
 import type { User, Workspace } from './types';
+import type { WorkspaceRole } from './permissions';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
@@ -190,7 +191,27 @@ export async function loginUser(email: string, password: string, meta?: SessionM
   };
 }
 
-export async function validateSession(token: string) {
+export interface SessionResult {
+  user: {
+    id: string;
+    email: string;
+    name: string | null;
+    image: string | null;
+    role: string;
+    credits: number;
+  };
+  workspace: {
+    id: string;
+    name: string;
+    slug: string;
+    image: string | null;
+    plan: string;
+  };
+  memberRole: WorkspaceRole;
+  workspaceId: string;
+}
+
+export async function validateSession(token: string): Promise<SessionResult | null> {
   const session = await db.session.findUnique({
     where: { token },
     include: { user: true },
@@ -214,6 +235,8 @@ export async function validateSession(token: string) {
   return {
     user: formatUser(session.user),
     workspace: formatWorkspace(member.workspace),
+    memberRole: (member.role || 'member') as WorkspaceRole,
+    workspaceId: member.workspaceId,
   };
 }
 

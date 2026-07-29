@@ -28,6 +28,7 @@ model User {
   activities    Activity[]
   apiKeys       ApiKey[]
   workflows     Workflow[]
+  auditLogs     AuditLog[]
 }
 
 model Workspace {
@@ -42,6 +43,7 @@ model Workspace {
   members     WorkspaceMember[]
   projects    Project[]
   invitations Invitation[]
+  workflows   Workflow[]
 }
 
 model WorkspaceMember {
@@ -216,6 +218,8 @@ model Workflow {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
 }
 
 model Activity {
@@ -227,4 +231,25 @@ model Activity {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String?
+  action      String
+  resource    String
+  resourceId  String?
+  details     String?
+  ip          String?
+  userAgent   String?
+  status      String   @default("success")
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([action])
+  @@index([createdAt])
 }

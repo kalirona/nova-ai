@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/permissions';
 
 export async function GET(request: NextRequest) {
   try {
@@ -8,6 +9,10 @@ export async function GET(request: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: image:read (guest+)
+    const permCheck = requirePermission(session, 'image:read');
+    if (!permCheck.allowed) return permCheck.response;
 
     const images = await db.generatedImage.findMany({
       where: { userId: session.user.id },
@@ -26,6 +31,10 @@ export async function POST(request: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: image:create (member+)
+    const permCheck = requirePermission(session, 'image:create');
+    if (!permCheck.allowed) return permCheck.response;
 
     if (session.user.credits < 5) {
       return NextResponse.json({ error: 'Insufficient credits (5 required)' }, { status: 402 });

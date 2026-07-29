@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/permissions';
 
 export async function GET(request: NextRequest) {
   try {
@@ -8,6 +9,10 @@ export async function GET(request: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: knowledge:read (guest+)
+    const permCheck = requirePermission(session, 'knowledge:read');
+    if (!permCheck.allowed) return permCheck.response;
 
     const items = await db.knowledgeBase.findMany({
       where: { userId: session.user.id },
@@ -26,6 +31,10 @@ export async function POST(request: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: knowledge:create (member+)
+    const permCheck = requirePermission(session, 'knowledge:create');
+    if (!permCheck.allowed) return permCheck.response;
 
     const { name, content, fileType, fileName, fileSize, projectId } = await request.json();
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });

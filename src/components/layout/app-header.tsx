@@ -1,7 +1,9 @@
 'use client';
 
 import { useAppStore } from '@/lib/store';
+import { ROLE_CONFIG } from '@/lib/permissions-client';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -65,7 +67,8 @@ const SECTION_ICONS: Record<Section, React.ElementType> = {
 };
 
 export function AppHeader() {
-  const { currentSection, user, setCurrentSection, setView, setUser, setWorkspace, setCommandPaletteOpen } = useAppStore();
+  const { currentSection, user, memberRole, setCurrentSection, setView, setUser, setWorkspace, setCommandPaletteOpen } = useAppStore();
+  const roleConfig = ROLE_CONFIG[memberRole];
   const { theme, setTheme } = useTheme();
   const title = SECTION_LABELS[currentSection] || 'Nova';
 
@@ -157,6 +160,11 @@ export function AppHeader() {
                 {/* Online Status Dot */}
                 <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-background rounded-full" />
               </div>
+              {roleConfig && (
+                <Badge variant="outline" className={`text-[9px] px-1 py-0 h-4 rounded-full border-current/20 font-medium ${roleConfig.color} ${roleConfig.bgColor}`}>
+                  {roleConfig.label}
+                </Badge>
+              )}
               <ChevronRight className="w-3 h-3 text-muted-foreground rotate-90" />
             </button>
           </DropdownMenuTrigger>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission, logAuditEvent } from '@/lib/permissions';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -9,9 +10,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
+    // RBAC: check project:read permission
+    const permCheck = requirePermission(session, 'project:read');
+    if (!permCheck.allowed) return permCheck.response;
+
     const { id } = await params;
-    const project = await db.project.findUnique({
-      where: { id },
+
+    // IDOR fix: verify project belongs to the user's workspace
+    const project = await db.project.findFirst({
+      where: { id, workspaceId: session.workspaceId },
       include: {
         _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } },
         chats: { orderBy: { updatedAt: 'desc' }, take: 10 },
@@ -33,13 +40,34 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
+    // RBAC: check project:update permission
+    const permCheck = requirePermission(session, 'project:update');
+    if (!permCheck.allowed) return permCheck.response;
+
     const { id } = await params;
     const data = await request.json();
+
+    // IDOR fix: verify project belongs to the user's workspace
+    const existing = await db.project.findFirst({ where: { id, workspaceId: session.workspaceId } });
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
     const project = await db.project.update({
       where: { id },
       data,
       include: { _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } } },
     });
+
+    // Log audit event
+    await logAuditEvent({
+      userId: session.user.id,
+      workspaceId: session.workspaceId,
+      action: 'project:update',
+      resource: 'project',
+      resourceId: id,
+      details: `Updated project ${existing.name || id}`,
+      status: 'success',
+    });
+
     return NextResponse.json(project);
   } catch (error) {
     console.error('Project PUT error:', error);
@@ -54,7 +82,27 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
+    // RBAC: check project:delete permission
+    const permCheck = requirePermission(session, 'project:delete');
+    if (!permCheck.allowed) return permCheck.response;
+
     const { id } = await params;
+
+    // IDOR fix: verify project belongs to the user's workspace
+    const existing = await db.project.findFirst({ where: { id, workspaceId: session.workspaceId } });
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    // Log audit event
+    await logAuditEvent({
+      userId: session.user.id,
+      workspaceId: session.workspaceId,
+      action: 'project:delete',
+      resource: 'project',
+      resourceId: id,
+      details: `Deleted project ${existing.name || id}`,
+      status: 'success',
+    });
+
     await db.project.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

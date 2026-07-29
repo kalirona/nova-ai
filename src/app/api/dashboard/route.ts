@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/permissions';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 type DayLabel = (typeof DAY_LABELS)[number];
@@ -55,6 +56,10 @@ export async function GET(request: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: workspace:read (guest+)
+    const permCheck = requirePermission(session, 'workspace:read');
+    if (!permCheck.allowed) return permCheck.response;
 
     const userId = session.user.id;
     const member = await db.workspaceMember.findFirst({

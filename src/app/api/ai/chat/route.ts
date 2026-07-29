@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/permissions';
 
 const SUPPORTED_MODELS = [
   'openai/gpt-4o-mini',
@@ -136,6 +137,10 @@ export async function POST(request: NextRequest) {
 
     const session = await validateSession(token);
     if (!session) return createErrorSSEStream(401, 'Invalid or expired session');
+
+    // RBAC: message:create (member+)
+    const permCheck = requirePermission(session, 'message:create');
+    if (!permCheck.allowed) return permCheck.response;
 
     let body: { messages?: unknown; model?: string };
     try {

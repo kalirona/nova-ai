@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useAppStore } from '@/lib/store';
+import { getPermissionSet, type WorkspaceRole } from '@/lib/permissions-client';
 import { AuthForm } from '@/components/auth/auth-form';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { AppHeader } from '@/components/layout/app-header';
@@ -90,6 +91,8 @@ export default function Home() {
     setProjects,
     setCurrentChats,
     setMobileMenuOpen,
+    setMemberRole,
+    setPermissions,
   } = useAppStore();
 
   const isMobile = useIsMobile();
@@ -104,11 +107,14 @@ export default function Home() {
         if (data.user) {
           setUser(data.user);
           setWorkspace(data.workspace);
+          const role = (data.memberRole || 'member') as WorkspaceRole;
+          setMemberRole(role);
+          setPermissions(getPermissionSet(role));
           setView('app');
         } else { setView('auth'); }
       })
       .catch(() => setView('auth'));
-  }, [setUser, setWorkspace, setView]);
+  }, [setUser, setWorkspace, setView, setMemberRole, setPermissions]);
 
   // ---- Load projects & chats when entering app ----
   useEffect(() => {

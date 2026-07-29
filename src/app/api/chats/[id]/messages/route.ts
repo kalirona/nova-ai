@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission, logAuditEvent } from '@/lib/permissions';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -9,8 +10,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
+    // RBAC: check message:create permission
+    const permCheck = requirePermission(session, 'message:create');
+    if (!permCheck.allowed) return permCheck.response;
+
     const { id } = await params;
     const { messages, model } = await request.json();
+
+    // IDOR fix: verify chat belongs to the requesting user
+    const chat = await db.chat.findFirst({ where: { id, userId: session.user.id } });
+    if (!chat) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const userMessage = messages[messages.length - 1];
     await db.message.create({
@@ -18,8 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
 
     // Update chat title from first user message
-    const chat = await db.chat.findUnique({ where: { id } });
-    if (chat && chat.title === 'New Chat' && userMessage.content) {
+    if (chat.title === 'New Chat' && userMessage.content) {
       const title = userMessage.content.slice(0, 60) + (userMessage.content.length > 60 ? '...' : '');
       await db.chat.update({ where: { id }, data: { title } });
     }
@@ -30,6 +38,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       model: model || 'openai/gpt-4o-mini',
       messages: messages.map((m: { role: string; content: string }) => ({ role: m.role, content: m.content })),
       stream: true,
+    });
+
+    // Log audit event
+    await logAuditEvent({
+      userId: session.user.id,
+      workspaceId: session.workspaceId,
+      action: 'message:create',
+      resource: 'chat',
+      resourceId: id,
+      details: `User sent a message in chat ${id}`,
+      status: 'success',
     });
 
     // Deduct credits

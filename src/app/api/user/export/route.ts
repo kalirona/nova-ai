@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/permissions';
 
 export async function POST(request: NextRequest) {
   try {
@@ -8,6 +9,10 @@ export async function POST(request: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // RBAC: user:export requires member role
+    const permCheck = requirePermission(session, 'user:export');
+    if (!permCheck.allowed) return permCheck.response;
 
     const userId = session.user.id;
 
@@ -30,7 +35,10 @@ export async function POST(request: NextRequest) {
       apiKeys,
       activities,
     ] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: userId } }),
+      db.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { id: true, email: true, name: true, image: true, role: true, credits: true, createdAt: true, updatedAt: true },
+      }),
       db.chat.findMany({
         where: { userId },
         include: {
@@ -56,6 +64,7 @@ export async function POST(request: NextRequest) {
       }),
       db.apiKey.findMany({
         where: { userId },
+        select: { id: true, name: true, lastUsedAt: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
       }),
       db.activity.findMany({

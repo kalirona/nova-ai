@@ -2,6 +2,7 @@
 
 import { useAppStore } from '@/lib/store';
 import { SIDEBAR_SECTIONS, BOTTOM_SECTIONS } from '@/lib/constants';
+import { usePermission } from '@/hooks/use-permission';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -63,6 +64,9 @@ interface AppSidebarProps {
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace, currentChats, projects } = useAppStore();
   const { theme, setTheme } = useTheme();
+  const can = usePermission();
+  const canBilling = can('billing:read');
+  const canApiKeys = can('apikey:read');
 
   const handleLogout = async () => {
     const token = localStorage.getItem('nova_token');
@@ -241,7 +245,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         <div className="border-t border-border/50 my-3" />
 
         <div className="space-y-0.5">
-          {BOTTOM_SECTIONS.map((section) => (
+          {BOTTOM_SECTIONS.filter((section) => {
+            if (section.id === 'billing') return canBilling;
+            if (section.id === 'api-keys') return canApiKeys;
+            return true;
+          }).map((section) => (
             <NavItem key={section.id} section={section} isBottom />
           ))}
         </div>
