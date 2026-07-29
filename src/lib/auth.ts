@@ -1,5 +1,5 @@
 import { db } from './db';
-import type { User, Workspace, WorkspaceMember } from './types';
+import type { User, Workspace } from './types';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
@@ -14,11 +14,11 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 }
 
-/** Strip HTML tags and trim whitespace */
+/** Strip HTML tags and trim whitespace. Keeps & , . - _ ' */
 function sanitize(str: string): string {
   return str
     .replace(/<[^>]*>/g, '')   // strip HTML tags
-    .replace(/[<>"'&]/g, '')   // strip remaining dangerous chars
+    .replace(/[<>"']|\x00/g, '')   // strip dangerous chars but keep &
     .trim()
     .slice(0, 200);            // limit length
 }
@@ -37,7 +37,12 @@ function generateToken(): string {
 // Auth functions
 // ---------------------------------------------------------------------------
 
-export async function registerUser(email: string, password: string, name?: string) {
+interface SessionMeta {
+  userAgent?: string;
+  ip?: string;
+}
+
+export async function registerUser(email: string, password: string, name?: string, meta?: SessionMeta) {
   // Server-side validation
   if (!email || typeof email !== 'string') return { error: 'Email is required' };
   if (!isValidEmail(email)) return { error: 'Invalid email address' };
@@ -81,6 +86,8 @@ export async function registerUser(email: string, password: string, name?: strin
       userId: user.id,
       token,
       expiresAt: new Date(Date.now() + SESSION_DURATION),
+      userAgent: meta?.userAgent?.slice(0, 500) || null,
+      ip: meta?.ip?.slice(0, 45) || null,
     },
   });
 
@@ -106,7 +113,7 @@ function legacyHash(str: string): string {
   return 'h_' + Math.abs(hash).toString(36) + '_' + btoa(str.slice(0, 8)).replace(/[^a-zA-Z0-9]/g, '');
 }
 
-export async function loginUser(email: string, password: string) {
+export async function loginUser(email: string, password: string, meta?: SessionMeta) {
   const cleanEmail = (email || '').toLowerCase().trim();
   if (!cleanEmail || !password) {
     return { error: 'Invalid email or password' };
@@ -145,30 +152,16 @@ export async function loginUser(email: string, password: string) {
     include: { workspace: true },
   });
 
+  let workspace = member?.workspace;
   if (!member) {
     // Auto-create a workspace if missing (edge case recovery)
     const slug = cleanEmail.split('@')[0].replace(/[^a-z0-9]/g, '-').slice(0, 48);
-    const workspace = await db.workspace.create({
+    workspace = await db.workspace.create({
       data: { name: `${user.name || cleanEmail}'s Workspace`, slug },
     });
     await db.workspaceMember.create({
       data: { userId: user.id, workspaceId: workspace.id, role: 'owner' },
     });
-
-    const token = generateToken();
-    await db.session.create({
-      data: {
-        userId: user.id,
-        token,
-        expiresAt: new Date(Date.now() + SESSION_DURATION),
-      },
-    });
-
-    return {
-      user: formatUser(user),
-      workspace: formatWorkspace(workspace),
-      token,
-    };
   }
 
   // Clean up expired sessions for this user
@@ -185,12 +178,14 @@ export async function loginUser(email: string, password: string) {
       userId: user.id,
       token,
       expiresAt: new Date(Date.now() + SESSION_DURATION),
+      userAgent: meta?.userAgent?.slice(0, 500) || null,
+      ip: meta?.ip?.slice(0, 45) || null,
     },
   });
 
   return {
     user: formatUser(user),
-    workspace: formatWorkspace(member.workspace),
+    workspace: formatWorkspace(workspace),
     token,
   };
 }
@@ -202,6 +197,10 @@ export async function validateSession(token: string) {
   });
 
   if (!session || session.expiresAt < new Date()) {
+    // Clean up this expired session if found
+    if (session) {
+      db.session.delete({ where: { id: session.id } }).catch(() => {});
+    }
     return null;
   }
 
@@ -251,7 +250,7 @@ export function checkRateLimit(identifier: string): { allowed: boolean; retryAft
   entry.count++;
 
   if (entry.count > RATE_LIMIT_MAX) {
- return { allowed: false, retryAfter: Math.ceil((entry.resetAt - now) / 1000) };
+    return { allowed: false, retryAfter: Math.ceil((entry.resetAt - now) / 1000) };
   }
 
   return { allowed: true };
@@ -259,12 +258,17 @@ export function checkRateLimit(identifier: string): { allowed: boolean; retryAft
 
 // Clean up old rate limit entries every 5 minutes
 if (typeof globalThis !== 'undefined') {
-  setInterval(() => {
+  const cleanupTimer = setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of rateLimitMap) {
       if (now > entry.resetAt) rateLimitMap.delete(key);
     }
   }, 5 * 60 * 1000);
+
+  // Prevent the timer from keeping the process alive in test environments
+  if (typeof cleanupTimer.unref === 'function') {
+    cleanupTimer.unref();
+  }
 }
 
 // ---------------------------------------------------------------------------
