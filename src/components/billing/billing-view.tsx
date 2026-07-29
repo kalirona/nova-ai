@@ -287,7 +287,7 @@ export function BillingView() {
   // --- Show loading skeleton ---
   if (loading) {
     return (
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto p-6">
         <BillingSkeleton />
       </div>
     );
@@ -298,7 +298,7 @@ export function BillingView() {
   const upgradePlans = PLAN_ORDER.filter((_, i) => i > currentPlanIdx);
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
+    <div className="flex-1 min-h-0 overflow-y-auto p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">

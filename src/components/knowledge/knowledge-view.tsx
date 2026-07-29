@@ -251,7 +251,7 @@ export function KnowledgeView() {
     const FileIcon = fileTypeInfo.icon;
     return (
       <div className="flex-1 flex flex-col lg:flex-row h-screen overflow-hidden">
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6">
           <Button variant="ghost" size="sm" className="mb-4" onClick={() => { setSelectedItem(null); setChatResponse(''); setChatHistory([]); }}>
             ← Back
           </Button>
@@ -358,7 +358,7 @@ export function KnowledgeView() {
 
   return (
     <div
-      className="flex-1 overflow-y-auto p-6"
+      className="flex-1 min-h-0 overflow-y-auto p-6"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}

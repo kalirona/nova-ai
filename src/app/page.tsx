@@ -205,7 +205,7 @@ export default function Home() {
         {!onboardingDone && <OnboardingTour />}
 
         {/* Section content with transitions */}
-        <div id="main-content" role="region" aria-label="Main content">
+        <div id="main-content" role="region" aria-label="Main content" className="flex-1 min-h-0 flex flex-col">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSection}
@@ -213,7 +213,7 @@ export default function Home() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}
-            className="flex-1 overflow-hidden"
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
           >
             {renderSection()}
           </motion.div>
