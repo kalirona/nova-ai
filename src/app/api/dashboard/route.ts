@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { PLAN_DETAILS } from '@/lib/constants';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 type DayLabel = (typeof DAY_LABELS)[number];
@@ -174,14 +175,21 @@ export async function GET(request: NextRequest) {
 
     const favoriteProjects = projects.filter((p) => p.isFavorite);
 
+    const planKey = (member?.workspace?.plan || 'free') as keyof typeof PLAN_DETAILS;
+    const planCredits = PLAN_DETAILS[planKey]?.credits ?? 100;
+    const isUnlimited = planCredits < 0;
+    const creditsUsed = isUnlimited ? 0 : Math.max(planCredits - session.user.credits, 0);
+
     return NextResponse.json({
       // Existing fields (preserved)
       totalProjects,
       totalChats,
       totalDocuments,
       totalImages,
-      creditsUsed: 100 - session.user.credits,
+      creditsUsed,
       creditsRemaining: session.user.credits,
+      creditsTotal: isUnlimited ? -1 : planCredits,
+      plan: planKey,
       recentActivities,
       favoriteProjects,
       // New enhanced fields

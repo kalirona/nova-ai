@@ -2,6 +2,7 @@
 
 import { useAppStore } from '@/lib/store';
 import { ROLE_CONFIG } from '@/lib/permissions-client';
+import { PLAN_DETAILS } from '@/lib/constants';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -62,14 +63,16 @@ const SECTION_ICONS: Record<Section, React.ElementType> = {
 };
 
 export function AppHeader() {
-  const { currentSection, user, memberRole, setCurrentSection, setView, setUser, setWorkspace, setCommandPaletteOpen } = useAppStore();
+  const { currentSection, user, memberRole, workspace, setCurrentSection, setView, setUser, setWorkspace, setCommandPaletteOpen } = useAppStore();
   const roleConfig = ROLE_CONFIG[memberRole];
   const { theme, setTheme } = useTheme();
   const title = SECTION_LABELS[currentSection] || 'BusinessHub AI';
 
-  const credits = user?.credits ?? 100;
-  const totalCredits = 100;
-  const lowCredits = credits < 20;
+  const planKey = (workspace?.plan || 'free') as keyof typeof PLAN_DETAILS;
+  const planCredits = PLAN_DETAILS[planKey]?.credits ?? 100;
+  const isUnlimited = planCredits < 0;
+  const credits = user?.credits ?? 0;
+  const lowCredits = !isUnlimited && credits < 20;
 
   const SectionIcon = SECTION_ICONS[currentSection] || LayoutDashboard;
 
@@ -134,7 +137,8 @@ export function AppHeader() {
             <div className={`hidden sm:flex items-center gap-1.5 rounded-full bg-muted/50 border px-2.5 py-1 ${lowCredits ? 'border-rose-500/30' : 'border-border/50'}`}>
               <Zap className="w-3 h-3 text-amber-500" />
               <span className={`text-[11px] font-medium tabular-nums ${lowCredits ? 'text-rose-500' : ''}`}>{credits}</span>
-              <span className="text-[10px] text-muted-foreground">/{totalCredits}</span>
+              {!isUnlimited && <span className="text-[10px] text-muted-foreground">/{planCredits}</span>}
+              {isUnlimited && <span className="text-[10px] text-muted-foreground">∞</span>}
             </div>
           </TooltipTrigger>
           <TooltipContent side="bottom">

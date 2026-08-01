@@ -330,7 +330,8 @@ export function DashboardView() {
   ];
 
   const creditsUsed = stats?.creditsUsed ?? 0;
-  const creditsTotal = 100;
+  const creditsTotal = stats?.creditsTotal ?? 100;
+  const isUnlimited = creditsTotal < 0;
 
   const quickActionCards = [
     { label: 'New Chat', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedThreadId(null); setCurrentSection('assistant'); } },
@@ -524,9 +525,9 @@ export function DashboardView() {
                 <CardTitle className="text-sm font-medium flex items-center gap-2 mb-0">
                   <Zap className="w-4 h-4 text-bh" /> Credits
                 </CardTitle>
-                <CreditRing used={loading ? 0 : creditsUsed} total={creditsTotal} />
+                <CreditRing used={loading ? 0 : isUnlimited ? 0 : creditsUsed} total={isUnlimited ? 1 : creditsTotal} />
                 <p className="text-xs text-muted-foreground text-center">
-                  {loading ? 'Loading...' : `${creditsUsed} of ${creditsTotal} used this month`}
+                  {loading ? 'Loading...' : isUnlimited ? 'Unlimited credits' : `${creditsUsed} of ${creditsTotal} used this month`}
                 </p>
               </div>
               <div className="flex-1" />

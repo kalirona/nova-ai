@@ -1,7 +1,7 @@
 'use client';
 
 import { useAppStore } from '@/lib/store';
-import { SIDEBAR_SECTIONS, BOTTOM_SECTIONS } from '@/lib/constants';
+import { SIDEBAR_SECTIONS, BOTTOM_SECTIONS, PLAN_DETAILS } from '@/lib/constants';
 import { usePermission } from '@/hooks/use-permission';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
@@ -76,9 +76,12 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
     toast.success('Signed out');
   };
 
-  const credits = user?.credits ?? 100;
-  const totalCredits = 100;
-  const creditsPercent = Math.min(Math.max((credits / totalCredits) * 100, 0), 100);
+  const planKey = (workspace?.plan || 'free') as keyof typeof PLAN_DETAILS;
+  const planCredits = PLAN_DETAILS[planKey]?.credits ?? 100;
+  const isUnlimited = planCredits < 0;
+  const credits = user?.credits ?? 0;
+  const totalCredits = planCredits;
+  const creditsPercent = isUnlimited ? 100 : Math.min(Math.max((credits / totalCredits) * 100, 0), 100);
 
   const NavItem = ({ section, isBottom = false }: { section: { id: string; label: string; icon: string }; isBottom?: boolean }) => {
     const Icon = ICON_MAP[section.icon] || LayoutDashboard;
@@ -196,10 +199,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           <Zap className={`w-3 h-3 shrink-0 ${credits < 20 ? 'text-rose-500' : 'text-amber-500'}`} />
           {!collapsed && (
             <span className={`text-[10px] truncate transition-colors duration-300 ${credits < 20 ? 'text-rose-500 font-medium' : 'text-muted-foreground'}`}>
-              {credits} of {totalCredits} credits
+              {isUnlimited ? `${credits} credits` : `${credits} of ${totalCredits}`}
             </span>
           )}
         </motion.div>
+        {!isUnlimited && (
         <div className="h-[2px] w-full rounded-full bg-border/30 overflow-hidden mt-1">
           <motion.div
             className={`h-full rounded-full ${creditsPercent > 20 ? 'bg-bh' : 'bg-rose-500'}`}
@@ -208,6 +212,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
             transition={{ duration: 0.6, ease: 'easeOut' }}
           />
         </div>
+        )}
       </div>
 
       <Separator className="mx-3" />
