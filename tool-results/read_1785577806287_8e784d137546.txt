@@ -1,0 +1,858 @@
+     1→'use client';
+     2→import { authHeaders } from '@/hooks/use-auth-headers';
+     3→
+     4→import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+     5→import { useAppStore } from '@/lib/store';
+     6→import { PAGE_TYPES } from '@/lib/types';
+     7→import type { Document } from '@/lib/types';
+     8→import { Button } from '@/components/ui/button';
+     9→import { Input } from '@/components/ui/input';
+    10→import { Textarea } from '@/components/ui/textarea';
+    11→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+    12→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+    13→import { Label } from '@/components/ui/label';
+    14→import { Badge } from '@/components/ui/badge';
+    15→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    16→import { ScrollArea } from '@/components/ui/scroll-area';
+    17→import { Separator } from '@/components/ui/separator';
+    18→import {
+    19→  Plus,
+    20→  FileText,
+    21→  Trash2,
+    22→  Download,
+    23→  Sparkles,
+    24→  Loader2,
+    25→  MoreHorizontal,
+    26→  Bold,
+    27→  Italic,
+    28→  Underline,
+    29→  Strikethrough,
+    30→  Heading1,
+    31→  Heading2,
+    32→  Heading3,
+    33→  List,
+    34→  ListOrdered,
+    35→  Quote,
+    36→  Code,
+    37→  Minus,
+    38→  AlignLeft,
+    39→  AlignCenter,
+    40→  AlignRight,
+    41→  Undo,
+    42→  Redo,
+    43→  Link2,
+    44→  FileSignature,
+    45→  PenLine,
+    46→  Mail,
+    47→  ScrollText,
+    48→  Presentation,
+    49→  BarChart3,
+    50→  User,
+    51→  BookOpen,
+    52→  Briefcase,
+    53→  LayoutTemplate,
+    54→  Clock,
+    55→  Hash,
+    56→  Eye,
+    57→  CheckCircle2,
+    58→  Save,
+    59→} from 'lucide-react';
+    60→import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+    61→import { motion } from 'framer-motion';
+    62→import { toast } from 'sonner';
+    63→import ReactMarkdown from 'react-markdown';
+    64→
+    65→// Quick-start templates for the template selector dialog
+    66→const QUICK_TEMPLATES = [
+    67→  {
+    68→    id: 'blank',
+    69→    label: 'Blank',
+    70→    icon: FileText,
+    71→    description: 'Start from scratch',
+    72→    content: '',
+    73→  },
+    74→  {
+    75→    id: 'blog-post',
+    76→    label: 'Blog Post',
+    77→    icon: PenLine,
+    78→    description: 'Structured blog article with intro, headings, and conclusion',
+    79→    content: `# Blog Post Title
+    80→
+    81→Write an engaging introduction that hooks the reader and introduces the main topic...
+    82→
+    83→## Key Points
+    84→
+    85→- **Point one**: Elaborate on your first key insight
+    86→- **Point two**: Provide evidence or examples
+    87→- **Point three**: Share your unique perspective
+    88→
+    89→## Deep Dive
+    90→
+    91→Expand on your most important point here. Add data, quotes, or examples to support your argument.
+    92→
+    93→## Conclusion
+    94→
+    95→Summarize the key takeaways and end with a call to action.`,
+    96→  },
+    97→  {
+    98→    id: 'meeting-notes',
+    99→    label: 'Meeting Notes',
+   100→    icon: FileSignature,
+   101→    description: 'Date, attendees, agenda items, and action items format',
+   102→    content: `# Meeting Notes
+   103→
+   104→**Date:** [Date]
+   105→**Time:** [Time]
+   106→**Attendees:** [Names]
+   107→**Objective:** [Purpose]
+   108→
+   109→---
+   110→
+   111→## Agenda
+   112→
+   113→1. Opening & context
+   114→2. Main discussion topic
+   115→3. Decisions needed
+   116→4. Action items review
+   117→
+   118→## Discussion Notes
+   119→
+   120→### Topic 1: [Title]
+   121→- Key points discussed
+   122→- Decisions made: [summary]
+   123→
+   124→### Topic 2: [Title]
+   125→- Key points discussed
+   126→- Decisions made: [summary]
+   127→
+   128→## Action Items
+   129→
+   130→| Task | Owner | Due Date | Status |
+   131→|------|-------|----------|--------|
+   132→| [Task 1] | [Name] | [Date] | Todo |
+   133→| [Task 2] | [Name] | [Date] | Todo |
+   134→
+   135→## Next Meeting
+   136→
+   137→**Date:** [Date]
+   138→**Topic:** [Preview]`,
+   139→  },
+   140→  {
+   141→    id: 'technical-doc',
+   142→    label: 'Technical Doc',
+   143→    icon: Code,
+   144→    description: 'Overview, requirements, implementation sections',
+   145→    content: `# Technical Document
+   146→
+   147→## Overview
+   148→
+   149→Describe the system, feature, or component at a high level. What problem does it solve?
+   150→
+   151→## Requirements
+   152→
+   153→### Functional Requirements
+   154→- FR-1: [Requirement description]
+   155→- FR-2: [Requirement description]
+   156→- FR-3: [Requirement description]
+   157→
+   158→### Non-Functional Requirements
+   159→- NFR-1: [Performance/security/scalability requirement]
+   160→- NFR-2: [Requirement description]
+   161→
+   162→## Architecture
+   163→
+   164→Describe the system architecture, components, and how they interact.
+   165→
+   166→## Implementation
+   167→
+   168→### Phase 1: Foundation
+   169→- Set up the basic structure
+   170→- Implement core functionality
+   171→
+   172→### Phase 2: Features
+   173→- Build out additional features
+   174→- Add integration points
+   175→
+   176→## Testing Strategy
+   177→
+   178→- Unit tests for core logic
+   179→- Integration tests for component interaction
+   180→- E2E tests for critical user flows`,
+   181→  },
+   182→  {
+   183→    id: 'email',
+   184→    label: 'Email',
+   185→    icon: Mail,
+   186→    description: 'To, subject, body structure for professional emails',
+   187→    content: `# Email Draft
+   188→
+   189→**To:** [Recipient]
+   190→**Subject:** [Email Subject Line]
+   191→**CC:** [Optional]
+   192→
+   193→---
+   194→
+   195→Hi [Name],
+   196→
+   197→I hope this message finds you well. I'm writing to [state the purpose].
+   198→
+   199→## Main Points
+   200→
+   201→1. **[Key point 1]**: [Explanation]
+   202→2. **[Key point 2]**: [Explanation]
+   203→3. **[Key point 3]**: [Explanation]
+   204→
+   205→## Next Steps
+   206→
+   207→- [Action item 1]
+   208→- [Action item 2]
+   209→
+   210→Please let me know if you have any questions or need additional information.
+   211→
+   212→Best regards,
+   213→[Your Name]`,
+   214→  },
+   215→];
+   216→
+   217→// Filter pills for document types
+   218→const FILTER_PILLS = [
+   219→  { id: 'all', label: 'All' },
+   220→  { id: 'article', label: 'Article' },
+   221→  { id: 'blog', label: 'Blog' },
+   222→  { id: 'email', label: 'Email' },
+   223→  { id: 'report', label: 'Report' },
+   224→  { id: 'guide', label: 'Guide' },
+   225→];
+   226→
+   227→function ToolbarButton({ icon: Icon, label, onClick, active }: { icon: typeof Bold; label: string; onClick?: () => void; active?: boolean }) {
+   228→  return (
+   229→    <button
+   230→      onClick={onClick}
+   231→      title={label}
+   232→      className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors ${
+   233→        active ? 'bg-bh/10 text-bh' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+   234→      }`}
+   235→    >
+   236→      <Icon className="w-4 h-4" />
+   237→    </button>
+   238→  );
+   239→}
+   240→
+   241→function ToolbarDivider() {
+   242→  return <div className="w-px h-5 bg-border mx-0.5" />;
+   243→}
+   244→
+   245→function parseHeadings(content: string): { level: number; text: string; id: string }[] {
+   246→  const lines = content.split('\n');
+   247→  const headings: { level: number; text: string; id: string }[] = [];
+   248→  lines.forEach((line, index) => {
+   249→    const match = line.match(/^(#{1,6})\s+(.+)$/);
+   250→    if (match) {
+   251→      const level = match[1].length;
+   252→      const text = match[2].replace(/\*\*/g, '').trim();
+   253→      headings.push({ level, text, id: `heading-${index}` });
+   254→    }
+   255→  });
+   256→  return headings;
+   257→}
+   258→
+   259→function countWords(text: string): number {
+   260→  return text.trim() ? text.trim().split(/\s+/).length : 0;
+   261→}
+   262→
+   263→function estimateReadingTime(wordCount: number): string {
+   264→  const minutes = Math.max(1, Math.ceil(wordCount / 225));
+   265→  return `${minutes} min read`;
+   266→}
+   267→
+   268→export function PagesView() {
+   269→  const [docs, setDocs] = useState<Document[]>([]);
+   270→  const [open, setOpen] = useState(false);
+   271→  const [title, setTitle] = useState('');
+   272→  const [type, setType] = useState('article');
+   273→  const [prompt, setPrompt] = useState('');
+   274→  const [generating, setGenerating] = useState(false);
+   275→  const [selectedDoc, setSelectedDoc] = useState<Document | null>(null);
+   276→  const [editing, setEditing] = useState(false);
+   277→  const [showToc, setShowToc] = useState(true);
+   278→  const [previewMode, setPreviewMode] = useState(false);
+   279→
+   280→  // Template selector dialog
+   281→  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+   282→
+   283→  // Auto-save state
+   284→  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+   285→  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+   286→  const prevContentRef = useRef<string>('');
+   287→
+   288→  // Document type filter
+   289→  const [activeFilter, setActiveFilter] = useState('all');
+   290→
+   291→  const loadDocs = () => {
+   292→    fetch('/api/pages', { headers: authHeaders() }).then((r) => r.json()).then(setDocs).catch(() => {});
+   293→  };
+   294→
+   295→  useEffect(() => { loadDocs(); }, []);
+   296→
+   297→  // Auto-save with debounce
+   298→  useEffect(() => {
+   299→    if (!selectedDoc || !editing) return;
+   300→
+   301→    if (selectedDoc.content !== prevContentRef.current) {
+   302→      setSaveStatus('saving');
+   303→
+   304→      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+   305→      saveTimerRef.current = setTimeout(async () => {
+   306→        try {
+   307→          await fetch(`/api/pages/${selectedDoc.id}`, {
+   308→            method: 'PUT',
+   309→            headers: authHeaders(),
+   310→            body: JSON.stringify({ content: selectedDoc.content }),
+   311→          });
+   312→          setSaveStatus('saved');
+   313→          prevContentRef.current = selectedDoc.content;
+   314→          // Reset to idle after 2s
+   315→          setTimeout(() => setSaveStatus('idle'), 2000);
+   316→        } catch {
+   317→          setSaveStatus('idle');
+   318→        }
+   319→      }, 2000);
+   320→    }
+   321→
+   322→    return () => {
+   323→      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+   324→    };
+   325→  }, [selectedDoc?.content, selectedDoc?.id, editing]);
+   326→
+   327→  // Reset save status when selecting a new doc
+   328→  useEffect(() => {
+   329→    if (selectedDoc) {
+   330→      prevContentRef.current = selectedDoc.content;
+   331→      setSaveStatus('idle');
+   332→    }
+   333→  }, [selectedDoc?.id]);
+   334→
+   335→  const generateDocument = async () => {
+   336→    if (!title.trim()) return;
+   337→    setGenerating(true);
+   338→    try {
+   339→      const res = await fetch('/api/pages', {
+   340→        method: 'POST', headers: authHeaders(),
+   341→        body: JSON.stringify({ title, type }),
+   342→      });
+   343→      if (!res.ok) { toast.error('Failed to create'); return; }
+   344→      const doc = await res.json();
+   345→      setSelectedDoc(doc);
+   346→
+   347→      const templateInfo = PAGE_TEMPLATES.find(t => t.id === type);
+   348→      const userPrompt = prompt || `Write a professional ${templateInfo?.label || type} titled "${title}". ${templateInfo?.description || ''}`;
+   349→      const aiRes = await fetch('/api/ai/chat', {
+   350→        method: 'POST', headers: authHeaders(),
+   351→        body: JSON.stringify({
+   352→          messages: [
+   353→            { role: 'system', content: `You are a professional writer. Write a ${templateInfo?.label || type}. Use proper formatting with headers, bullet points, and structure. Output in markdown.` },
+   354→            { role: 'user', content: userPrompt },
+   355→          ],
+   356→          model: 'openai/gpt-4o-mini',
+   357→        }),
+   358→      });
+   359→      if (!aiRes.ok) { toast.error('Failed to generate'); return; }
+   360→      const data = await aiRes.json();
+   361→      const content = data.content || JSON.stringify(data);
+   362→      const updated = await fetch(`/api/pages/${doc.id}`, {
+   363→        method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content, status: 'completed' }),
+   364→      }).then((r) => r.json());
+   365→
+   366→      setSelectedDoc(updated);
+   367→      setEditing(false);
+   368→      loadDocs();
+   369→      setOpen(false); setTitle(''); setPrompt('');
+   370→      toast.success('Document generated!');
+   371→    } catch (e) {
+   372→      console.error(e);
+   373→      toast.error('Failed to generate');
+   374→    } finally { setGenerating(false); }
+   375→  };
+   376→
+   377→  // Create from quick template
+   378→  const createFromTemplate = async (templateId: string) => {
+   379→    const template = QUICK_TEMPLATES.find((t) => t.id === templateId);
+   380→    if (!template) return;
+   381→
+   382→    const docTitle = template.id === 'blank' ? 'Untitled Document' : `${template.label} - ${new Date().toLocaleDateString()}`;
+   383→    const docType = template.id === 'blog-post' ? 'blog'
+   384→      : template.id === 'meeting-notes' ? 'article'
+   385→        : template.id === 'technical-doc' ? 'report'
+   386→          : template.id === 'email' ? 'email'
+   387→            : 'article';
+   388→
+   389→    try {
+   390→      const res = await fetch('/api/pages', {
+   391→        method: 'POST', headers: authHeaders(),
+   392→        body: JSON.stringify({ title: docTitle, type: docType }),
+   393→      });
+   394→      if (!res.ok) { toast.error('Failed to create document'); return; }
+   395→      const doc = await res.json();
+   396→
+   397→      if (template.content) {
+   398→        const updated = await fetch(`/api/pages/${doc.id}`, {
+   399→          method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content: template.content, status: 'completed' }),
+   400→        }).then((r) => r.json());
+   401→        setSelectedDoc(updated);
+   402→        prevContentRef.current = updated.content;
+   403→      } else {
+   404→        setSelectedDoc(doc);
+   405→        setEditing(true);
+   406→        prevContentRef.current = doc.content;
+   407→      }
+   408→
+   409→      loadDocs();
+   410→      setTemplateDialogOpen(false);
+   411→      toast.success(`Created ${template.label}`);
+   412→    } catch {
+   413→      toast.error('Failed to create document');
+   414→    }
+   415→  };
+   416→
+   417→  const saveDoc = async () => {
+   418→    if (!selectedDoc) return;
+   419→    const updated = await fetch(`/api/pages/${selectedDoc.id}`, {
+   420→      method: 'PUT', headers: authHeaders(), body: JSON.stringify({ content: selectedDoc.content }),
+   421→    }).then((r) => r.json());
+   422→    setSelectedDoc(updated);
+   423→    prevContentRef.current = updated.content;
+   424→    setEditing(false);
+   425→    setSaveStatus('idle');
+   426→    loadDocs();
+   427→    toast.success('Saved!');
+   428→  };
+   429→
+   430→  const deleteDoc = async (id: string) => {
+   431→    await fetch(`/api/pages/${id}`, { method: 'DELETE', headers: authHeaders() });
+   432→    if (selectedDoc?.id === id) { setSelectedDoc(null); }
+   433→    loadDocs();
+   434→    toast.success('Deleted');
+   435→  };
+   436→
+   437→  const insertMarkdown = useCallback((prefix: string, suffix: string = '') => {
+   438→    if (!selectedDoc) return;
+   439→    const textarea = document.querySelector('textarea') as HTMLTextAreaElement | null;
+   440→    if (textarea) {
+   441→      const start = textarea.selectionStart;
+   442→      const end = textarea.selectionEnd;
+   443→      const selectedText = selectedDoc.content.substring(start, end);
+   444→      const newContent = selectedDoc.content.substring(0, start) + prefix + selectedText + suffix + selectedDoc.content.substring(end);
+   445→      setSelectedDoc({ ...selectedDoc, content: newContent });
+   446→    }
+   447→  }, [selectedDoc]);
+   448→
+   449→  const headings = useMemo(() => {
+   450→    if (!selectedDoc?.content) return [];
+   451→    return parseHeadings(selectedDoc.content);
+   452→  }, [selectedDoc?.content]);
+   453→
+   454→  const wordCount = useMemo(() => {
+   455→    if (!selectedDoc?.content) return 0;
+   456→    return countWords(selectedDoc.content);
+   457→  }, [selectedDoc?.content]);
+   458→
+   459→  const readingTime = useMemo(() => estimateReadingTime(wordCount), [wordCount]);
+   460→
+   461→  // Filtered docs
+   462→  const filteredDocs = activeFilter === 'all'
+   463→    ? docs
+   464→    : docs.filter((d) => d.type === activeFilter);
+   465→
+   466→  if (selectedDoc) {
+   467→    const templateInfo = PAGE_TEMPLATES.find(t => t.id === selectedDoc.type);
+   468→    const TemplateIcon = templateInfo?.icon || FileText;
+   469→    return (
+   470→      <div className="flex-1 flex flex-col h-screen overflow-hidden">
+   471→        {/* Toolbar */}
+   472→        <div className="border-b border-border shrink-0">
+   473→          <div className="h-12 flex items-center justify-between px-4">
+   474→            <div className="flex items-center gap-2">
+   475→              <Button variant="ghost" size="sm" onClick={() => { setSelectedDoc(null); setEditing(false); setPreviewMode(false); setSaveStatus('idle'); }}>
+   476→                ← Back
+   477→              </Button>
+   478→              <Separator orientation="vertical" className="h-6" />
+   479→              <span className="text-sm font-medium">{selectedDoc.title}</span>
+   480→              <Badge variant="outline" className="text-[10px] gap-1">
+   481→                <TemplateIcon className="w-3 h-3" />
+   482→                {selectedDoc.type}
+   483→              </Badge>
+   484→              {/* Live word count in editor header */}
+   485→              <Badge variant="secondary" className="text-[10px] gap-1 hidden sm:inline-flex">
+   486→                <Hash className="w-3 h-3" />
+   487→                {wordCount.toLocaleString()} words
+   488→              </Badge>
+   489→            </div>
+   490→            <div className="flex items-center gap-2">
+   491→              {/* Auto-save indicator */}
+   492→              {editing && (
+   493→                <div className="flex items-center gap-1.5 text-xs mr-1">
+   494→                  {saveStatus === 'saving' && (
+   495→                    <>
+   496→                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+   497→                      <span className="text-amber-600">Saving...</span>
+   498→                    </>
+   499→                  )}
+   500→                  {saveStatus === 'saved' && (
+   501→                    <>
+   502→                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+   503→                      <span className="text-emerald-600">Saved</span>
+   504→                    </>
+   505→                  )}
+   506→                </div>
+   507→              )}
+   508→              {/* Toggle TOC */}
+   509→              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowToc(!showToc)} title="Toggle Table of Contents">
+   510→                <List className="w-4 h-4" />
+   511→              </Button>
+   512→              {/* Preview mode toggle */}
+   513→              {editing && (
+   514→                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPreviewMode(!previewMode)} title={previewMode ? 'Edit mode' : 'Preview mode'}>
+   515→                  {previewMode ? <Eye className="w-4 h-4" /> : <Code className="w-4 h-4" />}
+   516→                </Button>
+   517→              )}
+   518→              {editing ? (
+   519→                <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={saveDoc}>Save</Button>
+   520→              ) : (
+   521→                <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>
+   522→              )}
+   523→            </div>
+   524→          </div>
+   525→
+   526→          {/* Formatting toolbar (when editing) */}
+   527→          {editing && !previewMode && (
+   528→            <div className="px-4 pb-2 flex items-center gap-0.5 flex-wrap">
+   529→              <ToolbarButton icon={Undo} label="Undo" onClick={() => {}} />
+   530→              <ToolbarButton icon={Redo} label="Redo" onClick={() => {}} />
+   531→              <ToolbarDivider />
+   532→
+   533→              <DropdownMenu>
+   534→                <DropdownMenuTrigger asChild>
+   535→                  <button className="w-8 h-8 flex items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="Headings">
+   536→                    <Heading1 className="w-4 h-4" />
+   537→                  </button>
+   538→                </DropdownMenuTrigger>
+   539→                <DropdownMenuContent align="start" className="w-40">
+   540→                  <DropdownMenuItem onClick={() => insertMarkdown('# ', '\n')}>
+   541→                    <Heading1 className="w-4 h-4 mr-2" /> Heading 1
+   542→                  </DropdownMenuItem>
+   543→                  <DropdownMenuItem onClick={() => insertMarkdown('## ', '\n')}>
+   544→                    <Heading2 className="w-4 h-4 mr-2" /> Heading 2
+   545→                  </DropdownMenuItem>
+   546→                  <DropdownMenuItem onClick={() => insertMarkdown('### ', '\n')}>
+   547→                    <Heading3 className="w-4 h-4 mr-2" /> Heading 3
+   548→                  </DropdownMenuItem>
+   549→                </DropdownMenuContent>
+   550→              </DropdownMenu>
+   551→              <ToolbarDivider />
+   552→
+   553→              <ToolbarButton icon={Bold} label="Bold" onClick={() => insertMarkdown('**', '**')} />
+   554→              <ToolbarButton icon={Italic} label="Italic" onClick={() => insertMarkdown('*', '*')} />
+   555→              <ToolbarButton icon={Underline} label="Underline" onClick={() => insertMarkdown('<u>', '</u>')} />
+   556→              <ToolbarButton icon={Strikethrough} label="Strikethrough" onClick={() => insertMarkdown('~~', '~~')} />
+   557→              <ToolbarDivider />
+   558→
+   559→              <ToolbarButton icon={List} label="Bullet List" onClick={() => insertMarkdown('- ', '\n')} />
+   560→              <ToolbarButton icon={ListOrdered} label="Numbered List" onClick={() => insertMarkdown('1. ', '\n')} />
+   561→              <ToolbarButton icon={Quote} label="Blockquote" onClick={() => insertMarkdown('> ', '\n')} />
+   562→              <ToolbarButton icon={Code} label="Inline Code" onClick={() => insertMarkdown('`', '`')} />
+   563→              <ToolbarDivider />
+   564→
+   565→              <ToolbarButton icon={Link2} label="Link" onClick={() => insertMarkdown('[', '](url)')} />
+   566→              <ToolbarButton icon={Minus} label="Horizontal Rule" onClick={() => insertMarkdown('\n---\n', '')} />
+   567→              <ToolbarDivider />
+   568→
+   569→              <ToolbarButton icon={AlignLeft} label="Align Left" />
+   570→              <ToolbarButton icon={AlignCenter} label="Align Center" />
+   571→              <ToolbarButton icon={AlignRight} label="Align Right" />
+   572→            </div>
+   573→          )}
+   574→        </div>
+   575→
+   576→        {/* Content area */}
+   577→        <div className="flex-1 flex overflow-hidden">
+   578→          {/* TOC Sidebar */}
+   579→          {showToc && headings.length > 0 && (
+   580→            <div className="w-56 border-r border-border p-4 overflow-y-auto shrink-0 hidden lg:block">
+   581→              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-1.5">
+   582→                <LayoutTemplate className="w-3 h-3" />
+   583→                Contents
+   584→              </h4>
+   585→              <nav className="space-y-1">
+   586→                {headings.map((heading, i) => (
+   587→                  <button
+   588→                    key={heading.id}
+   589→                    className={`block w-full text-left text-xs transition-colors rounded px-2 py-1 hover:bg-accent ${
+   590→                      heading.level === 1
+   591→                        ? 'font-semibold'
+   592→                        : heading.level === 2
+   593→                          ? 'font-medium pl-4'
+   594→                          : 'pl-8 text-muted-foreground'
+   595→                    }`}
+   596→                  >
+   597→                    <span className="text-muted-foreground mr-1.5">{i + 1}.</span>
+   598→                    {heading.text}
+   599→                  </button>
+   600→                ))}
+   601→              </nav>
+   602→            </div>
+   603→          )}
+   604→
+   605→          <ScrollArea className="flex-1">
+   606→            <div className={`max-w-3xl mx-auto p-6 ${showToc && headings.length > 0 ? 'lg:max-w-none lg:pl-6' : ''}`}>
+   607→              {editing ? (
+   608→                previewMode ? (
+   609→                  <div className="prose-bh">{selectedDoc.content ? <ReactMarkdown>{selectedDoc.content}</ReactMarkdown> : <p className="text-muted-foreground">Empty document</p>}</div>
+   610→                ) : (
+   611→                  <Textarea
+   612→                    value={selectedDoc.content}
+   613→                    onChange={(e) => setSelectedDoc({ ...selectedDoc, content: e.target.value })}
+   614→                    className="min-h-[500px] font-mono text-sm resize-none"
+   615→                    placeholder="Start writing..."
+   616→                  />
+   617→                )
+   618→              ) : (
+   619→                <div className="prose-bh">{selectedDoc.content ? <ReactMarkdown>{selectedDoc.content}</ReactMarkdown> : <p className="text-muted-foreground">Empty document</p>}</div>
+   620→              )}
+   621→            </div>
+   622→          </ScrollArea>
+   623→        </div>
+   624→
+   625→        {/* Status Bar */}
+   626→        <div className="h-8 border-t border-border flex items-center justify-between px-4 text-[11px] text-muted-foreground shrink-0">
+   627→          <div className="flex items-center gap-4">
+   628→            <span className="flex items-center gap-1">
+   629→              <Hash className="w-3 h-3" />
+   630→              {wordCount.toLocaleString()} words
+   631→            </span>
+   632→            <span className="flex items-center gap-1">
+   633→              <Clock className="w-3 h-3" />
+   634→              {readingTime}
+   635→            </span>
+   636→            {selectedDoc.content && (
+   637→              <span className="flex items-center gap-1">
+   638→                {selectedDoc.content.length.toLocaleString()} characters
+   639→              </span>
+   640→            )}
+   641→          </div>
+   642→          <div className="flex items-center gap-3">
+   643→            {editing && <span className="text-bh">Editing</span>}
+   644→            <span>{new Date(selectedDoc.updatedAt).toLocaleDateString()}</span>
+   645→          </div>
+   646→        </div>
+   647→      </div>
+   648→    );
+   649→  }
+   650→
+   651→  return (
+   652→    <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   653→      <div className="max-w-6xl mx-auto space-y-6">
+   654→        <div className="flex items-center justify-between">
+   655→          <div>
+   656→            <h2 className="text-xl font-bold">Documents</h2>
+   657→            <p className="text-sm text-muted-foreground">AI-powered document generation.</p>
+   658→          </div>
+   659→          <div className="flex items-center gap-2">
+   660→            {/* Template Selector Button */}
+   661→            <Button variant="outline" className="gap-2" onClick={() => setTemplateDialogOpen(true)}>
+   662→              <LayoutTemplate className="w-4 h-4" />
+   663→              From Template
+   664→            </Button>
+   665→            <Dialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen}>
+   666→              <DialogContent className="max-w-lg">
+   667→                <DialogHeader>
+   668→                  <DialogTitle>Choose a Template</DialogTitle>
+   669→                </DialogHeader>
+   670→                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+   671→                  {QUICK_TEMPLATES.map((template) => {
+   672→                    const TIcon = template.icon;
+   673→                    return (
+   674→                      <motion.button
+   675→                        key={template.id}
+   676→                        whileHover={{ scale: 1.02 }}
+   677→                        whileTap={{ scale: 0.98 }}
+   678→                        onClick={() => createFromTemplate(template.id)}
+   679→                        className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all hover:border-bh/50 hover:bg-bh/5 ${
+   680→                          template.id === 'blank' ? 'border-dashed border-border/50' : 'border-border/50'
+   681→                        }`}
+   682→                      >
+   683→                        <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+   684→                          <TIcon className="w-5 h-5 text-bh" />
+   685→                        </div>
+   686→                        <div>
+   687→                          <p className="text-sm font-semibold">{template.label}</p>
+   688→                          <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{template.description}</p>
+   689→                        </div>
+   690→                      </motion.button>
+   691→                    );
+   692→                  })}
+   693→                </div>
+   694→              </DialogContent>
+   695→            </Dialog>
+   696→
+   697→            <Dialog open={open} onOpenChange={setOpen}>
+   698→              <DialogTrigger asChild>
+   699→                <Button className="bg-bh hover:bg-bh/90 text-bh-foreground"><Sparkles className="w-4 h-4 mr-2" />Generate</Button>
+   700→              </DialogTrigger>
+   701→              <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+   702→                <DialogHeader>
+   703→                  <DialogTitle>Generate Document</DialogTitle>
+   704→                </DialogHeader>
+   705→                <div className="space-y-5 mt-2">
+   706→                  {/* Template Gallery */}
+   707→                  <div>
+   708→                    <Label className="text-sm font-medium mb-3 block">Choose a Template</Label>
+   709→                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+   710→                      {PAGE_TEMPLATES.map((template) => {
+   711→                        const isSelected = type === template.id;
+   712→                        return (
+   713→                          <button
+   714→                            key={template.id}
+   715→                            onClick={() => setType(template.id)}
+   716→                            className={`relative flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all ${
+   717→                              isSelected
+   718→                                ? 'border-bh/50 bg-bh/5 ring-1 ring-bh/30'
+   719→                                : 'border-border/50 hover:border-border hover:bg-accent/50'
+   720→                            }`}
+   721→                          >
+   722→                            <div className="flex items-center gap-2">
+   723→                              <template.icon className={`w-4 h-4 ${isSelected ? 'text-bh' : template.color}`} />
+   724→                              <span className={`text-xs font-medium ${isSelected ? 'text-bh' : ''}`}>{template.label}</span>
+   725→                            </div>
+   726→                            <p className="text-[10px] text-muted-foreground line-clamp-2 leading-relaxed">{template.description}</p>
+   727→                            {isSelected && (
+   728→                              <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-bh" />
+   729→                            )}
+   730→                          </button>
+   731→                        );
+   732→                      })}
+   733→                    </div>
+   734→                  </div>
+   735→
+   736→                  <div className="space-y-2"><Label>Title</Label><Input placeholder="Document title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+   737→                  <div className="space-y-2"><Label>Custom Prompt (optional)</Label><Textarea placeholder="Add specific instructions for the AI..." value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} /></div>
+   738→                  <Button onClick={generateDocument} disabled={generating || !title.trim()} className="w-full bg-bh hover:bg-bh/90 text-bh-foreground">
+   739→                    {generating ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Generating...</> : <><Sparkles className="w-4 h-4 mr-2" />Generate with AI</>}
+   740→                  </Button>
+   741→                </div>
+   742→              </DialogContent>
+   743→            </Dialog>
+   744→          </div>
+   745→        </div>
+   746→
+   747→        {/* Document Type Filter Pills */}
+   748→        <div className="flex items-center gap-2 flex-wrap">
+   749→          {FILTER_PILLS.map((pill) => (
+   750→            <button
+   751→              key={pill.id}
+   752→              onClick={() => setActiveFilter(pill.id)}
+   753→              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
+   754→                activeFilter === pill.id
+   755→                  ? 'bg-bh text-bh-foreground'
+   756→                  : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+   757→              }`}
+   758→            >
+   759→              {pill.label}
+   760→              {activeFilter === pill.id && pill.id !== 'all' && (
+   761→                <span className="ml-1.5 text-[10px] opacity-80">({filteredDocs.length})</span>
+   762→              )}
+   763→            </button>
+   764→          ))}
+   765→        </div>
+   766→
+   767→        {filteredDocs.length === 0 ? (
+   768→          docs.length === 0 ? (
+   769→            <motion.div 
+   770→              initial={{ opacity: 0, y: 10 }} 
+   771→              animate={{ opacity: 1, y: 0 }}
+   772→              className="flex flex-col items-center justify-center py-16 text-center"
+   773→            >
+   774→              {/* CSS Art - 3 overlapping document shapes */}
+   775→              <div className="relative w-[120px] h-[120px] mb-6">
+   776→                <div className="absolute bottom-0 left-0 w-16 h-20 rounded-xl bg-bh/[0.03] border border-bh/10 -rotate-3" />
+   777→                <div className="absolute bottom-1 right-2 w-16 h-20 rounded-xl bg-bh/5 border border-bh/10 rotate-2" />
+   778→                <div className="absolute top-0 left-5 w-16 h-20 rounded-xl bg-bh/10 border border-bh/15 -rotate-1">
+   779→                  <div className="flex flex-col gap-1 px-3 pt-4">
+   780→                    <div className="h-1.5 w-8 rounded bg-bh/20" />
+   781→                    <div className="h-1.5 w-10 rounded bg-bh/15" />
+   782→                    <div className="h-1.5 w-6 rounded bg-bh/10" />
+   783→                  </div>
+   784→                </div>
+   785→              </div>
+   786→              <h3 className="text-lg font-semibold mb-2">Your first document awaits</h3>
+   787→              <p className="text-sm text-muted-foreground max-w-md mb-6">Create articles, blogs, reports, and more with AI assistance</p>
+   788→              <div className="flex items-center gap-3">
+   789→                <Button onClick={() => createFromTemplate('blank')} className="bg-bh hover:bg-bh/90 text-bh-foreground h-10 px-6">
+   790→                  <Plus className="w-4 h-4 mr-2" />Start Writing
+   791→                </Button>
+   792→                <Button variant="outline" className="h-10 px-6" onClick={() => setTemplateDialogOpen(true)}>
+   793→                  <LayoutTemplate className="w-4 h-4 mr-2" />Use Template
+   794→                </Button>
+   795→              </div>
+   796→            </motion.div>
+   797→          ) : (
+   798→            <div className="text-center py-16">
+   799→              <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
+   800→              <h3 className="font-medium">No documents match this filter</h3>
+   801→              <p className="text-sm text-muted-foreground mt-1">Try a different filter or create a new document.</p>
+   802→            </div>
+   803→          )
+   804→        ) : (
+   805→          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   806→            {filteredDocs.map((doc, i) => {
+   807→              const templateInfo = PAGE_TEMPLATES.find(t => t.id === doc.type);
+   808→              const DocIcon = templateInfo?.icon || FileText;
+   809→              const docColor = templateInfo?.color || 'text-bh';
+   810→              return (
+   811→                <motion.div key={doc.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
+   812→                  <Card className="border-border/50 hover:border-border transition-colors cursor-pointer group" onClick={() => setSelectedDoc(doc)}>
+   813→                    <CardContent className="p-4">
+   814→                      <div className="flex items-start justify-between mb-2">
+   815→                        <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
+   816→                          <DocIcon className={`w-5 h-5 ${docColor}`} />
+   817→                        </div>
+   818→                        <DropdownMenu>
+   819→                          <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+   820→                            <button className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity"><MoreHorizontal className="w-4 h-4" /></button>
+   821→                          </DropdownMenuTrigger>
+   822→                          <DropdownMenuContent align="end">
+   823→                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setSelectedDoc(doc); }}>
+   824→                              <Eye className="w-4 h-4 mr-2" />View
+   825→                            </DropdownMenuItem>
+   826→                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setSelectedDoc(doc); setEditing(true); }}>
+   827→                              <Code className="w-4 h-4 mr-2" />Edit
+   828→                            </DropdownMenuItem>
+   829→                            <DropdownMenuSeparator />
+   830→                            <DropdownMenuItem className="text-destructive" onClick={(e) => { e.stopPropagation(); deleteDoc(doc.id); }}>
+   831→                              <Trash2 className="w-4 h-4 mr-2" />Delete
+   832→                            </DropdownMenuItem>
+   833→                          </DropdownMenuContent>
+   834→                        </DropdownMenu>
+   835→                      </div>
+   836→                      <h3 className="font-semibold text-sm mb-1 truncate">{doc.title}</h3>
+   837→                      <div className="flex items-center gap-2">
+   838→                        <Badge variant="outline" className="text-[10px] gap-1">
+   839→                          <DocIcon className={`w-3 h-3 ${docColor}`} />
+   840→                          {templateInfo?.label || doc.type}
+   841→                        </Badge>
+   842→                        {doc.content && (
+   843→                          <span className="text-[11px] text-muted-foreground">{countWords(doc.content)} words</span>
+   844→                        )}
+   845→                      </div>
+   846→                      <p className="text-[11px] text-muted-foreground mt-2">{new Date(doc.updatedAt).toLocaleDateString()}</p>
+   847→                    </CardContent>
+   848→                  </Card>
+   849→                </motion.div>
+   850→              );
+   851→            })}
+   852→          </div>
+   853→        )}
+   854→      </div>
+   855→    </div>
+   856→  );
+   857→}
+   858→

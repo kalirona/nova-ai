@@ -4,6 +4,7 @@ import { authHeaders } from '@/hooks/use-auth-headers';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAppStore } from '@/lib/store';
 import { PAGE_TYPES } from '@/lib/types';
+import { PAGE_TEMPLATES } from '@/lib/constants';
 import type { Document } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
