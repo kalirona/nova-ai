@@ -66,14 +66,14 @@ export async function POST(
     }
 
     // Parse request body
-    let body: { messages?: unknown };
+    let body: { messages?: unknown; conversationId?: string; visitorId?: string; visitorName?: string; visitorEmail?: string };
     try {
       body = await request.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
     }
 
-    const { messages } = body;
+    const { messages, conversationId, visitorId, visitorName, visitorEmail } = body;
 
     // Validate messages
     if (
@@ -86,11 +86,14 @@ export async function POST(
           typeof (m as Record<string, unknown>).content === 'string'
       )
     ) {
-      return NextResponse.json(
-        { error: 'Invalid messages format' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Invalid messages format' }, { status: 400 });
     }
+
+    // Extract the latest user message
+    const lastUserMsg = messages.filter(
+      (m: Record<string, unknown>) => m.role === 'user'
+    ).pop() as Record<string, unknown> | undefined;
+    const userContent = String(lastUserMsg?.content || '');
 
     // Build system prompt from employee config
     let systemPrompt = agent.instructions || 'You are a helpful AI assistant.';
@@ -128,6 +131,59 @@ export async function POST(
       ...messages,
     ];
 
+    // ── Persist: Save user message to DB ──
+    let activeConversationId = conversationId || '';
+    const effectiveVisitorId = visitorId || 'anonymous';
+
+    if (!activeConversationId) {
+      // Create a new conversation
+      const conv = await db.widgetConversation.create({
+        data: {
+          agentId: id,
+          visitorId: effectiveVisitorId,
+          visitorName: visitorName || null,
+          visitorEmail: visitorEmail || null,
+          status: 'active',
+          messageCount: 1,
+          lastMessageAt: new Date(),
+        },
+      });
+      activeConversationId = conv.id;
+
+      // Save the user message
+      await db.widgetMessage.create({
+        data: {
+          conversationId: conv.id,
+          role: 'user',
+          content: userContent,
+        },
+      });
+    } else {
+      // Update existing conversation
+      await db.widgetConversation.update({
+        where: { id: activeConversationId },
+        data: {
+          messageCount: { increment: 1 },
+          lastMessageAt: new Date(),
+          visitorName: visitorName || undefined,
+          visitorEmail: visitorEmail || undefined,
+        },
+      }).catch(() => {
+        // Conversation might not exist (expired/invalid), silently ignore
+      });
+
+      // Save the user message
+      await db.widgetMessage.create({
+        data: {
+          conversationId: activeConversationId,
+          role: 'user',
+          content: userContent,
+        },
+      }).catch(() => {
+        // If conversation doesn't exist, the message will fail too
+      });
+    }
+
     // Call AI SDK (non-streaming for reliability)
     const zai = await getZAI();
     const result = await zai.chat.completions.create({
@@ -143,20 +199,29 @@ export async function POST(
       return NextResponse.json({ error: 'No response generated' }, { status: 502 });
     }
 
-    // Update stats (fire and forget)
+    // ── Persist: Save assistant message to DB ──
+    await db.widgetMessage.create({
+      data: {
+        conversationId: activeConversationId,
+        role: 'assistant',
+        content,
+      },
+    }).catch(() => {});
+
+    // Update agent stats (fire and forget)
     db.agent.update({
       where: { id },
       data: {
-        totalConversations: { increment: 1 },
+        totalConversations: { increment: !conversationId ? 1 : 0 },
         totalMessages: { increment: 2 },
       },
     }).catch(() => {});
 
-    // Return as SSE stream (single event)
+    // Return as SSE stream (single event) — include conversationId in first data payload
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content })}\n\n`));
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content, conversationId: activeConversationId })}\n\n`));
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         controller.close();
       },

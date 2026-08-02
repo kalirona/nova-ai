@@ -2014,3 +2014,27 @@ Stage Summary:
   - src/app/api/assistant/[id]/messages/route.ts (SDK fix + content extraction)
   - src/app/api/media/route.ts (SDK fix + image generation API)
 - Verified: Widget chat sends message and receives AI response correctly in browser QA
+---
+Task ID: widget-conversations
+Agent: Main Agent
+Task: Fix widget conversations not visible in app dashboard
+
+Work Log:
+- Diagnosed root cause: Widget chat endpoint (/api/widget/[id]/chat) never persisted conversations to DB
+- Added WidgetConversation + WidgetMessage models to prisma/schema.prisma with proper indexes
+- Ran db:push to apply new schema to SQLite
+- Rewrote /api/widget/[id]/chat/route.ts to persist every message (user + assistant) and create conversation sessions
+- Updated widget HTML inline JS to track visitorId (localStorage per agent) and conversationId
+- Created /api/chatbots/[id]/widget-conversations (GET) - lists conversations with pagination, search, last message preview
+- Created /api/chatbots/[id]/widget-conversations/[convId]/messages (GET+PATCH) - full message history, ability to end conversations
+- Added Conversations tab to AI Employee detail view with: search, conversation list, message detail panel, empty state
+- Verified via browser: Conversations tab renders correctly with empty state
+- Verified via Prisma client: test data (2 conversations, 6 messages) stored and queryable correctly
+
+Stage Summary:
+- Widget conversations now persist to DB with visitor tracking (visitorId, visitorName, visitorEmail)
+- Dashboard has a new Conversations tab showing all widget chats with full message history
+- Widget inline JS uses localStorage for session continuity (conversationId + visitorId per agent)
+- All API endpoints are auth-protected with permission checks
+- Lint passes clean, no TypeScript errors
+

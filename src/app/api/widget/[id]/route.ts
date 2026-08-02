@@ -61,19 +61,28 @@ export async function GET(
     '<div class="ft"><input id="i" placeholder="' + ph + '" autocomplete="off"/><button id="s">&#10148;</button></div>' +
     '<div class="p">Powered by <a href="https://businesshub.ai" target="_blank">BusinessHub AI</a></div>';
 
-  // Build JS (separate to avoid escaping issues)
+  // Build JS with session tracking
   const js = '(function(){' +
     'var E="' + id + '",B=location.origin,ms=[],me=document.getElementById("ms"),inp=document.getElementById("i"),sb=document.getElementById("s"),busy=false;' +
+    // Visitor ID: persist per agent in localStorage
+    'var VID=localStorage.getItem("bh_vid_"+E);if(!VID){VID="v_"+Math.random().toString(36).substr(2,9)+Date.now().toString(36);try{localStorage.setItem("bh_vid_"+E,VID)}catch(e){}}' +
+    // Conversation ID: persist per agent in localStorage
+    'var CID=localStorage.getItem("bh_cid_"+E)||"";' +
     'function add(r,t){var d=document.createElement("div");d.className="m "+(r==="user"?"u":"a");d.textContent=t;me.appendChild(d);me.scrollTop=me.scrollHeight}' +
     'function send(){var t=inp.value.trim();if(!t||busy)return;busy=true;sb.disabled=true;inp.value="";add("user",t);ms.push({role:"user",content:t});' +
     'var ty=document.createElement("div");ty.className="m a";ty.id="t";ty.textContent="Typing...";me.appendChild(ty);me.scrollTop=me.scrollHeight;' +
-    'fetch(B+"/api/widget/"+E+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:ms})}).then(function(r){' +
+    // Send with conversationId and visitorId
+    'var payload={messages:ms,visitorId:VID};if(CID){payload.conversationId=CID}' +
+    'fetch(B+"/api/widget/"+E+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}).then(function(r){' +
     'if(!r.ok)return r.json().then(function(e){var x=document.getElementById("t");if(x)x.remove();add("a",e.error||"Error.")});' +
     'var rd=r.body.getReader(),dc=new TextDecoder(),buf="",full="";' +
     'function read(){rd.read().then(function(res){if(res.done){var x=document.getElementById("t");if(x)x.remove();if(full)add("a",full);else add("a","No response.");return}' +
     'buf+=dc.decode(res.value,{stream:true});var lines=buf.split("\\n");buf=lines.pop();' +
     'for(var i=0;i<lines.length;i++){if(!lines[i].startsWith("data: "))continue;var data=lines[i].slice(6).trim();if(data==="[DONE]")continue;' +
-    'try{var p=JSON.parse(data);if(p.content){full+=p.content;var x=document.getElementById("t");if(x)x.textContent=full;else add("a",full);me.scrollTop=me.scrollHeight}}catch(e){}}' +
+    // Parse content and conversationId from response
+    'try{var p=JSON.parse(data);if(p.content){full+=p.content;var x=document.getElementById("t");if(x)x.textContent=full;else add("a",full);me.scrollTop=me.scrollHeight}' +
+    'if(p.conversationId&&!CID){CID=p.conversationId;try{localStorage.setItem("bh_cid_"+E,CID)}catch(e){}}}' +
+    'catch(e){}}' +
     'read()}).catch(function(){var x=document.getElementById("t");if(x)x.remove();add("a","Network error.")})}' +
     'read()}).catch(function(){var x=document.getElementById("t");if(x)x.remove();add("a","Network error.")}).finally(function(){busy=false;sb.disabled=false;inp.focus()})}' +
     'sb.onclick=send;inp.onkeydown=function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}};' +
