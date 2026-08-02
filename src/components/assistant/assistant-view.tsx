@@ -829,12 +829,9 @@ export function AssistantView() {
             <Bot className="w-8 h-8 text-bh" />
           </div>
           <h3 className="font-semibold text-lg mb-1">No AI Employees yet</h3>
-          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
+          <p className="text-sm text-muted-foreground max-w-md mx-auto">
             Create your first AI employee to automate customer support, sales, and more.
           </p>
-          <Button className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => setCreateOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />Create Employee
-          </Button>
         </motion.div>
       )}
 

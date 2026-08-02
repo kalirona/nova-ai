@@ -51,11 +51,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       status: 'success',
     });
 
-    // Deduct credits
-    await db.user.update({
-      where: { id: session.user.id },
+    // Atomic credit check + deduct (prevent race condition)
+    const updatedUser = await db.user.updateMany({
+      where: { id: session.user.id, credits: { gt: 0 } },
       data: { credits: { decrement: 1 } },
     });
+    if (updatedUser.count === 0) {
+      return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 });
+    }
 
     // Create a TransformStream to collect full response
     const encoder = new TextEncoder();
@@ -102,6 +105,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
   } catch (error) {
     console.error('Chat messages error:', error);
-    return NextResponse.json({ error: 'Failed to generate response', details: String(error) }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to generate response' }, { status: 500 });
   }
 }

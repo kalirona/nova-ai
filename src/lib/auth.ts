@@ -211,10 +211,14 @@ export interface SessionResult {
   workspaceId: string;
 }
 
+const USER_SAFE_SELECT = {
+  id: true, email: true, name: true, image: true, role: true, credits: true, createdAt: true, updatedAt: true,
+} as const;
+
 export async function validateSession(token: string): Promise<SessionResult | null> {
   const session = await db.session.findUnique({
     where: { token },
-    include: { user: true },
+    include: { user: { select: USER_SAFE_SELECT } },
   });
 
   if (!session || session.expiresAt < new Date()) {
@@ -247,7 +251,7 @@ export async function logoutUser(token: string) {
 export async function getUserFromToken(token: string): Promise<User | null> {
   const session = await db.session.findUnique({
     where: { token },
-    include: { user: true },
+    include: { user: { select: USER_SAFE_SELECT } },
   });
   if (!session || session.expiresAt < new Date()) return null;
   return formatUser(session.user);

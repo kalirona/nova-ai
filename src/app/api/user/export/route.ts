@@ -16,10 +16,11 @@ export async function POST(request: NextRequest) {
 
     const userId = session.user.id;
 
-    // Get user's workspaces via membership
+    // Get user's workspaces via membership (sanitized)
     const workspaceMembers = await db.workspaceMember.findMany({
       where: { userId },
-      include: { workspace: true },
+      select: { id: true, role: true, joinedAt: true, userId: true, workspaceId: true },
+      include: { workspace: { select: { id: true, name: true, slug: true, image: true, plan: true, createdAt: true } } },
     });
 
     const workspaceIds = workspaceMembers.map((m) => m.workspaceId);

@@ -322,7 +322,7 @@ export function DashboardView() {
   const isUnlimited = creditsTotal < 0;
 
   const quickActionCards = [
-    { label: 'New Chat', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedThreadId(null); setCurrentSection('assistant'); } },
+    { label: 'AI Employee', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedThreadId(null); setCurrentSection('assistant'); } },
     { label: 'Create Page', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('pages') },
     { label: 'Generate Media', icon: ImageIcon, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('media') },
     { label: 'Build Chatbot', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('chatbots') },

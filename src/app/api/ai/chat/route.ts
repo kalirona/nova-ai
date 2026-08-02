@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
+import { validateSession, checkRateLimit } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
 
 const SUPPORTED_MODELS = [
@@ -95,7 +95,7 @@ function createSSEStream(
         // Stream read error — send error event then close
         const errorMsg = JSON.stringify({
           error: true,
-          message: err instanceof Error ? err.message : 'Stream read failed',
+          message: 'Stream read failed',
         });
         controller.enqueue(encoder.encode(`data: ${errorMsg}\n\n`));
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
@@ -142,6 +142,12 @@ export async function POST(request: NextRequest) {
     const permCheck = requirePermission(session, 'message:create');
     if (!permCheck.allowed) return permCheck.response;
 
+    // Rate limit: 30 requests per minute per user
+    const rateCheck = checkRateLimit(`chat:${session.user.id}`);
+    if (!rateCheck.allowed) {
+      return createErrorSSEStream(429, `Rate limit exceeded. Try again in ${rateCheck.retryAfter || 60}s.`);
+    }
+
     let body: { messages?: unknown; model?: string };
     try {
       body = await request.json();
@@ -160,15 +166,14 @@ export async function POST(request: NextRequest) {
 
     const model = requestedModel && isValidModel(requestedModel) ? requestedModel : 'openai/gpt-4o-mini';
 
-    if (session.user.credits <= 0) {
-      return createErrorSSEStream(402, 'Insufficient credits — please upgrade your plan');
-    }
-
-    // Deduct credit
-    await db.user.update({
-      where: { id: session.user.id },
+    // Atomic credit check + deduct (prevent race condition)
+    const updatedUser = await db.user.updateMany({
+      where: { id: session.user.id, credits: { gt: 0 } },
       data: { credits: { decrement: 1 } },
     });
+    if (updatedUser.count === 0) {
+      return createErrorSSEStream(402, 'Insufficient credits — please upgrade your plan');
+    }
 
     // Log activity
     await db.activity.create({
@@ -192,7 +197,7 @@ export async function POST(request: NextRequest) {
       console.error('z-ai-web-dev-sdk llmChat error:', sdkErr);
       return createErrorSSEStream(
         502,
-        `AI service error: ${sdkErr instanceof Error ? sdkErr.message : 'Unknown SDK error'}`
+        'AI service unavailable — please try again later'
       );
     }
 
@@ -232,7 +237,7 @@ export async function POST(request: NextRequest) {
     console.error('AI Chat error:', error);
     return createErrorSSEStream(
       500,
-      error instanceof Error ? error.message : 'Failed to generate response'
+      'Failed to generate response'
     );
   }
 }

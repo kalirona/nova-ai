@@ -39,7 +39,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const AGENT_ALLOWED = [
       'name', 'description', 'instructions', 'model', 'temperature', 'avatar', 'isPublic',
       'personality', 'greeting', 'businessContext', 'conversationRules', 'humanHandoff',
-      'widgetSettings', 'knowledgeIds', 'status', 'totalConversations', 'totalMessages', 'avgRating',
+      'widgetSettings', 'knowledgeIds', 'status',
     ] as const;
 
     const updateData: Record<string, unknown> = {};
@@ -63,7 +63,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       resource: 'agent',
       resourceId: id,
       details: `Updated AI Employee "${agent.name}"`,
-      request,
+      status: 'success',
     });
 
     return NextResponse.json(agent);
@@ -96,7 +96,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       resource: 'agent',
       resourceId: id,
       details: `Deleted AI Employee "${agent.name}"`,
-      request,
+      status: 'success',
     });
 
     return NextResponse.json({ success: true });

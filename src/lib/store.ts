@@ -58,7 +58,7 @@ const initialState = {
   threadSidebarOpen: true,
   user: null as AppState['user'],
   workspace: null as Workspace | null,
-  memberRole: 'guest' as WorkspaceRole,
+  memberRole: 'member' as WorkspaceRole,
   permissions: [] as PermissionAction[],
   businesses: [] as Business[],
   currentThreads: [] as AssistantThread[],

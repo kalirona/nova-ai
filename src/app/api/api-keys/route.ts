@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
 
     const keys = await db.apiKey.findMany({
       where: { userId: session.user.id },
+      select: { id: true, name: true, lastUsedAt: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
     });
     return NextResponse.json(keys);
@@ -45,7 +46,13 @@ export async function POST(request: NextRequest) {
       data: { userId: session.user.id, name, key },
     });
 
-    return NextResponse.json(apiKey, { status: 201 });
+    // Return safe fields + plaintext key (shown only once at creation)
+    return NextResponse.json({
+      id: apiKey.id,
+      name: apiKey.name,
+      createdAt: apiKey.createdAt,
+      key, // only returned at creation time
+    }, { status: 201 });
   } catch (error) {
     console.error('API Keys POST error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

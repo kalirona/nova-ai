@@ -36,14 +36,19 @@ export async function POST(request: NextRequest) {
     const permCheck = requirePermission(session, 'image:create');
     if (!permCheck.allowed) return permCheck.response;
 
-    if (session.user.credits < 5) {
-      return NextResponse.json({ error: 'Insufficient credits (5 required)' }, { status: 402 });
-    }
+    const { generateImage } = await import('z-ai-web-dev-sdk');
 
     const { prompt, style, width, height, projectId } = await request.json();
     if (!prompt) return NextResponse.json({ error: 'Prompt required' }, { status: 400 });
 
-    const { generateImage } = await import('z-ai-web-dev-sdk');
+    // Atomic credit check + deduct (prevent race condition)
+    const updatedUser = await db.user.updateMany({
+      where: { id: session.user.id, credits: { gte: 5 } },
+      data: { credits: { decrement: 5 } },
+    });
+    if (updatedUser.count === 0) {
+      return NextResponse.json({ error: 'Insufficient credits (5 required)' }, { status: 402 });
+    }
     const result = await generateImage({
       prompt: `${prompt}, ${style || 'realistic'} style, high quality`,
       width: width || 1024,
@@ -56,7 +61,6 @@ export async function POST(request: NextRequest) {
       data: { userId: session.user.id, prompt, url: imageUrl, style: style || 'realistic', width: width || 1024, height: height || 1024, projectId: projectId || null },
     });
 
-    await db.user.update({ where: { id: session.user.id }, data: { credits: { decrement: 5 } } });
     await db.activity.create({ data: { userId: session.user.id, type: 'image_generated', description: `Generated image: "${prompt.slice(0, 50)}"` } });
 
     return NextResponse.json(image, { status: 201 });

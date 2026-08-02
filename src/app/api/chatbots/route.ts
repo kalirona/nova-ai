@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
       resource: 'agent',
       resourceId: agent.id,
       details: `Created AI Employee "${name}"`,
-      request,
+      status: 'success',
     });
 
     return NextResponse.json(agent, { status: 201 });
