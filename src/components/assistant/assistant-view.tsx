@@ -238,7 +238,7 @@ export function AssistantView() {
     fetch(`/api/assistant${selectedBusinessId ? `?projectId=${selectedBusinessId}` : ''}`, { headers: authHeaders() })
       .then((r) => r.json())
       .then(setChats)
-      .catch(() => {});
+      .catch(() => toast.error('Failed to load chats'));
   }, [selectedBusinessId]);
 
   // Load chat messages
@@ -259,7 +259,7 @@ export function AssistantView() {
           setLastAssistantContent('');
         }
       })
-      .catch(() => {});
+      .catch(() => toast.error('Failed to load messages'));
   }, []);
 
   // Filtered chats based on search

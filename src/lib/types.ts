@@ -11,7 +11,12 @@ export type Section =
   | 'chatbots'
   | 'billing'
   | 'settings'
-  | 'support';
+  | 'support'
+  | 'research'
+  | 'videos'
+  | 'workflows'
+  | 'marketplace'
+  | 'api-keys';
 
 export interface User {
   id: string;

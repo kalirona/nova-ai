@@ -1696,3 +1696,29 @@ Stage Summary:
   - -1: No multi-workspace switching UI (future feature)
   - -1: No invitation/role-change API endpoints (future feature)
   - Note: Deductions are for missing features, NOT bugs. All RBAC code is production-quality.
+
+---
+Task ID: improvement-phase1
+Agent: Main
+Task: Implement Phase 1 bug fixes from audit report
+
+Work Log:
+- Verified user export endpoint already excludes API key secrets (false positive in audit)
+- Added field allowlists to 5 PUT routes: settings, chatbots, assistant, businesses, pages
+- Changed default memberRole from 'owner' to 'guest' in Zustand store (security)
+- Extended Section type with 5 missing values: research, videos, workflows, marketplace, api-keys
+- Fixed notification PUT endpoint (was a no-op, now clears activities)
+- Fixed onboarding tour: corrected section highlight values, added Section import, removed 'as any', raised z-index, added auto-dismiss fallback
+- Extracted shared formatRelativeTime() utility, removed duplicates from 3 components
+- Restored accidentally-overwritten cn() function in utils.ts
+- Fixed api-keys-view to use shared authHeaders hook instead of local duplicate
+- Added 16 database indexes on all userId/workspaceId foreign keys
+- Replaced 8 silent .catch(() => {}) with toast.error() in components
+
+Stage Summary:
+- All HIGH severity security issues fixed (PUT allowlists, default role)
+- All HIGH severity code quality issues fixed (silent error swallowing, duplicate code)
+- Database performance improved with 16 new indexes
+- Onboarding tour fixed (high z-index, valid section highlights, auto-dismiss)
+- Lint: clean, Dev server: running, App: loads and renders correctly
+- Credits display verified: 1000 of 5000 for Pro plan

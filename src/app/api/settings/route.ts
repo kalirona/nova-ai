@@ -37,9 +37,15 @@ export async function PUT(request: NextRequest) {
     if (!permCheck.allowed) return permCheck.response;
 
     const data = await request.json();
+    // Field allowlist: only name and image are updatable
+    const ALLOWED_FIELDS = ['name', 'image'] as const;
+    const updateData: Record<string, unknown> = {};
+    for (const field of ALLOWED_FIELDS) {
+      if (data[field] !== undefined) updateData[field] = data[field];
+    }
     const user = await db.user.update({
       where: { id: session.user.id },
-      data: { name: data.name, image: data.image },
+      data: updateData,
     });
     // Never expose passwordHash to client
     const { passwordHash: _ph, ...safeUser } = user;

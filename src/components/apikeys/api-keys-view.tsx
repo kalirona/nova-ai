@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { authHeaders } from '@/hooks/use-auth-headers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,13 +38,6 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-
-function authHeaders() {
-  return {
-    'Content-Type': 'application/json',
-    authorization: `Bearer ${localStorage.getItem('bh_token')}`,
-  };
-}
 
 interface ApiKeyWithStats {
   id: string;
@@ -130,7 +124,7 @@ export function ApiKeysView() {
     fetch('/api/api-keys', { headers: authHeaders() })
       .then((r) => r.json())
       .then((d) => setKeys(Array.isArray(d) ? d.map(augmentKeyStats) : []))
-      .catch(() => {});
+      .catch(() => toast.error('Failed to load API keys'));
   }, []);
 
   useEffect(() => {

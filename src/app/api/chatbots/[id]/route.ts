@@ -37,7 +37,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const { id } = await params;
     const data = await request.json();
-    const agent = await db.agent.update({ where: { id, userId: session.user.id }, data });
+    // Field allowlist: prevent overwriting protected fields
+    const AGENT_ALLOWED = ['name', 'description', 'instructions', 'model', 'temperature', 'avatar', 'isPublic'] as const;
+    const updateData: Record<string, unknown> = {};
+    for (const field of AGENT_ALLOWED) {
+      if (data[field] !== undefined) updateData[field] = data[field];
+    }
+    const agent = await db.agent.update({ where: { id, userId: session.user.id }, data: updateData });
     return NextResponse.json(agent);
   } catch (error) {
     console.error('Agent PUT error:', error);

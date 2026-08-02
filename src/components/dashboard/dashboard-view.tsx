@@ -1,5 +1,6 @@
 'use client';
 import { authHeaders } from '@/hooks/use-auth-headers';
+import { formatRelativeTime } from '@/lib/utils';
 
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useAppStore } from '@/lib/store';
@@ -43,19 +44,6 @@ function formatDate(): string {
   });
 }
 
-function formatRelativeTime(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diffMs = now - then;
-  const diffMin = Math.floor(diffMs / 60000);
-  const diffHr = Math.floor(diffMs / 3600000);
-  const diffDay = Math.floor(diffMs / 86400000);
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHr < 24) return `${diffHr}h ago`;
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
 
 const DAILY_QUOTES = [
   'The best way to predict the future is to create it.',

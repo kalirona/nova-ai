@@ -1,5 +1,6 @@
 'use client';
 import { authHeaders } from '@/hooks/use-auth-headers';
+import { formatRelativeTime } from '@/lib/utils';
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
@@ -47,19 +48,6 @@ const TEMPLATE_ICONS: Record<string, typeof Code> = {
   'translator': Languages,
 };
 
-function formatRelativeTime(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diffMs = now - then;
-  const diffMin = Math.floor(diffMs / 60000);
-  const diffHr = Math.floor(diffMs / 3600000);
-  const diffDay = Math.floor(diffMs / 86400000);
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHr < 24) return `${diffHr}h ago`;
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
 
 type CategoryFilter = 'all' | 'custom' | 'template';
 type AgentStatus = 'active' | 'draft' | 'archived';
@@ -89,7 +77,7 @@ export function ChatbotsView() {
     fetch('/api/chatbots', { headers: authHeaders() })
       .then((r) => r.json())
       .then(setAgents)
-      .catch(() => {});
+      .catch(() => toast.error('Failed to load agents'));
   };
 
   useEffect(() => { load(); }, []);

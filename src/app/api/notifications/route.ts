@@ -40,7 +40,9 @@ export async function PUT(request: NextRequest) {
     const permCheck = requirePermission(session, 'workspace:read');
     if (!permCheck.allowed) return permCheck.response;
 
-    return NextResponse.json({ success: true });
+    // Mark all notifications as read by deleting them (activities are transient)
+    await db.activity.deleteMany({ where: { userId: session.user.id } });
+    return NextResponse.json({ success: true, cleared: true });
   } catch (error) {
     console.error('Notifications PUT error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

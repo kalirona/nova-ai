@@ -1,5 +1,6 @@
 'use client';
 
+import { formatRelativeTime } from '@/lib/utils';
 import { useEffect, useState, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
 import { authHeaders } from '@/hooks/use-auth-headers';
@@ -44,19 +45,6 @@ const PROJECT_TEMPLATES = [
 
 const MEMBER_COLORS = ['#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#ef4444', '#0ea5e9', '#84cc16'];
 
-function formatRelativeTime(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diffMs = now - then;
-  const diffMin = Math.floor(diffMs / 60000);
-  const diffHr = Math.floor(diffMs / 3600000);
-  const diffDay = Math.floor(diffMs / 86400000);
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHr < 24) return `${diffHr}h ago`;
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
 
 type SortOption = 'updated' | 'name' | 'created';
 type ViewMode = 'grid' | 'list';
@@ -79,7 +67,7 @@ export function BusinessesView() {
   const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
 
   const loadProjects = () => {
-    fetch('/api/businesses', { headers: authHeaders() }).then((r) => r.json()).then(setBusinesses).catch(() => {});
+    fetch('/api/businesses', { headers: authHeaders() }).then((r) => r.json()).then(setBusinesses).catch(() => toast.error('Failed to load businesses'));
   };
 
   useEffect(() => { loadProjects(); }, []);

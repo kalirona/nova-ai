@@ -47,13 +47,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const data = await request.json();
 
+    // Field allowlist: prevent overwriting protected fields
+    const PROJECT_ALLOWED = ['name', 'description', 'icon', 'color', 'isFavorite'] as const;
+    const updateData: Record<string, unknown> = {};
+    for (const field of PROJECT_ALLOWED) {
+      if (data[field] !== undefined) updateData[field] = data[field];
+    }
+
     // IDOR fix: verify project belongs to the user's workspace
     const existing = await db.project.findFirst({ where: { id, workspaceId: session.workspaceId } });
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const project = await db.project.update({
       where: { id },
-      data,
+      data: updateData,
       include: { _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } } },
     });
 

@@ -40,9 +40,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const { id } = await params;
     const data = await request.json();
+    // Field allowlist: prevent overwriting protected fields
+    const CHAT_ALLOWED = ['title', 'isPinned', 'folderId', 'model'] as const;
+    const updateData: Record<string, unknown> = {};
+    for (const field of CHAT_ALLOWED) {
+      if (data[field] !== undefined) updateData[field] = data[field];
+    }
     const chat = await db.chat.update({
       where: { id, userId: session.user.id },
-      data,
+      data: updateData,
     });
     return NextResponse.json(chat);
   } catch (error) {

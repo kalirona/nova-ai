@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useAppStore } from '@/lib/store';
+import type { Section } from '@/lib/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -22,19 +23,19 @@ const TOUR_STEPS = [
     title: 'AI Chat',
     description: 'Chat with multiple AI models including GPT-4o, Claude, Gemini, and more. Stream responses in real-time.',
     icon: MessageSquare,
-    highlight: 'chat',
+    highlight: 'assistant',
   },
   {
     title: 'Image Studio',
     description: 'Generate stunning images with AI. Choose from 10+ styles and customize dimensions.',
     icon: Image,
-    highlight: 'images',
+    highlight: 'media',
   },
   {
     title: 'Smart Documents',
     description: 'Create and edit documents with AI assistance. Use templates or generate from scratch.',
     icon: FileText,
-    highlight: 'documents',
+    highlight: 'pages',
   },
   {
     title: 'Command Palette',
@@ -57,28 +58,37 @@ export function OnboardingTour() {
 
   useEffect(() => {
     if (!onboardingDone) {
-      const timer = setTimeout(() => setVisible(true), 800);
-      return () => clearTimeout(timer);
+      const showTimer = setTimeout(() => setVisible(true), 800);
+      // Auto-dismiss tour after 15 seconds if still showing
+      const autoDismissTimer = setTimeout(() => {
+        setOnboardingDone(true);
+        setVisible(false);
+        setCurrentSection('dashboard');
+      }, 15000);
+      return () => { clearTimeout(showTimer); clearTimeout(autoDismissTimer); };
     }
-  }, [onboardingDone]);
+  }, [onboardingDone, setOnboardingDone, setCurrentSection]);
 
   const handleNext = () => {
     if (step < TOUR_STEPS.length - 1) {
       const next = step + 1;
       setStep(next);
       const highlight = TOUR_STEPS[next].highlight;
-      if (highlight) setCurrentSection(highlight as any);
+      if (highlight) {
+      const validSections: Array<string> = ['dashboard', 'assistant', 'businesses', 'pages', 'knowledge', 'media', 'chatbots', 'billing', 'settings', 'support', 'research', 'videos', 'workflows', 'marketplace', 'api-keys'];
+      if (validSections.includes(highlight)) {
+        setCurrentSection(highlight as Section);
+      }
+    }
     } else {
       handleDismiss();
     }
   };
 
   const handleDismiss = () => {
+    setOnboardingDone(true);
     setVisible(false);
-    setTimeout(() => {
-      setOnboardingDone(true);
-      setCurrentSection('dashboard');
-    }, 300);
+    setCurrentSection('dashboard');
   };
 
   if (onboardingDone || !visible) return null;
@@ -95,7 +105,7 @@ export function OnboardingTour() {
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 20 }}
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4"
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] w-full max-w-md px-4"
       >
         <Card className="shadow-xl shadow-black/10 border-border/60 overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-bh" />
