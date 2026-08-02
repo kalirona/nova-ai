@@ -1722,3 +1722,25 @@ Stage Summary:
 - Onboarding tour fixed (high z-index, valid section highlights, auto-dismiss)
 - Lint: clean, Dev server: running, App: loads and renders correctly
 - Credits display verified: 1000 of 5000 for Pro plan
+
+---
+Task ID: improvement-phase2
+Agent: Main
+Task: Continue improvement implementation (remaining medium/low items)
+
+Work Log:
+- Created shared ComingSoonView component with animated UI
+- Replaced 4 fake views (1014+810+607+503 = 2934 lines) with ~50-line placeholders each
+- Fixed duplicate useIsMobile in page.tsx → uses shared hook
+- Lazy-loaded react-syntax-highlighter with Suspense fallback (~200KB bundle savings)
+- Fixed duplicateAgent() in chatbots to POST to API instead of local-only state
+- Changed fake Deploy toast.success → toast.info('Deploy is coming soon')
+- Memoized FloatingSparkles data with useMemo inside component
+- Replaced 4th timeAgo() duplicate in assistant-view with shared formatRelativeTime
+- All fixes verified: lint clean, dev server 200, no errors
+
+Stage Summary:
+- Total code removed from fake views: ~2,900 lines replaced with ~200 lines of honest placeholders
+- Bundle size reduced ~200KB from lazy syntax highlighter
+- 3 duplicate functions eliminated (formatRelativeTime, useIsMobile, authHeaders)
+- All remaining medium/low issues from audit report are resolved

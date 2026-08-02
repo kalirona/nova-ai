@@ -114,16 +114,19 @@ export function ChatbotsView() {
     toast.success('Deleted');
   };
 
-  const duplicateAgent = (agent: Agent) => {
-    const newAgent = {
-      ...agent,
-      id: Date.now().toString(),
-      name: `${agent.name} (Copy)`,
-      createdAt: new Date().toISOString(),
-    };
-    setAgents((prev) => [...prev, newAgent]);
-    setAgentStatuses((prev) => ({ ...prev, [newAgent.id]: 'draft' }));
-    toast.success('Agent duplicated');
+  const duplicateAgent = async (agent: Agent) => {
+    try {
+      const res = await fetch('/api/chatbots', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ name: `${agent.name} (Copy)`, description: agent.description, instructions: agent.instructions, model: agent.model, temperature: agent.temperature, avatar: agent.avatar }),
+      });
+      if (!res.ok) { toast.error('Failed to duplicate agent'); return; }
+      const newAgent = await res.json();
+      setAgents((prev) => [newAgent, ...prev]);
+      setAgentStatuses((prev) => ({ ...prev, [newAgent.id]: 'draft' }));
+      toast.success('Agent duplicated');
+    } catch { toast.error('Failed to duplicate agent'); }
   };
 
   const resetDialog = () => {
@@ -396,7 +399,7 @@ export function ChatbotsView() {
                           <Play className="w-3 h-3" />Try
                         </Button>
                           <button
-                            onClick={() => toast.success('Agent deployed successfully!')}
+                            onClick={() => toast.info('Deploy is coming soon — embed your chatbot on your website')}
                             className="h-7 text-[11px] bg-bh/10 text-bh hover:bg-bh/20 rounded-md px-2 transition-colors inline-flex items-center gap-1"
                           >
                             <Rocket className="w-3 h-3" />

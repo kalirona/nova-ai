@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 import dynamic from 'next/dynamic';
 import { useAppStore } from '@/lib/store';
 import { getPermissionSet, type WorkspaceRole } from '@/lib/permissions-client';
@@ -58,24 +59,6 @@ const OnboardingTour = dynamic(
 );
 
 
-
-// ---------------------------------------------------------------------------
-// Mobile breakpoint - matches Tailwind md (768px)
-// ---------------------------------------------------------------------------
-const MOBILE_BREAKPOINT = 768;
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
-
-  return isMobile;
-}
 
 // ---------------------------------------------------------------------------
 // Main Page

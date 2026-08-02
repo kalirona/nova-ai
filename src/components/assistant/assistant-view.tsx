@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
 import { AI_MODELS } from '@/lib/types';
+import { formatRelativeTime } from '@/lib/utils';
 import { ASSISTANT_TEMPLATES } from '@/lib/constants';
 import type { AssistantThread as Chat, Message } from '@/lib/types';
 import { authHeaders } from '@/hooks/use-auth-headers';
@@ -26,16 +27,19 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import ReactMarkdown from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { lazy, Suspense } from 'react';
+
+// Lazy-load syntax highlighter to reduce initial bundle (~200KB)
+const SyntaxHighlighter = lazy(() => import('react-syntax-highlighter').then(m => ({ default: m.Prism })));
+const oneDarkPromise = import('react-syntax-highlighter/dist/esm/styles/prism').then(m => m.oneDark);
+
+// Eagerly resolve the style so Suspense doesn't flicker
+let oneDarkCache: typeof import('react-syntax-highlighter/dist/esm/styles/prism').oneDark | null = null;
+oneDarkPromise.then(s => { oneDarkCache = s; });
 
 
 function timeAgo(date: string) {
-  const diff = Date.now() - new Date(date).getTime();
-  if (diff < 60000) return 'just now';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
+  return formatRelativeTime(date);
 }
 
 // Provider color mapping
@@ -102,29 +106,33 @@ function TypingIndicator() {
   );
 }
 
-// Animated sparkle component for empty state
 function FloatingSparkles() {
+  const sparkleData = useMemo(() =>
+    [...Array(12)].map((_, i) => ({
+      key: i,
+      x: `${Math.random() * 100}%`,
+      y: `${Math.random() * 100}%`,
+      duration: 3 + Math.random() * 2,
+      delay: Math.random() * 3,
+    })),
+  []
+  );
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
-      {[...Array(12)].map((_, i) => (
+      {sparkleData.map((s) => (
         <motion.div
-          key={i}
+          key={s.key}
           className="absolute"
-          initial={{
-            opacity: 0,
-            scale: 0,
-            x: `${Math.random() * 100}%`,
-            y: `${Math.random() * 100}%`,
-          }}
+          initial={{ opacity: 0, scale: 0, x: s.x, y: s.y }}
           animate={{
             opacity: [0, 1, 0.6, 1, 0],
             scale: [0, 1, 0.8, 1, 0],
             y: [0, -30, -10, -40, -60],
           }}
           transition={{
-            duration: 3 + Math.random() * 2,
+            duration: s.duration,
             repeat: Infinity,
-            delay: Math.random() * 3,
+            delay: s.delay,
             ease: 'easeInOut',
           }}
         >
@@ -997,9 +1005,11 @@ function MessageBubble({ message, isLastAssistant, isPinned, onTogglePin, onRege
                               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                             </button>
                           </div>
-                          <SyntaxHighlighter style={oneDark} language={match[1]} customStyle={{ margin: 0, borderRadius: 0, fontSize: '0.8rem' }}>
+                          <Suspense fallback={<pre className="p-4 bg-[#282c34] text-xs text-gray-300 overflow-auto" style={{ margin: 0, borderRadius: 0, fontSize: '0.8rem' }}>{codeStr}</pre>}>
+                          <SyntaxHighlighter style={oneDarkCache!} language={match[1]} customStyle={{ margin: 0, borderRadius: 0, fontSize: '0.8rem' }}>
                             {codeStr}
                           </SyntaxHighlighter>
+                          </Suspense>
                         </div>
                       );
                     }
