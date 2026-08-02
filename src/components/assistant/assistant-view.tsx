@@ -20,7 +20,6 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -38,7 +37,7 @@ import {
   Play, MessageCircle, Hash, Globe, Megaphone, ChevronDown,
   Zap, Target, UserCircle, Mail, Phone, Calendar, AlertCircle,
   Download, Upload, Palette as PaintBucket, MousePointer,
-  RotateCcw, Sun, Moon, Monitor,
+  RotateCcw, Sun, Moon, Monitor, Code,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -1486,7 +1485,7 @@ export function AssistantView() {
               value={linkSearch}
               onChange={(e) => setLinkSearch(e.target.value)}
             />
-            <ScrollArea className="max-h-64">
+            <div className="max-h-64 overflow-y-auto">
               <div className="space-y-2">
                 {availableKnowledge.length === 0 && (
                   <p className="text-sm text-muted-foreground text-center py-4">No available knowledge bases.</p>
@@ -1513,7 +1512,7 @@ export function AssistantView() {
                   </motion.button>
                 ))}
               </div>
-            </ScrollArea>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -1669,6 +1668,29 @@ export function AssistantView() {
               </div>
             </div>
 
+            {/* Widget URL */}
+            <div className="space-y-2">
+              <Label>Widget Direct URL</Label>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center gap-2 rounded-md border bg-muted/50 px-3 py-2 text-xs text-muted-foreground font-mono truncate">
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{typeof window !== 'undefined' ? `${window.location.origin}/api/widget/${selectedId}` : '/api/widget/...'}</span>
+                </div>
+                <Button
+                  variant="outline" size="sm"
+                  disabled={!selectedId}
+                  onClick={() => {
+                    const url = `${window.location.origin}/api/widget/${selectedId}`;
+                    navigator.clipboard.writeText(url);
+                    toast.success('Widget URL copied!');
+                  }}
+                >
+                  <Copy className="w-3 h-3 mr-1" />Copy
+                </Button>
+              </div>
+              <p className="text-[10px] text-muted-foreground">Use this URL to open the standalone chat widget, or embed via the code snippets below.</p>
+            </div>
+
             <Button
               size="sm"
               className="bg-bh hover:bg-bh/90 text-bh-foreground"
@@ -1748,26 +1770,32 @@ export function AssistantView() {
               </CardContent>
             </Card>
           </div>
+        </div>
 
-          {/* Embed Code Section */}
-          <div className="space-y-3 pt-2">
-            <Separator />
-            <div className="flex items-center justify-between">
-              <div>
-                <Label className="text-sm font-semibold">Widget Builder</Label>
-                <p className="text-xs text-muted-foreground">Embed your AI Employee on any website</p>
-              </div>
+        {/* ================================================================= */}
+        {/* Embed Code Section — outside grid so it's full-width */}
+        {/* ================================================================= */}
+        <div className="space-y-4">
+          <Separator />
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center">
+              <Code className="w-4 h-4 text-bh" />
             </div>
+            <div>
+              <h3 className="text-sm font-semibold">Embed Code</h3>
+              <p className="text-xs text-muted-foreground">Copy the snippet below and paste it into your website to embed this AI Employee.</p>
+            </div>
+          </div>
 
-            <Tabs defaultValue="floating" className="w-full">
-              <TabsList className="w-full grid grid-cols-3 lg:grid-cols-6">
-                <TabsTrigger value="floating" className="text-xs">Floating</TabsTrigger>
-                <TabsTrigger value="inline" className="text-xs">Inline</TabsTrigger>
-                <TabsTrigger value="iframe" className="text-xs">iframe</TabsTrigger>
-                <TabsTrigger value="html" className="text-xs">HTML</TabsTrigger>
-                <TabsTrigger value="react" className="text-xs">React</TabsTrigger>
-                <TabsTrigger value="nextjs" className="text-xs">Next.js</TabsTrigger>
-              </TabsList>
+          <Tabs defaultValue="floating" className="w-full">
+            <TabsList className="w-full grid grid-cols-3 lg:grid-cols-6">
+              <TabsTrigger value="floating" className="text-xs">Floating</TabsTrigger>
+              <TabsTrigger value="inline" className="text-xs">Inline</TabsTrigger>
+              <TabsTrigger value="iframe" className="text-xs">iframe</TabsTrigger>
+              <TabsTrigger value="html" className="text-xs">HTML</TabsTrigger>
+              <TabsTrigger value="react" className="text-xs">React</TabsTrigger>
+              <TabsTrigger value="nextjs" className="text-xs">Next.js</TabsTrigger>
+            </TabsList>
 
               <TabsContent value="floating" className="mt-3">
                 <div className="space-y-2">
@@ -1901,8 +1929,7 @@ export function AssistantView() {
             </div>
           </div>
         </div>
-      </div>
-    );
+      );
   };
 
   // --- Tab 7: Conversation Rules ---
@@ -2499,22 +2526,20 @@ export function AssistantView() {
   // =======================================================================
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      <ScrollArea className="flex-1">
-        <div className="max-w-6xl mx-auto p-4 sm:p-6">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={viewMode}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.15 }}
-            >
-              {viewMode === 'list' ? renderListMode() : renderDetailMode()}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </ScrollArea>
+    <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 pb-8">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={viewMode}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.15 }}
+          >
+            {viewMode === 'list' ? renderListMode() : renderDetailMode()}
+          </motion.div>
+        </AnimatePresence>
+      </div>
       {renderCreateDialog()}
     </div>
   );

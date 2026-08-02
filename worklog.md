@@ -1962,3 +1962,29 @@ Stage Summary:
 - 1 config fix (next.config.ts CSP exclusion for widgets)
 - Widget embed codes now actually work for user website embedding
 - All 6 types tested: floating, inline, iframe, HTML, React, Next.js
+
+---
+Task ID: 1
+Agent: Main Agent
+Task: Fix AI Employee config page scrollability and missing embed code settings
+
+Work Log:
+- Scanned full codebase: assistant-view.tsx (2524 lines), widget API routes, prisma schema, page.tsx layout
+- Identified scrollability issue: ScrollArea with flex-1 inside nested overflow-hidden flex containers not constraining height
+- Identified layout issue: Embed code section (Widget Builder) was INSIDE the 2-column grid div, causing it to render as a 3rd grid item
+- Fixed scrollability: Replaced ScrollArea + overflow-hidden wrapper with simple overflow-y-auto div
+- Fixed widget tab layout: Moved embed code section outside the grid to be full-width below settings+preview
+- Added Widget Direct URL field with Copy button between avatar picker and Save button
+- Added clear section header with Code icon for "Embed Code" section
+- Removed unused ScrollArea import (replaced with div in knowledge tab too)
+- Fixed extra closing </div> tag from the grid restructuring
+- Reset demo user password (demo@bh.com / demo1234) to fix bcrypt hash mismatch
+- Verified all 6 embed code types generate correctly (Floating, Inline, iframe, HTML, React, Next.js)
+- Verified /api/widget/[id] endpoint serves complete standalone HTML chat page
+- Browser QA: Confirmed page scrolls, Widget tab shows all settings, embed code section is visible and full-width
+
+Stage Summary:
+- File changed: src/components/assistant/assistant-view.tsx (removed ScrollArea, restructured widget tab, added Widget URL field)
+- Key fixes: overflow-y-auto replaces ScrollArea, embed code section now outside grid, Widget Direct URL with copy button
+- All widget/embed functionality verified working end-to-end
+- Widget API endpoints (/api/widget/[id] and /api/widget/[id]/chat) confirmed functional
