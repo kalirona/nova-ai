@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { useAppStore } from '@/lib/store';
 import { SIDEBAR_SECTIONS, BOTTOM_SECTIONS, PLAN_DETAILS } from '@/lib/constants';
 import { usePermission } from '@/hooks/use-permission';
@@ -9,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-  LayoutDashboard, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
+  LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle, Sparkles, LogOut, Moon, Sun, ChevronLeft, Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -19,12 +20,12 @@ import { toast } from 'sonner';
 type Section = typeof SIDEBAR_SECTIONS[number]['id'] | typeof BOTTOM_SECTIONS[number]['id'];
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  LayoutDashboard, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
+  LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle,
 };
 
 const SECTION_GROUPS: Array<{ label?: string; items: readonly string[] }> = [
-  { items: ['dashboard', 'assistant'] },
+  { items: ['dashboard', 'conversations', 'assistant'] },
   { label: 'BUSINESS', items: ['businesses', 'pages', 'knowledge'] },
   { label: 'CONTENT', items: ['media', 'chatbots'] },
 ];
@@ -63,6 +64,26 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const { theme, setTheme } = useTheme();
   const can = usePermission();
   const canBilling = can('billing:read');
+
+  // Conversation count for badge
+  const [convCount, setConvCount] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const token = typeof window !== 'undefined' ? localStorage.getItem('bh_token') : null;
+    if (!token) return;
+    const fetchCount = async () => {
+      try {
+        const r = await fetch('/api/conversations/count', { headers: { authorization: `Bearer ${token}` } });
+        if (cancelled) return;
+        const d = await r.json();
+        if (cancelled) return;
+        setConvCount(d.activeCount ?? 0);
+      } catch { /* ignore */ }
+    };
+    fetchCount();
+    const interval = setInterval(fetchCount, 30000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
 
   const handleLogout = async () => {
     const token = localStorage.getItem('bh_token');
@@ -126,10 +147,18 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                 {businesses.length}
               </Badge>
             )}
+            {section.id === 'conversations' && (convCount ?? 0) > 0 && (
+              <Badge className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10 bg-emerald-500/10 text-emerald-600 border-0 hover:bg-emerald-500/20">
+                {convCount}
+              </Badge>
+            )}
           </>
         )}
         {collapsed && section.id === 'assistant' && currentThreads.length > 0 && (
           <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-bh" />
+        )}
+        {collapsed && section.id === 'conversations' && (convCount ?? 0) > 0 && (
+          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
         )}
       </button>
     );

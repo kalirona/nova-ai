@@ -3,6 +3,7 @@ export type AuthView = 'login' | 'register';
 
 export type Section =
   | 'dashboard'
+  | 'conversations'
   | 'assistant'
   | 'businesses'
   | 'pages'

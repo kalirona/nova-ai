@@ -1,6 +1,6 @@
 'use client';
 import { authHeaders } from '@/hooks/use-auth-headers';
-import { formatRelativeTime } from '@/lib/utils';
+import { formatRelativeTime, cn } from '@/lib/utils';
 
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useAppStore } from '@/lib/store';
@@ -11,6 +11,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FolderKanban, MessageSquare, FileText, Image as ImageIcon, Zap, TrendingUp, TrendingDown,
   ArrowRight, Star, Clock, Activity, Sparkles, Rocket, BarChart3, Flame, Bot, Check,
+  Inbox, UserCircle, Circle,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -292,6 +293,13 @@ export function DashboardView() {
   const { user, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recentConvs, setRecentConvs] = useState<Array<{
+    id: string; visitorId: string; visitorName: string | null;
+    status: string; messageCount: number;
+    lastMessage: { role: string; content: string } | null;
+    lastMessageAt: string;
+    agent: { name: string };
+  }>>([]);
 
   useEffect(() => {
     fetch('/api/dashboard', { headers: authHeaders() })
@@ -301,6 +309,11 @@ export function DashboardView() {
         setLoading(false);
       })
       .catch(() => setLoading(false));
+    // Fetch recent widget conversations
+    fetch('/api/conversations?limit=5', { headers: authHeaders() })
+      .then((r) => r.ok ? r.json() : Promise.resolve(null))
+      .then((data) => { if (data) setRecentConvs(data.conversations || []); })
+      .catch(() => {});
   }, []);
 
   const weeklyUsage = useMemo(() => {
@@ -584,6 +597,70 @@ export function DashboardView() {
                         </CardContent>
                       </Card>
                     </motion.div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+
+        {/* Recent Widget Conversations */}
+        {recentConvs.length > 0 && (
+          <motion.div variants={item}>
+            <Card className="border-border/50">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm font-medium flex items-center gap-2">
+                    <Inbox className="w-4 h-4 text-emerald-500" /> Recent Widget Conversations
+                  </CardTitle>
+                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('conversations')}>
+                    View all <ArrowRight className="w-3 h-3 ml-1" />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="divide-y">
+                  {recentConvs.map((conv) => (
+                    <button
+                      key={conv.id}
+                      className="w-full flex items-center gap-3 py-2.5 text-left hover:bg-muted/50 -mx-1 px-1 rounded-lg transition-colors"
+                      onClick={() => setCurrentSection('conversations')}
+                    >
+                      <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
+                        <UserCircle className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-semibold truncate">
+                            {conv.visitorName || `Visitor ${conv.visitorId.slice(-6)}`}
+                          </p>
+                          <Badge
+                            className={cn(
+                              'text-[9px] px-1.5 py-0 h-3.5 border-0',
+                              conv.status === 'active'
+                                ? 'bg-emerald-500/10 text-emerald-600'
+                                : 'bg-muted text-muted-foreground'
+                            )}
+                          >
+                            {conv.status === 'active' && <Circle className="w-2 h-2 mr-0.5 fill-current" />}
+                            {conv.status}
+                          </Badge>
+                        </div>
+                        {conv.lastMessage && (
+                          <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                            {conv.lastMessage.role === 'user' ? '👤 ' : '🤖 '}
+                            {conv.lastMessage.content}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-end gap-0.5 shrink-0">
+                        <span className="text-[10px] text-muted-foreground">{formatRelativeTime(conv.lastMessageAt)}</span>
+                        <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-3.5 border-0">
+                          <Bot className="w-2.5 h-2.5 mr-0.5" />
+                          {conv.agent.name}
+                        </Badge>
+                      </div>
+                    </button>
                   ))}
                 </div>
               </CardContent>

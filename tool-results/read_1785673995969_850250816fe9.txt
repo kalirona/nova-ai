@@ -1,0 +1,714 @@
+     1→'use client';
+     2→import { authHeaders } from '@/hooks/use-auth-headers';
+     3→import { formatRelativeTime } from '@/lib/utils';
+     4→
+     5→import { useEffect, useState, useRef, useMemo } from "react";
+     6→import { useAppStore } from '@/lib/store';
+     7→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+     8→import { Button } from '@/components/ui/button';
+     9→import { Badge } from '@/components/ui/badge';
+    10→import { motion, AnimatePresence } from 'framer-motion';
+    11→import {
+    12→  FolderKanban, MessageSquare, FileText, Image as ImageIcon, Zap, TrendingUp, TrendingDown,
+    13→  ArrowRight, Star, Clock, Activity, Sparkles, Rocket, BarChart3, Flame, Bot, Check,
+    14→} from 'lucide-react';
+    15→import {
+    16→  AreaChart,
+    17→  Area,
+    18→  XAxis,
+    19→  YAxis,
+    20→  CartesianGrid,
+    21→  Tooltip,
+    22→  ResponsiveContainer,
+    23→} from 'recharts';
+    24→import type { DashboardStats, Activity as ActivityType } from '@/lib/types';
+    25→import { Tooltip as TooltipUI, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+    26→import { toast } from 'sonner';
+    27→
+    28→const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } };
+    29→const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } } };
+    30→
+    31→function getGreeting(): string {
+    32→  const hour = new Date().getHours();
+    33→  if (hour < 12) return 'Good morning';
+    34→  if (hour < 17) return 'Good afternoon';
+    35→  return 'Good evening';
+    36→}
+    37→
+    38→function formatDate(): string {
+    39→  const now = new Date();
+    40→  return now.toLocaleDateString('en-US', {
+    41→    weekday: 'long',
+    42→    month: 'long',
+    43→    day: 'numeric',
+    44→  });
+    45→}
+    46→
+    47→
+    48→const DAILY_QUOTES = [
+    49→  'The best way to predict the future is to create it.',
+    50→  'Every great achievement starts with a single step.',
+    51→  'Innovation distinguishes between a leader and a follower.',
+    52→  'The only limit is your imagination.',
+    53→  'Stay hungry, stay foolish.',
+    54→  'Simplicity is the ultimate sophistication.',
+    55→  'Done is better than perfect.',
+    56→];
+    57→
+    58→function getDailyQuote(): string {
+    59→  const day = new Date().getDay();
+    60→  return DAILY_QUOTES[day];
+    61→}
+    62→
+    63→function getActivityIcon(type: string) {
+    64→  const icons: Record<string, React.ReactNode> = {
+    65→    chat: <MessageSquare className="w-3.5 h-3.5 text-violet-500" />,
+    66→    project: <FolderKanban className="w-3.5 h-3.5 text-emerald-500" />,
+    67→    document: <FileText className="w-3.5 h-3.5 text-amber-500" />,
+    68→    image: <ImageIcon className="w-3.5 h-3.5 text-rose-500" />,
+    69→    agent: <Bot className="w-3.5 h-3.5 text-cyan-500" />,
+    70→  };
+    71→  return icons[type] || <Activity className="w-3.5 h-3.5 text-bh" />;
+    72→}
+    73→
+    74→function getActivityColor(type: string): string {
+    75→  const colors: Record<string, string> = {
+    76→    chat: 'bg-violet-500',
+    77→    project: 'bg-emerald-500',
+    78→    document: 'bg-amber-500',
+    79→    image: 'bg-rose-500',
+    80→    agent: 'bg-cyan-500',
+    81→  };
+    82→  return colors[type] || 'bg-bh';
+    83→}
+    84→
+    85→function getActivityBgColor(type: string): string {
+    86→  const colors: Record<string, string> = {
+    87→    chat: 'bg-violet-500/10',
+    88→    project: 'bg-emerald-500/10',
+    89→    document: 'bg-amber-500/10',
+    90→    image: 'bg-rose-500/10',
+    91→    agent: 'bg-cyan-500/10',
+    92→  };
+    93→  return colors[type] || 'bg-bh/10';
+    94→}
+    95→
+    96→/* ---------- Animated Counter ---------- */
+    97→function AnimatedCounter({ target, loading }: { target: number; loading: boolean }) {
+    98→  const rafRef = useRef<number>(0);
+    99→  const [display, setDisplay] = useState(0);
+   100→
+   101→  useEffect(() => {
+   102→    if (loading || target === 0) {
+   103→      rafRef.current = requestAnimationFrame(() => setDisplay(0));
+   104→      return () => cancelAnimationFrame(rafRef.current);
+   105→    }
+   106→
+   107→    const duration = 1200;
+   108→    const start = performance.now();
+   109→    const to = target;
+   110→
+   111→    const step = (now: number) => {
+   112→      const elapsed = now - start;
+   113→      const progress = Math.min(elapsed / duration, 1);
+   114→      const eased = 1 - Math.pow(1 - progress, 3);
+   115→      setDisplay(Math.round(to * eased));
+   116→      if (progress < 1) {
+   117→        rafRef.current = requestAnimationFrame(step);
+   118→      }
+   119→    };
+   120→
+   121→    rafRef.current = requestAnimationFrame(step);
+   122→    return () => cancelAnimationFrame(rafRef.current);
+   123→  }, [target, loading]);
+   124→
+   125→  return <>{loading ? '—' : display}</>;
+   126→}
+   127→
+   128→/* ---------- Mini Sparkline SVG ---------- */
+   129→function MiniSparkline({ data }: { data: number[] }) {
+   130→  const w = 64;
+   131→  const h = 24;
+   132→  const max = Math.max(...data);
+   133→  const min = Math.min(...data);
+   134→  const range = max - min || 1;
+   135→  const points = data.map((v, i) => {
+   136→    const x = (i / (data.length - 1)) * w;
+   137→    const y = h - ((v - min) / range) * (h - 2) - 1;
+   138→    return { x, y };
+   139→  });
+   140→  const linePoints = points.map(p => `${p.x},${p.y}`).join(' ');
+   141→  const fillPoints = `${linePoints} ${w},${h} 0,${h}`;
+   142→
+   143→  return (
+   144→    <svg width={w} height={h} className="overflow-visible">
+   145→      <polygon points={fillPoints} className="fill-bh/10" />
+   146→      <polyline points={linePoints} className="stroke-bh" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+   147→    </svg>
+   148→  );
+   149→}
+   150→
+   151→/* ---------- Credit Ring ---------- */
+   152→function CreditRing({ used, total }: { used: number; total: number }) {
+   153→  const remaining = Math.max(total - used, 0);
+   154→  const percent = Math.min((used / total) * 100, 100);
+   155→  const circumference = 2 * Math.PI * 40;
+   156→  const strokeDashoffset = circumference - (percent / 100) * circumference;
+   157→  return (
+   158→    <div className="relative w-24 h-24 mx-auto">
+   159→      <svg className="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
+   160→        <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" strokeWidth="6" className="text-muted/30" />
+   161→        <circle
+   162→          cx="50" cy="50" r="40" fill="none" stroke="url(#creditGrad)" strokeWidth="6"
+   163→          strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
+   164→          className="transition-all duration-1000 ease-out"
+   165→        />
+   166→        <defs>
+   167→          <linearGradient id="creditGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+   168→            <stop offset="0%" stopColor="hsl(var(--bh))" />
+   169→            <stop offset="100%" stopColor="#f59e0b" />
+   170→          </linearGradient>
+   171→        </defs>
+   172→      </svg>
+   173→      <div className="absolute inset-0 flex flex-col items-center justify-center">
+   174→        <span className="text-xl font-bold"><AnimatedCounter target={remaining} loading={false} /></span>
+   175→        <span className="text-[10px] text-muted-foreground">left</span>
+   176→      </div>
+   177→    </div>
+   178→  );
+   179→}
+   180→
+   181→/* ---------- Weekly Heatmap ---------- */
+   182→const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+   183→
+   184→function getHeatColor(value: number): string {
+   185→  if (value === 0) return 'bg-muted/40';
+   186→  if (value <= 2) return 'bg-bh/20';
+   187→  if (value <= 5) return 'bg-bh/40';
+   188→  if (value <= 8) return 'bg-bh/60';
+   189→  return 'bg-bh';
+   190→}
+   191→
+   192→function WeeklyHeatmap({ stats }: { stats: DashboardStats | null }) {
+   193→  const data = useMemo(() => {
+   194→    if (!stats) {
+   195→      return Array.from({ length: 28 }, () => Math.floor(Math.random() * 12));
+   196→    }
+   197→    const seed = (stats.totalChats + stats.totalDocuments + stats.totalImages) || 7;
+   198→    return Array.from({ length: 28 }, (_, i) => {
+   199→      const hash = Math.sin(seed * (i + 1) * 9301 + 49297) * 0.5 + 0.5;
+   200→      return Math.floor(hash * 12);
+   201→    });
+   202→  }, [stats]);
+   203→
+   204→  return (
+   205→    <div className="space-y-2">
+   206→      <div className="flex items-center justify-between">
+   207→        <p className="text-xs text-muted-foreground">Less</p>
+   208→        <div className="flex items-center gap-1">
+   209→          {DAYS.map((d) => (
+   210→            <span key={d} className="w-5 text-center text-[9px] text-muted-foreground">{d.charAt(0)}</span>
+   211→          ))}
+   212→        </div>
+   213→        <p className="text-xs text-muted-foreground">More</p>
+   214→      </div>
+   215→      {[0, 1, 2, 3].map((weekIdx) => (
+   216→        <div key={weekIdx} className="flex items-center gap-1">
+   217→          {DAYS.map((day, dayIdx) => {
+   218→            const value = data[weekIdx * 7 + dayIdx];
+   219→            return (
+   220→              <TooltipUI key={`${weekIdx}-${dayIdx}`}>
+   221→                <TooltipTrigger asChild>
+   222→                  <div
+   223→                    className={`w-5 h-5 rounded-sm cursor-default transition-colors ${getHeatColor(value)}`}
+   224→                  />
+   225→                </TooltipTrigger>
+   226→                <TooltipContent side="top" className="text-[10px]">
+   227→                  {day}: {value} actions
+   228→                </TooltipContent>
+   229→              </TooltipUI>
+   230→            );
+   231→          })}
+   232→        </div>
+   233→      ))}
+   234→    </div>
+   235→  );
+   236→}
+   237→
+   238→/* ---------- Chart Data ---------- */
+   239→const FALLBACK_WEEKLY_USAGE = [
+   240→  { day: 'Mon', credits: 12 },
+   241→  { day: 'Tue', credits: 18 },
+   242→  { day: 'Wed', credits: 9 },
+   243→  { day: 'Thu', credits: 24 },
+   244→  { day: 'Fri', credits: 31 },
+   245→  { day: 'Sat', credits: 14 },
+   246→  { day: 'Sun', credits: 8 },
+   247→];
+   248→
+   249→/* ---------- Get Started Checklist Item ---------- */
+   250→function ChecklistItem({ text, done, section, onNavigate }: { text: string; done: boolean; section: string; onNavigate: (s: string) => void }) {
+   251→  const [checked, setChecked] = useState(done);
+   252→
+   253→  const handleClick = () => {
+   254→    if (!checked) {
+   255→      setChecked(true);
+   256→    }
+   257→    onNavigate(section);
+   258→  };
+   259→
+   260→  return (
+   261→    <motion.div
+   262→      className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer group"
+   263→      onClick={handleClick}
+   264→      whileTap={{ scale: 0.98 }}
+   265→      role="button"
+   266→      tabIndex={0}
+   267→      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
+   268→    >
+   269→      <div className={`w-5 h-5 border-2 rounded-full shrink-0 flex items-center justify-center transition-all duration-300 ${checked ? 'border-bh bg-bh' : 'border-muted-foreground/30 group-hover:border-bh'}`}>
+   270→        <AnimatePresence>
+   271→          {checked && (
+   272→            <motion.svg
+   273→              width="12" height="12" viewBox="0 0 12 12" fill="none"
+   274→              initial={{ scale: 0, opacity: 0 }}
+   275→              animate={{ scale: 1, opacity: 1 }}
+   276→              exit={{ scale: 0, opacity: 0 }}
+   277→              transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+   278→            >
+   279→              <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+   280→            </motion.svg>
+   281→          )}
+   282→        </AnimatePresence>
+   283→      </div>
+   284→      <span className={`text-sm flex-1 transition-all duration-300 ${checked ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{text}</span>
+   285→      <ArrowRight className={`w-3.5 h-3.5 transition-opacity duration-200 ml-auto ${checked ? 'opacity-0' : 'opacity-0 group-hover:opacity-100'} text-muted-foreground`} />
+   286→    </motion.div>
+   287→  );
+   288→}
+   289→
+   290→/* ---------- Main Component ---------- */
+   291→export function DashboardView() {
+   292→  const { user, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
+   293→  const [stats, setStats] = useState<DashboardStats | null>(null);
+   294→  const [loading, setLoading] = useState(true);
+   295→
+   296→  useEffect(() => {
+   297→    fetch('/api/dashboard', { headers: authHeaders() })
+   298→      .then((r) => r.json())
+   299→      .then((data) => {
+   300→        setStats(data);
+   301→        setLoading(false);
+   302→      })
+   303→      .catch(() => setLoading(false));
+   304→  }, []);
+   305→
+   306→  const weeklyUsage = useMemo(() => {
+   307→    if (!stats) return FALLBACK_WEEKLY_USAGE;
+   308→    const raw = (stats as Record<string, unknown>).weeklyUsage;
+   309→    if (Array.isArray(raw) && raw.length > 0) return raw;
+   310→    return FALLBACK_WEEKLY_USAGE;
+   311→  }, [stats]);
+   312→
+   313→  const statCards = [
+   314→    { label: 'Businesses', value: stats?.totalProjects ?? 0, icon: FolderKanban, gradient: 'from-emerald-500/20 to-emerald-600/5', iconColor: 'text-emerald-500', trend: '+12%', up: true, sparkline: [2, 4, 3, 6, 5, 8, 7], onClick: () => setCurrentSection('businesses') },
+   315→    { label: 'AI Assistant', value: stats?.totalChats ?? 0, icon: MessageSquare, gradient: 'from-violet-500/20 to-violet-600/5', iconColor: 'text-violet-500', trend: '+8%', up: true, sparkline: [5, 7, 6, 9, 8, 12, 10], onClick: () => setCurrentSection('assistant') },
+   316→    { label: 'Pages', value: stats?.totalDocuments ?? 0, icon: FileText, gradient: 'from-amber-500/20 to-amber-600/5', iconColor: 'text-amber-500', trend: '-2%', up: false, sparkline: [8, 6, 7, 5, 6, 4, 5], onClick: () => setCurrentSection('pages') },
+   317→    { label: 'Media', value: stats?.totalImages ?? 0, icon: ImageIcon, gradient: 'from-rose-500/20 to-rose-600/5', iconColor: 'text-rose-500', trend: '+24%', up: true, sparkline: [1, 3, 2, 5, 4, 7, 9], onClick: () => setCurrentSection('media') },
+   318→  ];
+   319→
+   320→  const creditsUsed = stats?.creditsUsed ?? 0;
+   321→  const creditsTotal = stats?.creditsTotal ?? 100;
+   322→  const isUnlimited = creditsTotal < 0;
+   323→
+   324→  const quickActionCards = [
+   325→    { label: 'AI Employee', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedThreadId(null); setCurrentSection('assistant'); } },
+   326→    { label: 'Create Page', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('pages') },
+   327→    { label: 'Generate Media', icon: ImageIcon, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('media') },
+   328→    { label: 'Build Chatbot', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('chatbots') },
+   329→  ];
+   330→
+   331→  const hasActivities = (stats?.recentActivities?.length ?? 0) > 0;
+   332→  const hasProjects = (stats?.totalProjects ?? 0) > 0 || businesses.length > 0;
+   333→  const favoriteProjects = stats?.favoriteProjects || [];
+   334→
+   335→
+   336→  return (
+   337→    <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
+   338→      <motion.div variants={container} initial="hidden" animate="show" className="max-w-6xl mx-auto space-y-6">
+   339→        {/* Premium Welcome Banner */}
+   340→        <motion.div variants={item}>
+   341→          <div className="bg-gradient-to-br from-bh/5 via-teal-500/5 to-emerald-500/5 border border-bh/10 rounded-2xl p-6 relative overflow-hidden">
+   342→            {/* Grid Pattern Overlay */}
+   343→            <div
+   344→              className="absolute inset-0 opacity-[0.03]"
+   345→              style={{
+   346→                backgroundImage: 'linear-gradient(oklch(0.696 0.17 162.48) 1px, transparent 1px), linear-gradient(90deg, oklch(0.696 0.17 162.48) 1px, transparent 1px)',
+   347→                backgroundSize: '32px 32px',
+   348→              }}
+   349→            />
+   350→            {/* Decorative Sparkle */}
+   351→            <Sparkles className="absolute top-4 right-4 w-10 h-10 text-bh opacity-20 animate-float" />
+   352→            <div className="relative">
+   353→              <div className="flex items-center gap-2 mb-1">
+   354→                <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
+   355→                  <span className="gradient-text">{user?.name?.split(' ')[0] || 'User'}</span>
+   356→                </h2>
+   357→                <Sparkles className="w-5 h-5 text-bh animate-pulse-glow" />
+   358→              </div>
+   359→              <p className="text-muted-foreground text-sm mt-0.5">
+   360→                {getGreeting()}! {formatDate()}
+   361→              </p>
+   362→              <p className="text-sm text-muted-foreground italic mt-2">
+   363→                &ldquo;{getDailyQuote()}&rdquo;
+   364→              </p>
+   365→            </div>
+   366→          </div>
+   367→        </motion.div>
+   368→
+   369→        {/* Quick Actions Row */}
+   370→        <motion.div variants={item}>
+   371→          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+   372→            {quickActionCards.map((action) => (
+   373→              <motion.div
+   374→                key={action.label}
+   375→                whileHover={{ scale: 1.02 }}
+   376→                whileTap={{ scale: 0.98 }}
+   377→              >
+   378→                <Card
+   379→                  className="border-border/50 cursor-pointer group hover:border-bh/30 hover:shadow-md transition-all duration-200"
+   380→                  onClick={action.onClick}
+   381→                  role="button"
+   382→                  tabIndex={0}
+   383→                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action.onClick(); } }}
+   384→                >
+   385→                  <CardContent className="p-4 flex items-center gap-3">
+   386→                    <div className={`${action.bg} p-2.5 rounded-xl`}>
+   387→                      <action.icon className={`w-4.5 h-4.5 ${action.iconColor}`} />
+   388→                    </div>
+   389→                    <span className="text-sm font-medium group-hover:text-bh transition-colors flex-1">{action.label}</span>
+   390→                    <ArrowRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+   391→                  </CardContent>
+   392→                </Card>
+   393→              </motion.div>
+   394→            ))}
+   395→          </div>
+   396→          <div className="mt-3 flex justify-center">
+   397→            <button
+   398→              onClick={() => toast.info('Coming soon')}
+   399→              className="text-xs text-muted-foreground hover:text-bh transition-colors flex items-center gap-1 cursor-pointer"
+   400→            >
+   401→              View All <ArrowRight className="w-3 h-3" />
+   402→            </button>
+   403→          </div>
+   404→        </motion.div>
+   405→
+   406→        {/* Usage Chart with Recharts */}
+   407→        <motion.div variants={item}>
+   408→          <Card className="border-border/50 overflow-hidden">
+   409→            <div className="p-5 md:p-6">
+   410→              <div className="flex items-center justify-between mb-4">
+   411→                <div>
+   412→                  <p className="text-sm font-medium">Usage Overview</p>
+   413→                  <p className="text-xs text-muted-foreground">This Week</p>
+   414→                </div>
+   415→                <Badge variant="outline" className="text-[10px] font-normal">
+   416→                  <BarChart3 className="w-3 h-3 mr-1 text-bh" />
+   417→                  {loading ? '...' : `${creditsUsed} credits used`}
+   418→                </Badge>
+   419→              </div>
+   420→              <div className="h-48 md:h-56 w-full">
+   421→                <ResponsiveContainer width="100%" height="100%">
+   422→                  <AreaChart data={weeklyUsage} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+   423→                    <defs>
+   424→                      <linearGradient id="bhGradient" x1="0" y1="0" x2="0" y2="1">
+   425→                        <stop offset="0%" stopColor="hsl(var(--bh))" stopOpacity={0.3} />
+   426→                        <stop offset="100%" stopColor="hsl(var(--bh))" stopOpacity={0.02} />
+   427→                      </linearGradient>
+   428→                    </defs>
+   429→                    <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
+   430→                    <XAxis
+   431→                      dataKey="day"
+   432→                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+   433→                      tickLine={false}
+   434→                      axisLine={false}
+   435→                    />
+   436→                    <YAxis
+   437→                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+   438→                      tickLine={false}
+   439→                      axisLine={false}
+   440→                    />
+   441→                    <Tooltip
+   442→                      contentStyle={{
+   443→                        backgroundColor: 'hsl(var(--popover))',
+   444→                        borderColor: 'hsl(var(--border))',
+   445→                        borderRadius: '8px',
+   446→                        fontSize: '12px',
+   447→                      }}
+   448→                      labelStyle={{ fontWeight: 600 }}
+   449→                      formatter={(value: number) => [`${value} credits`, 'Usage']}
+   450→                    />
+   451→                    <Area
+   452→                      type="monotone"
+   453→                      dataKey="credits"
+   454→                      stroke="hsl(var(--bh))"
+   455→                      strokeWidth={2.5}
+   456→                      fill="url(#bhGradient)"
+   457→                      dot={{ r: 4, fill: 'hsl(var(--bh))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+   458→                      activeDot={{ r: 6, fill: 'hsl(var(--bh))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+   459→                    />
+   460→                  </AreaChart>
+   461→                </ResponsiveContainer>
+   462→              </div>
+   463→            </div>
+   464→          </Card>
+   465→        </motion.div>
+   466→
+   467→        {/* Stats Grid with Sparklines and Enhanced Trends */}
+   468→        <motion.div variants={item} className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+   469→          {statCards.map((stat) => (
+   470→            <motion.div
+   471→              key={stat.label}
+   472→              whileHover={{ y: -2 }}
+   473→              whileTap={{ scale: 0.98 }}
+   474→              transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+   475→            >
+   476→              <Card
+   477→                className={`border-border/50 cursor-pointer group overflow-hidden bg-gradient-to-br ${stat.gradient} hover:-translate-y-0.5 hover:shadow-md transition-all duration-200`}
+   478→                onClick={stat.onClick}
+   479→                role="button"
+   480→                tabIndex={0}
+   481→                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stat.onClick(); } }}
+   482→              >
+   483→                <CardContent className="p-4">
+   484→                  <div className="flex items-center justify-between">
+   485→                    <div className="bg-background/80 backdrop-blur-sm p-2 rounded-lg">
+   486→                      <stat.icon className={`w-4 h-4 ${stat.iconColor}`} />
+   487→                    </div>
+   488→                    <MiniSparkline data={stat.sparkline} />
+   489→                  </div>
+   490→                  <div className="mt-3">
+   491→                    <p className="text-2xl font-bold tabular-nums">
+   492→                      <AnimatedCounter target={stat.value} loading={loading} />
+   493→                    </p>
+   494→                    <div className="flex items-center justify-between mt-0.5">
+   495→                      <p className="text-xs text-muted-foreground">{stat.label}</p>
+   496→                      <div className={`flex items-center gap-0.5 text-[11px] font-medium ${stat.up ? 'text-emerald-500' : 'text-rose-500'}`}>
+   497→                        {stat.up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+   498→                        {stat.trend}
+   499→                      </div>
+   500→                    </div>
+   501→                  </div>
+   502→                </CardContent>
+   503→              </Card>
+   504→            </motion.div>
+   505→          ))}
+   506→        </motion.div>
+   507→
+   508→        {/* Credits + Upgrade CTA */}
+   509→        <motion.div variants={item}>
+   510→          <Card className="border-bh/20">
+   511→            <div className="p-5 flex flex-col sm:flex-row items-center gap-6">
+   512→              <div className="flex flex-col items-center gap-3">
+   513→                <CardTitle className="text-sm font-medium flex items-center gap-2 mb-0">
+   514→                  <Zap className="w-4 h-4 text-bh" /> Credits
+   515→                </CardTitle>
+   516→                <CreditRing used={loading ? 0 : isUnlimited ? 0 : creditsUsed} total={isUnlimited ? 1 : creditsTotal} />
+   517→                <p className="text-xs text-muted-foreground text-center">
+   518→                  {loading ? 'Loading...' : isUnlimited ? 'Unlimited credits' : `${creditsUsed} of ${creditsTotal} used this month`}
+   519→                </p>
+   520→              </div>
+   521→              <div className="flex-1" />
+   522→              <div className="flex flex-col items-end gap-2">
+   523→                <Badge className="bg-amber-500/10 text-amber-600 hover:bg-amber-500/15 border-0 text-[10px] font-medium">
+   524→                  50% off Pro — Limited Time
+   525→                </Badge>
+   526→                <ul className="space-y-1 text-xs text-muted-foreground">
+   527→                  <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Unlimited AI</li>
+   528→                  <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Priority support</li>
+   529→                  <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Advanced analytics</li>
+   530→                </ul>
+   531→                <Button variant="outline" size="sm" onClick={() => setCurrentSection('billing')}>
+   532→                  <Sparkles className="w-3.5 h-3.5 mr-1.5 text-bh" />
+   533→                  Upgrade plan
+   534→                </Button>
+   535→              </div>
+   536→            </div>
+   537→          </Card>
+   538→        </motion.div>
+   539→
+   540→        {/* Favorite Projects */}
+   541→        {favoriteProjects.length > 0 && (
+   542→          <motion.div variants={item}>
+   543→            <Card className="border-border/50">
+   544→              <CardHeader className="pb-3">
+   545→                <div className="flex items-center justify-between">
+   546→                  <CardTitle className="text-sm font-medium flex items-center gap-2">
+   547→                    <Star className="w-4 h-4 text-amber-500" /> Favorite Projects
+   548→                  </CardTitle>
+   549→                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('businesses')}>
+   550→                    View all <ArrowRight className="w-3 h-3 ml-1" />
+   551→                  </Button>
+   552→                </div>
+   553→              </CardHeader>
+   554→              <CardContent>
+   555→                <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
+   556→                  {favoriteProjects.map((project) => (
+   557→                    <motion.div
+   558→                      key={project.id}
+   559→                      whileHover={{ scale: 1.03, y: -2 }}
+   560→                      className="shrink-0 cursor-pointer"
+   561→                      onClick={() => {
+   562→                        setSelectedBusinessId(project.id);
+   563→                        setCurrentSection('assistant');
+   564→                      }}
+   565→                    >
+   566→                      <Card className="w-48 border-border/50 hover:border-border transition-colors">
+   567→                        <CardContent className="p-3">
+   568→                          <div className="flex items-center gap-2 mb-2">
+   569→                            <div
+   570→                              className="w-8 h-8 rounded-lg flex items-center justify-center"
+   571→                              style={{ backgroundColor: (project.color || '#10b981') + '15' }}
+   572→                            >
+   573→                              <FolderKanban className="w-4 h-4" style={{ color: project.color || '#10b981' }} />
+   574→                            </div>
+   575→                            <div className="flex-1 min-w-0">
+   576→                              <h3 className="text-xs font-semibold truncate">{project.name}</h3>
+   577→                            </div>
+   578→                          </div>
+   579→                          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+   580→                            <span>{project._count?.chats ?? 0} chats</span>
+   581→                            <span>·</span>
+   582→                            <span>{formatRelativeTime(project.updatedAt)}</span>
+   583→                          </div>
+   584→                        </CardContent>
+   585→                      </Card>
+   586→                    </motion.div>
+   587→                  ))}
+   588→                </div>
+   589→              </CardContent>
+   590→            </Card>
+   591→          </motion.div>
+   592→        )}
+   593→
+   594→        {/* Weekly Activity Heatmap - only when there are activities */}
+   595→        {hasActivities && (
+   596→          <motion.div variants={item}>
+   597→            <Card className="border-border/50">
+   598→              <CardHeader className="pb-3">
+   599→                <CardTitle className="text-sm font-medium flex items-center gap-2">
+   600→                  <Flame className="w-4 h-4 text-bh" /> Weekly Activity
+   601→                </CardTitle>
+   602→              </CardHeader>
+   603→              <CardContent>
+   604→                <WeeklyHeatmap stats={stats} />
+   605→              </CardContent>
+   606→            </Card>
+   607→          </motion.div>
+   608→        )}
+   609→
+   610→        {/* Get Started Checklist - when no activities */}
+   611→        {!hasActivities && !loading && (
+   612→          <motion.div variants={item}>
+   613→            <Card className="border-border/50">
+   614→              <CardHeader className="pb-3">
+   615→                <CardTitle className="text-sm font-medium flex items-center gap-2">
+   616→                  <Rocket className="w-4 h-4 text-bh" /> Get Started
+   617→                </CardTitle>
+   618→              </CardHeader>
+   619→              <CardContent>
+   620→                <div className="space-y-1">
+   621→                  <ChecklistItem
+   622→                    text="Start your first AI chat"
+   623→                    done={(stats?.totalChats ?? 0) > 0}
+   624→                    section="chat"
+   625→                    onNavigate={() => { setSelectedThreadId(null); setCurrentSection('assistant'); }}
+   626→                  />
+   627→                  <ChecklistItem
+   628→                    text="Create a project"
+   629→                    done={(stats?.totalProjects ?? 0) > 0}
+   630→                    section="businesses"
+   631→                    onNavigate={() => setCurrentSection('businesses')}
+   632→                  />
+   633→                  <ChecklistItem
+   634→                    text="Write a document"
+   635→                    done={(stats?.totalDocuments ?? 0) > 0}
+   636→                    section="documents"
+   637→                    onNavigate={() => setCurrentSection('pages')}
+   638→                  />
+   639→                  <ChecklistItem
+   640→                    text="Generate an image"
+   641→                    done={(stats?.totalImages ?? 0) > 0}
+   642→                    section="images"
+   643→                    onNavigate={() => setCurrentSection('media')}
+   644→                  />
+   645→                </div>
+   646→              </CardContent>
+   647→            </Card>
+   648→          </motion.div>
+   649→        )}
+   650→
+   651→        {/* Recent Activity Timeline */}
+   652→        <motion.div variants={item}>
+   653→          <Card className="border-border/50">
+   654→            <CardHeader className="pb-3">
+   655→              <CardTitle className="text-sm font-medium flex items-center gap-2">
+   656→                <Clock className="w-4 h-4 text-muted-foreground" /> Recent Activity
+   657→              </CardTitle>
+   658→            </CardHeader>
+   659→            <CardContent>
+   660→              {loading ? (
+   661→                <div className="space-y-4 pl-6">
+   662→                  {[1, 2, 3, 4, 5].map((i) => (
+   663→                    <div key={i} className="relative animate-pulse">
+   664→                      <div className="absolute -left-6 top-1.5 w-2.5 h-2.5 rounded-full bg-muted border-2 border-background" />
+   665→                      <div className="space-y-1.5">
+   666→                        <div className="h-3.5 w-56 bg-muted rounded" />
+   667→                        <div className="h-2.5 w-20 bg-muted rounded" />
+   668→                      </div>
+   669→                    </div>
+   670→                  ))}
+   671→                </div>
+   672→              ) : stats?.recentActivities?.length ? (
+   673→                <div className="relative pl-6">
+   674→                  <div className="absolute left-[7px] top-2 bottom-2 w-px bg-border" />
+   675→                  <div className="space-y-0">
+   676→                    {stats.recentActivities.slice(0, 5).map((a: ActivityType, idx: number) => (
+   677→                      <div key={a.id} className={`relative py-3 ${idx < 4 ? 'border-b border-border/30' : ''}`}>
+   678→                        <div className={`absolute -left-6 top-4 w-2.5 h-2.5 rounded-full ${getActivityColor(a.type)} border-2 border-background z-10`} />
+   679→                        <div className="flex items-start gap-3">
+   680→                          <div className={`p-1.5 rounded-lg ${getActivityBgColor(a.type)} shrink-0 mt-0.5`}>
+   681→                            {getActivityIcon(a.type)}
+   682→                          </div>
+   683→                          <div className="flex-1 min-w-0">
+   684→                            <p className="text-sm truncate">{a.description}</p>
+   685→                            <p className="text-[11px] text-muted-foreground mt-0.5">{formatRelativeTime(a.createdAt)}</p>
+   686→                          </div>
+   687→                        </div>
+   688→                      </div>
+   689→                    ))}
+   690→                  </div>
+   691→                </div>
+   692→              ) : (
+   693→                <div className="text-center py-8">
+   694→                  <Sparkles className="w-8 h-8 text-bh/20 mx-auto mb-3" />
+   695→                  <p className="text-sm text-muted-foreground">No activity yet. Start by creating a chat!</p>
+   696→                  <Button
+   697→                    variant="outline"
+   698→                    size="sm"
+   699→                    className="mt-3 text-xs"
+   700→                    onClick={() => { setSelectedThreadId(null); setCurrentSection('assistant'); }}
+   701→                  >
+   702→                    <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
+   703→                    Start a Chat
+   704→                  </Button>
+   705→                </div>
+   706→              )}
+   707→            </CardContent>
+   708→          </Card>
+   709→        </motion.div>
+   710→      </motion.div>
+   711→    </div>
+   712→  );
+   713→}
+   714→

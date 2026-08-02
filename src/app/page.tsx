@@ -18,6 +18,7 @@ import { Menu } from 'lucide-react';
 // Section views - keep exact import patterns (named-export vs default)
 // ---------------------------------------------------------------------------
 const DashboardView = dynamic(() => import('@/components/dashboard/dashboard-view').then(m => ({ default: m.DashboardView })), { ssr: false });
+const ConversationsView = dynamic(() => import('@/components/conversations/conversations-view').then(m => ({ default: m.ConversationsView })), { ssr: false });
 const AssistantView = dynamic(() => import('@/components/assistant/assistant-view').then(m => ({ default: m.AssistantView })), { ssr: false });
 const BusinessesView = dynamic(() => import('@/components/businesses/businesses-view').then(m => ({ default: m.BusinessesView })), { ssr: false });
 const PagesView = dynamic(() => import('@/components/pages/pages-view').then(m => ({ default: m.PagesView })), { ssr: false });
@@ -136,6 +137,7 @@ export default function Home() {
   const renderSection = () => {
     switch (currentSection) {
       case 'dashboard': return <DashboardView />;
+      case 'conversations': return <ConversationsView />;
       case 'assistant': return <AssistantView />;
       case 'businesses': return <BusinessesView />;
       case 'pages': return <PagesView />;
