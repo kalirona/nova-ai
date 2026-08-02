@@ -32,13 +32,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       await db.chat.update({ where: { id }, data: { title } });
     }
 
-    // Call AI via SDK
-    const { llmChat } = await import('z-ai-web-dev-sdk');
-    const stream = await llmChat({
+    // Call AI via SDK (non-streaming for reliability)
+    const ZAI = (await import('z-ai-web-dev-sdk')).default;
+    const zai = await ZAI.create();
+    const result = await zai.chat.completions.create({
       model: model || 'openai/gpt-4o-mini',
       messages: messages.map((m: { role: string; content: string }) => ({ role: m.role, content: m.content })),
-      stream: true,
+      stream: false,
+      thinking: { type: 'disabled' },
     });
+
+    const aiContent = result?.choices?.[0]?.message?.content || '';
+    if (!aiContent) {
+      return NextResponse.json({ error: 'AI returned an empty response' }, { status: 502 });
+    }
 
     // Log audit event
     await logAuditEvent({
@@ -60,43 +67,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 });
     }
 
-    // Create a TransformStream to collect full response
-    const encoder = new TextEncoder();
-    let fullContent = '';
+    // Save assistant message to DB
+    await db.message.create({
+      data: { chatId: id, role: 'assistant', content: aiContent, model: model || 'openai/gpt-4o-mini' },
+    });
+    await db.chat.update({ where: { id }, data: { updatedAt: new Date() } });
 
-    const transformStream = new TransformStream({
-      async transform(chunk, controller) {
-        const text = typeof chunk === 'string' ? chunk : new TextDecoder().decode(chunk);
-        fullContent += text;
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content: text })}\n\n`));
-      },
-      async flush() {
-        // Save assistant message
-        await db.message.create({
-          data: { chatId: id, role: 'assistant', content: fullContent, model: model || 'openai/gpt-4o-mini' },
-        });
-        await db.chat.update({ where: { id }, data: { updatedAt: new Date() } });
+    // Return as SSE stream
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content: aiContent })}\n\n`));
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
       },
     });
 
-    const readable = stream.pipeThrough ?
-      (typeof stream === 'object' && stream.getReader ? new ReadableStream({
-        async start(controller) {
-          const reader = (stream as any).getReader();
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              controller.enqueue(value);
-            }
-          } finally {
-            controller.close();
-          }
-        }
-      }) : stream) : stream;
-
-    return new Response(readable.pipeThrough(transformStream), {
+    return new Response(stream, {
       headers: {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',

@@ -1988,3 +1988,29 @@ Stage Summary:
 - Key fixes: overflow-y-auto replaces ScrollArea, embed code section now outside grid, Widget Direct URL with copy button
 - All widget/embed functionality verified working end-to-end
 - Widget API endpoints (/api/widget/[id] and /api/widget/[id]/chat) confirmed functional
+
+---
+Task ID: 2
+Agent: Main Agent
+Task: Fix widget send button not working + fix all SDK usage across API routes
+
+Work Log:
+- Tested widget in browser: send button click works, user message appears, but AI response shows 'Failed to generate response'
+- Checked dev log: 'llmChat is not a function' — the SDK only has a `default` export which is a class, not named `llmChat`
+- Checked SDK API: `import ZAI from 'z-ai-web-dev-sdk'; const zai = await ZAI.create(); zai.chat.completions.create({...})`
+- SDK streaming (stream:true) does not work in Next.js server context — ReadableStream is consumed/empty
+- Switched all 4 API routes to use non-streaming (stream:false) with proper content extraction
+- Fixed widget client JS bug: `done` handler removed typing indicator without adding accumulated content as proper message bubble
+- Fixed all 4 routes: widget chat, main chat, assistant messages, media generation
+
+Stage Summary:
+- Root cause: All 4 API routes used wrong SDK import pattern `const { llmChat } = await import('z-ai-web-dev-sdk')` — SDK only has default class export
+- Secondary issue: SDK streaming doesn't work in Next.js server context, switched to non-streaming
+- Third issue: Widget client JS removed typing indicator without creating proper message bubble for accumulated content
+- Files changed:
+  - src/app/api/widget/[id]/chat/route.ts (SDK fix + content extraction + client JS fix)
+  - src/app/api/widget/[id]/route.ts (client JS done handler fix)
+  - src/app/api/ai/chat/route.ts (SDK fix + content extraction)
+  - src/app/api/assistant/[id]/messages/route.ts (SDK fix + content extraction)
+  - src/app/api/media/route.ts (SDK fix + image generation API)
+- Verified: Widget chat sends message and receives AI response correctly in browser QA

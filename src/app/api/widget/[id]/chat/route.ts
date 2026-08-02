@@ -30,6 +30,15 @@ if (typeof globalThis !== 'undefined') {
   }, 60 * 1000);
 }
 
+let _zai: any = null;
+async function getZAI() {
+  if (!_zai) {
+    const ZAI = (await import('z-ai-web-dev-sdk')).default;
+    _zai = await ZAI.create();
+  }
+  return _zai;
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -119,13 +128,20 @@ export async function POST(
       ...messages,
     ];
 
-    // Call AI SDK
-    const { llmChat } = await import('z-ai-web-dev-sdk');
-    const result = await llmChat({
+    // Call AI SDK (non-streaming for reliability)
+    const zai = await getZAI();
+    const result = await zai.chat.completions.create({
       model: agent.model || 'openai/gpt-4o-mini',
       messages: allMessages,
-      stream: true,
+      stream: false,
+      thinking: { type: 'disabled' },
     });
+
+    // Extract content from response
+    const content = result?.choices?.[0]?.message?.content || result?.choices?.[0]?.delta?.content || '';
+    if (!content) {
+      return NextResponse.json({ error: 'No response generated' }, { status: 502 });
+    }
 
     // Update stats (fire and forget)
     db.agent.update({
@@ -136,59 +152,9 @@ export async function POST(
       },
     }).catch(() => {});
 
-    // Stream the response as SSE
-    if (result instanceof ReadableStream || (result && typeof result === 'object' && 'getReader' in result)) {
-      const reader = (result as ReadableStream<Uint8Array>).getReader();
-      const encoder = new TextEncoder();
-      const decoder = new TextDecoder();
-
-      const stream = new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          try {
-            const { done, value } = await reader.read();
-            if (done) {
-              controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-              controller.close();
-              return;
-            }
-            const chunk = decoder.decode(value, { stream: true });
-            const lines = chunk.split('\n').filter((l) => l.trim().length > 0);
-            for (const line of lines) {
-              try {
-                const parsed = JSON.parse(line);
-                let content = '';
-                if (parsed.choices?.[0]?.delta?.content) content = parsed.choices[0].delta.content;
-                else if (parsed.content) content = parsed.content;
-                else if (parsed.delta?.content) content = parsed.delta.content;
-                else if (typeof parsed === 'string' && parsed.length > 0) content = parsed;
-                if (content) {
-                  controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content })}\n\n`));
-                }
-              } catch {}
-            }
-          } catch {
-            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-            controller.close();
-          }
-        },
-        cancel() { reader.cancel(); },
-      });
-
-      return new Response(stream, {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          'Connection': 'keep-alive',
-          'X-Accel-Buffering': 'no',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
-    }
-
-    // Non-streaming fallback
-    const content = typeof result === 'string' ? result : JSON.stringify(result);
+    // Return as SSE stream (single event)
     const encoder = new TextEncoder();
-    const fallback = new ReadableStream<Uint8Array>({
+    const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content })}\n\n`));
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
@@ -196,11 +162,12 @@ export async function POST(
       },
     });
 
-    return new Response(fallback, {
+    return new Response(stream, {
       headers: {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
         'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no',
         'Access-Control-Allow-Origin': '*',
       },
     });

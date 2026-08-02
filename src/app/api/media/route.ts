@@ -36,8 +36,6 @@ export async function POST(request: NextRequest) {
     const permCheck = requirePermission(session, 'image:create');
     if (!permCheck.allowed) return permCheck.response;
 
-    const { generateImage } = await import('z-ai-web-dev-sdk');
-
     const { prompt, style, width, height, projectId } = await request.json();
     if (!prompt) return NextResponse.json({ error: 'Prompt required' }, { status: 400 });
 
@@ -49,13 +47,18 @@ export async function POST(request: NextRequest) {
     if (updatedUser.count === 0) {
       return NextResponse.json({ error: 'Insufficient credits (5 required)' }, { status: 402 });
     }
-    const result = await generateImage({
+
+    const ZAI = (await import('z-ai-web-dev-sdk')).default;
+    const zai = await ZAI.create();
+    const response = await zai.images.generations.create({
       prompt: `${prompt}, ${style || 'realistic'} style, high quality`,
-      width: width || 1024,
-      height: height || 1024,
+      size: '1024x1024',
     });
 
-    const imageUrl = typeof result === 'string' ? result : (result as any).url || (result as any).images?.[0]?.url || null;
+    const base64 = response?.data?.[0]?.base64;
+    if (!base64) return NextResponse.json({ error: 'No image data returned' }, { status: 502 });
+
+    const imageUrl = `data:image/png;base64,${base64}`;
 
     const image = await db.generatedImage.create({
       data: { userId: session.user.id, prompt, url: imageUrl, style: style || 'realistic', width: width || 1024, height: height || 1024, projectId: projectId || null },

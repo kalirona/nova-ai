@@ -185,37 +185,30 @@ export async function POST(request: NextRequest) {
     });
 
     // Call the AI SDK
-    let result: unknown;
+    let content = '';
     try {
-      const { llmChat } = await import('z-ai-web-dev-sdk');
-      result = await llmChat({
+      const ZAI = (await import('z-ai-web-dev-sdk')).default;
+      const zai = await ZAI.create();
+      const result = await zai.chat.completions.create({
         model,
         messages,
-        stream: true,
+        stream: false,
+        thinking: { type: 'disabled' },
       });
+      content = result?.choices?.[0]?.message?.content || '';
     } catch (sdkErr) {
-      console.error('z-ai-web-dev-sdk llmChat error:', sdkErr);
+      console.error('z-ai-web-dev-sdk error:', sdkErr);
       return createErrorSSEStream(
         502,
         'AI service unavailable — please try again later'
       );
     }
 
-    // Handle streaming response
-    if (result instanceof ReadableStream || (result && typeof result === 'object' && 'getReader' in result)) {
-      const sseStream = createSSEStream(result as ReadableStream<Uint8Array>);
-      return new Response(sseStream, {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          'Connection': 'keep-alive',
-          'X-Accel-Buffering': 'no',
-        },
-      });
+    if (!content) {
+      return createErrorSSEStream(502, 'AI returned an empty response');
     }
 
-    // Handle non-streaming response — wrap in SSE
-    const content = typeof result === 'string' ? result : JSON.stringify(result);
+    // Wrap in SSE stream
     const encoder = new TextEncoder();
     const oneShotStream = new ReadableStream<Uint8Array>({
       start(controller) {

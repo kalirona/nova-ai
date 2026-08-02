@@ -70,7 +70,7 @@ export async function GET(
     'fetch(B+"/api/widget/"+E+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:ms})}).then(function(r){' +
     'if(!r.ok)return r.json().then(function(e){var x=document.getElementById("t");if(x)x.remove();add("a",e.error||"Error.")});' +
     'var rd=r.body.getReader(),dc=new TextDecoder(),buf="",full="";' +
-    'function read(){rd.read().then(function(res){if(res.done){var x=document.getElementById("t");if(x)x.remove();if(!full)add("a","No response.");return}' +
+    'function read(){rd.read().then(function(res){if(res.done){var x=document.getElementById("t");if(x)x.remove();if(full)add("a",full);else add("a","No response.");return}' +
     'buf+=dc.decode(res.value,{stream:true});var lines=buf.split("\\n");buf=lines.pop();' +
     'for(var i=0;i<lines.length;i++){if(!lines[i].startsWith("data: "))continue;var data=lines[i].slice(6).trim();if(data==="[DONE]")continue;' +
     'try{var p=JSON.parse(data);if(p.content){full+=p.content;var x=document.getElementById("t");if(x)x.textContent=full;else add("a",full);me.scrollTop=me.scrollHeight}}catch(e){}}' +
