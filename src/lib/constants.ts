@@ -3,7 +3,7 @@ export const APP_TAGLINE = 'Build, Manage & Grow Your Business with AI';
 
 export const SIDEBAR_SECTIONS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'LayoutDashboard' },
-  { id: 'assistant', label: 'AI Assistant', icon: 'Bot' },
+  { id: 'assistant', label: 'AI Employee', icon: 'Bot' },
   { id: 'businesses', label: 'Businesses', icon: 'Building2' },
   { id: 'pages', label: 'Websites', icon: 'Globe' },
   { id: 'knowledge', label: 'Knowledge Base', icon: 'BookOpen' },

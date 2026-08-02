@@ -140,6 +140,18 @@ export interface Chatbot {
   updatedAt: string;
   userId: string;
   projectId: string | null;
+  // AI Employee fields
+  personality: string;
+  greeting: string;
+  businessContext: string;
+  conversationRules: string;
+  humanHandoff: string;
+  widgetSettings: string;
+  knowledgeIds: string;
+  status: string;
+  totalConversations: number;
+  totalMessages: number;
+  avgRating: number;
 }
 
 export interface Activity {

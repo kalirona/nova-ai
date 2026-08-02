@@ -184,21 +184,33 @@ model GeneratedImage {
 }
 
 model Agent {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  instructions String  @default("")
-  model       String   @default("openai/gpt-4o-mini")
-  temperature Float    @default(0.7)
-  avatar      String?
-  isPublic    Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  name               String
+  description         String?
+  instructions       String   @default("")
+  model              String   @default("openai/gpt-4o-mini")
+  temperature        Float    @default(0.7)
+  avatar             String?
+  isPublic           Boolean  @default(false)
+  // AI Employee fields
+  personality        String   @default("")
+  greeting           String   @default("")
+  businessContext     String   @default("")
+  conversationRules  String   @default("{}") // JSON
+  humanHandoff       String   @default("{}") // JSON
+  widgetSettings     String   @default("{}") // JSON
+  knowledgeIds       String   @default("[]") // JSON array of knowledge base IDs
+  status             String   @default("active") // active, draft, paused
+  totalConversations Int      @default(0)
+  totalMessages      Int      @default(0)
+  avgRating          Float    @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projectId   String?
-  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId          String?
+  project            Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([projectId])

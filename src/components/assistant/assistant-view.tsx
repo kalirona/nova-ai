@@ -1,1033 +1,2399 @@
 'use client';
 
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { useAppStore } from '@/lib/store';
-import { AI_MODELS } from '@/lib/types';
-import { formatRelativeTime } from '@/lib/utils';
-import { ASSISTANT_TEMPLATES } from '@/lib/constants';
-import type { AssistantThread as Chat, Message } from '@/lib/types';
 import { authHeaders } from '@/hooks/use-auth-headers';
+import { formatRelativeTime, cn } from '@/lib/utils';
+import { CHATBOT_TEMPLATES } from '@/lib/constants';
+import type { Chatbot } from '@/lib/types';
+import type { KnowledgeBase } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Popover, PopoverContent, PopoverTrigger,
-} from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  Plus, MessageSquare, Pin, Trash2, Search, Send, Paperclip,
-  Copy, Check, RotateCcw, Sparkles, MoreHorizontal, X, ChevronLeft,
-  Square, ArrowDown, Zap, Star, Code, BookOpen, Lightbulb, Download,
-} from 'lucide-react';
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import ReactMarkdown from 'react-markdown';
-import { lazy, Suspense } from 'react';
+import {
+  Bot, Plus, Trash2, Settings, Loader2, Send, MoreHorizontal,
+  ArrowLeft, Star, MessageSquare, Copy, Check, Users, ExternalLink,
+  FileText, Sparkles, Unlink, Link2, X, Search, Save, Clock,
+  Eye, Palette, Building2, BookOpen, Layout, Shield, BarChart3,
+  Play, MessageCircle, Hash, Globe, Megaphone, ChevronDown,
+  Zap, Target, UserCircle, Mail, Phone, Calendar, AlertCircle,
+  Download, Upload, Palette as PaintBucket, MousePointer,
+  RotateCcw, Sun, Moon, Monitor,
+} from 'lucide-react';
 
-// Lazy-load syntax highlighter to reduce initial bundle (~200KB)
-const SyntaxHighlighter = lazy(() => import('react-syntax-highlighter').then(m => ({ default: m.Prism })));
-const oneDarkPromise = import('react-syntax-highlighter/dist/esm/styles/prism').then(m => m.oneDark);
+// ---------------------------------------------------------------------------
+// Types & Constants
+// ---------------------------------------------------------------------------
 
-// Eagerly resolve the style so Suspense doesn't flicker
-let oneDarkCache: typeof import('react-syntax-highlighter/dist/esm/styles/prism').oneDark | null = null;
-oneDarkPromise.then(s => { oneDarkCache = s; });
+type EmployeeStatus = 'active' | 'draft' | 'paused';
+type ViewMode = 'list' | 'detail';
 
-
-function timeAgo(date: string) {
-  return formatRelativeTime(date);
+interface ConversationRules {
+  maxMessagesPerConversation?: number;
+  allowedTopics?: string[];
+  blockedWords?: string[];
+  language?: string;
+  tonePreset?: string;
 }
 
-// Provider color mapping
-const PROVIDER_COLORS: Record<string, string> = {
-  OpenAI: 'bg-green-500',
-  Anthropic: 'bg-orange-500',
-  Google: 'bg-blue-500',
-  Meta: 'bg-purple-500',
-  DeepSeek: 'bg-red-500',
+interface HumanHandoff {
+  enabled?: boolean;
+  trigger?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  offlineMessage?: string;
+  scheduleEnabled?: boolean;
+  scheduleStart?: string;
+  scheduleEnd?: string;
+  scheduleDays?: number[];
+}
+
+interface WidgetSettings {
+  theme?: string;
+  primaryColor?: string;
+  position?: string;
+  title?: string;
+  subtitle?: string;
+  placeholder?: string;
+  avatar?: string;
+}
+
+interface BusinessContextData {
+  companyName?: string;
+  industry?: string;
+  companyDescription?: string;
+  products?: string;
+  targetAudience?: string;
+}
+
+const PERSONALITY_TRAITS = [
+  'Friendly', 'Professional', 'Casual', 'Empathetic', 'Direct',
+  'Humorous', 'Formal', 'Enthusiastic', 'Patient', 'Knowledgeable',
+];
+
+const INSTRUCTION_TEMPLATES: Record<string, string> = {
+  'Customer Support': 'You are a helpful customer support representative. Answer questions clearly and politely. Escalate complex issues to a human agent when needed. Always provide step-by-step guidance and be empathetic to the customer\'s situation.',
+  'Sales': 'You are a knowledgeable sales assistant. Help potential customers understand our products and services. Answer questions about pricing, features, and benefits. Guide them toward the right solution for their needs without being pushy.',
+  'Technical Help': 'You are a technical support specialist. Help users troubleshoot issues with our products. Provide clear, step-by-step instructions. Explain technical concepts in accessible language. Escalate when issues cannot be resolved.',
+  'General Assistant': 'You are a helpful general-purpose assistant. Help users with a wide variety of tasks. Be proactive, clear, and concise. Ask follow-up questions when needed to provide better answers.',
 };
 
-const PROVIDER_BADGE_COLORS: Record<string, string> = {
-  OpenAI: 'bg-green-500/10 text-green-600 border-green-500/20',
-  Anthropic: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
-  Google: 'bg-blue-500/10 text-blue-600 border-blue-500/20',
-  Meta: 'bg-purple-500/10 text-purple-600 border-purple-500/20',
-  DeepSeek: 'bg-red-500/10 text-red-600 border-red-500/20',
+const SUGGESTED_GREETINGS = [
+  "Hi there! 👋 I'm here to help. What can I do for you today?",
+  "Hello! Welcome to our support. How can I assist you?",
+  "Hey! I'm your AI assistant. Feel free to ask me anything!",
+  "Good day! I'm ready to help you with any questions you might have.",
+];
+
+const INDUSTRIES = [
+  'Technology', 'E-commerce', 'Healthcare', 'Education',
+  'Finance', 'Real Estate', 'Other',
+];
+
+const WIDGET_COLORS: Record<string, string> = {
+  teal: '#14b8a6',
+  emerald: '#10b981',
+  violet: '#8b5cf6',
+  rose: '#f43f5e',
+  amber: '#f59e0b',
+  sky: '#0ea5e9',
+  orange: '#f97316',
 };
 
-// Date grouping helper
-function getDateGroup(dateStr: string): string {
-  const now = new Date();
-  const date = new Date(dateStr);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yesterday = new Date(today.getTime() - 86400000);
-  const sevenDaysAgo = new Date(today.getTime() - 7 * 86400000);
-  const chatDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const WIDGET_AVATARS = ['🤖', '💬', '👋', '🧠', '⚡', '🎯'];
 
-  if (chatDay >= today) return 'Today';
-  if (chatDay >= yesterday) return 'Yesterday';
-  if (chatDay >= sevenDaysAgo) return 'Previous 7 days';
-  return 'Older';
+const MOCK_CONVERSATIONS = [
+  { id: '1', user: 'Alice Johnson', topic: 'Account Setup', time: '2h ago', rating: 5 },
+  { id: '2', user: 'Bob Smith', topic: 'Billing Issue', time: '4h ago', rating: 4 },
+  { id: '3', user: 'Carol White', topic: 'Product Inquiry', time: '6h ago', rating: 5 },
+  { id: '4', user: 'David Brown', topic: 'Technical Support', time: '1d ago', rating: 3 },
+  { id: '5', user: 'Eve Davis', topic: 'Feature Request', time: '1d ago', rating: 4 },
+];
+
+const MOCK_TOPICS = [
+  { name: 'Billing', count: 45 },
+  { name: 'Account Setup', count: 38 },
+  { name: 'Product Info', count: 32 },
+  { name: 'Technical Support', count: 28 },
+  { name: 'Feature Requests', count: 19 },
+];
+
+const MOCK_WEEKLY_DATA = [
+  { day: 'Mon', count: 12 },
+  { day: 'Tue', count: 19 },
+  { day: 'Wed', count: 15 },
+  { day: 'Thu', count: 22 },
+  { day: 'Fri', count: 18 },
+  { day: 'Sat', count: 8 },
+  { day: 'Sun', count: 5 },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function parseJSON<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
 }
 
-const DATE_GROUP_ORDER = ['Today', 'Yesterday', 'Previous 7 days', 'Older'];
+function getStatusBadgeVariant(status: EmployeeStatus): 'default' | 'secondary' | 'outline' {
+  if (status === 'active') return 'default';
+  if (status === 'paused') return 'secondary';
+  return 'outline';
+}
 
-// Typing indicator component
-function TypingIndicator() {
-  return (
-    <div className="flex gap-3">
-      <Avatar className="w-8 h-8 shrink-0">
-        <AvatarFallback className="text-xs bg-bh/10 text-bh">
-          <Sparkles className="w-4 h-4" />
-        </AvatarFallback>
-      </Avatar>
-      <div className="flex items-center gap-1.5 py-3">
-        <motion.span
-          className="w-2 h-2 rounded-full bg-bh/50"
-          animate={{ y: [0, -6, 0] }}
-          transition={{ duration: 0.6, repeat: Infinity, delay: 0 }}
-        />
-        <motion.span
-          className="w-2 h-2 rounded-full bg-bh/50"
-          animate={{ y: [0, -6, 0] }}
-          transition={{ duration: 0.6, repeat: Infinity, delay: 0.15 }}
-        />
-        <motion.span
-          className="w-2 h-2 rounded-full bg-bh/50"
-          animate={{ y: [0, -6, 0] }}
-          transition={{ duration: 0.6, repeat: Infinity, delay: 0.3 }}
-        />
-      </div>
+// Widget embed code generators
+function buildWidgetConfig(settings: WidgetSettings): string {
+  return JSON.stringify({
+    theme: settings.theme || 'light',
+    primaryColor: settings.primaryColor || 'teal',
+    position: settings.position || 'bottom-right',
+    title: settings.title || 'Chat Assistant',
+    subtitle: settings.subtitle || 'We typically reply in minutes',
+    placeholder: settings.placeholder || 'Type your message...',
+    avatar: settings.avatar || '🤖',
+  }, null, 2);
+}
+
+function generateFloatingSnippet(settings: WidgetSettings = {}): string {
+  const cfg = buildWidgetConfig(settings);
+  return `<!-- BusinessHub AI Employee Widget -->
+<script>
+  (function(w,d,s,o,f,js,fjs){
+    w['BHEmployee']=o;w[o]=w[o]||function(){
+      (w[o].q=w[o].q||[]).push(arguments)};
+    js=d.createElement(s);fjs=d.getElementsByTagName(s)[0];
+    js.id=o;js.src=f;js.async=1;fjs.parentNode.insertBefore(js,fjs);
+  }(window,document,'script','bhe','https://widgets.businesshub.ai/v1/bhe.js'));
+  bhe('init', ${cfg});
+</script>`;
+}
+
+function generateInlineSnippet(settings: WidgetSettings = {}): string {
+  const cfg = buildWidgetConfig(settings);
+  return `<!-- BusinessHub AI Employee - Inline -->
+<div id="bh-employee-root"></div>
+<script>
+  (function(w,d,s,o,f,js,fjs){
+    w['BHEmployee']=o;w[o]=w[o]||function(){
+      (w[o].q=w[o].q||[]).push(arguments)};
+    js=d.createElement(s);fjs=d.getElementsByTagName(s)[0];
+    js.id=o;js.src=f;js.async=1;fjs.parentNode.insertBefore(js,fjs);
+  }(window,document,'script','bhe','https://widgets.businesshub.ai/v1/bhe.js'));
+  bhe('init', { ...${cfg}, mode: 'inline', container: '#bh-employee-root' });
+</script>`;
+}
+
+function generateIframeSnippet(settings: WidgetSettings = {}): string {
+  const pos = settings.position || 'bottom-right';
+  const w = 380, h = 520;
+  return `<!-- BusinessHub AI Employee - iframe -->
+<iframe
+  src="https://widgets.businesshub.ai/v1/chat?employeeId=YOUR_EMPLOYEE_ID"
+  width="${w}" height="${h}"
+  style="position:fixed; ${pos === 'bottom-right' ? 'right:20px;bottom:20px' : 'left:20px;bottom:20px'}; border:none; border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.12); z-index:99999;"
+  title="AI Employee Chat"
+  allow="microphone"
+/>`;
+}
+
+function generateHtmlSnippet(settings: WidgetSettings = {}): string {
+  const cfg = buildWidgetConfig(settings);
+  return `<!-- BusinessHub AI Employee - HTML -->
+<div id="bh-chat"
+  style="position:fixed; ${settings.position === 'bottom-left' ? 'left' : 'right'}:24px; bottom:24px; width:380px; height:520px; border-radius:16px; overflow:hidden; box-shadow:0 12px 40px rgba(0,0,0,0.15); z-index:99999; font-family:system-ui,-apple-system,sans-serif; background:${settings.theme === 'dark' ? '#1a1a2e' : '#ffffff'};"
+>
+  <div style="padding:12px 16px; background:${WIDGET_COLORS[settings.primaryColor || 'teal'] || '#14b8a6'}; color:white; display:flex; align-items:center; gap:8px;">
+    <span style="font-size:20px;">${settings.avatar || '🤖'}</span>
+    <div>
+      <div style="font-weight:600; font-size:14px;">${settings.title || 'Chat Assistant'}</div>
+      <div style="font-size:11px; opacity:0.85;">${settings.subtitle || 'We typically reply in minutes'}</div>
     </div>
-  );
+  </div>
+  <div id="bh-chat-messages" style="flex:1; padding:16px; overflow-y:auto; height:calc(100% - 120px);"></div>
+  <div style="padding:12px; border-top:1px solid ${settings.theme === 'dark' ? '#333' : '#eee'};">
+    <input type="text" placeholder="${settings.placeholder || 'Type your message...'}"
+      style="width:100%; padding:10px 14px; border-radius:10px; border:1px solid ${settings.theme === 'dark' ? '#444' : '#ddd'}; background:${settings.theme === 'dark' ? '#2a2a3e' : '#f9fafb'}; color:${settings.theme === 'dark' ? '#eee' : '#111'}; font-size:14px; outline:none;"
+    />
+  </div>
+</div>
+<script src="https://widgets.businesshub.ai/v1/bhe.js" data-config='${cfg}'></script>`;
 }
 
-function FloatingSparkles() {
-  const sparkleData = useMemo(() =>
-    [...Array(12)].map((_, i) => ({
-      key: i,
-      x: `${Math.random() * 100}%`,
-      y: `${Math.random() * 100}%`,
-      duration: 3 + Math.random() * 2,
-      delay: Math.random() * 3,
-    })),
-  []
-  );
-  return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none">
-      {sparkleData.map((s) => (
-        <motion.div
-          key={s.key}
-          className="absolute"
-          initial={{ opacity: 0, scale: 0, x: s.x, y: s.y }}
-          animate={{
-            opacity: [0, 1, 0.6, 1, 0],
-            scale: [0, 1, 0.8, 1, 0],
-            y: [0, -30, -10, -40, -60],
-          }}
-          transition={{
-            duration: s.duration,
-            repeat: Infinity,
-            delay: s.delay,
-            ease: 'easeInOut',
-          }}
-        >
-          <Sparkles className="w-3 h-3 text-bh/40" />
-        </motion.div>
-      ))}
-    </div>
-  );
+function generateReactSnippet(settings: WidgetSettings = {}): string {
+  return `// BusinessHub AI Employee - React Component
+import { useEffect, useRef, useState } from 'react';
+
+interface WidgetConfig {
+  employeeId: string;
+  theme?: 'light' | 'dark' | 'auto';
+  primaryColor?: string;
+  position?: 'bottom-right' | 'bottom-left';
+  title?: string;
+  subtitle?: string;
+  placeholder?: string;
+  avatar?: string;
 }
 
-// Generate suggested replies from the last assistant message
-function generateSuggestions(content: string, userMessage?: string): string[] {
-  const lower = content.toLowerCase();
-  const suggestions: string[] = [];
-
-  if (lower.includes('```') || lower.includes('function') || lower.includes('const ') || lower.includes('class ')) {
-    suggestions.push('Can you explain this code step by step?');
-    suggestions.push('What are the edge cases I should handle?');
-    suggestions.push('Can you add error handling to this code?');
-  }
-  else if (lower.includes('here is') || lower.includes('here\'s') || lower.includes('draft') || lower.includes('article') || lower.includes('email')) {
-    suggestions.push('Can you make it more concise?');
-    suggestions.push('Add more specific examples');
-    suggestions.push('Rewrite in a different tone');
-  }
-  else if (lower.includes('therefore') || lower.includes('because') || lower.includes('first') || lower.includes('important')) {
-    suggestions.push('Can you simplify this further?');
-    suggestions.push('What are the key takeaways?');
-    suggestions.push('Can you provide an example?');
-  }
-
-  const genericSuggestions = [
-    'Tell me more about this',
-    'How can I apply this in practice?',
-    'What are the alternatives?',
-    'Can you go deeper into this topic?',
-    'Summarize the key points',
-  ];
-
-  while (suggestions.length < 3) {
-    const remaining = genericSuggestions.filter((s) => !suggestions.includes(s));
-    if (remaining.length === 0) break;
-    suggestions.push(remaining[suggestions.length % remaining.length]);
-  }
-
-  if (userMessage && userMessage.includes('?')) {
-    const followUps = [
-      'Can you give me a concrete example?',
-      'What if I approach this differently?',
-    ];
-    for (const f of followUps) {
-      if (suggestions.length >= 3) break;
-      if (!suggestions.includes(f)) suggestions.push(f);
-    }
-  }
-
-  return suggestions.slice(0, 3);
-}
-
-export function AssistantView() {
-  const {
-    user, currentModel, setCurrentModel,
-    selectedThreadId, setSelectedThreadId,
-    threadSidebarOpen, toggleThreadSidebar,
-    selectedBusinessId,
-  } = useAppStore();
-
-  const [chats, setChats] = useState<Chat[]>([]);
-  const [messages, setMessages] = useState<Message[]>([]);
+export function AIEmployeeWidget({
+  employeeId,
+  theme = '${settings.theme || 'light'}',
+  primaryColor = '${settings.primaryColor || 'teal'}',
+  position = '${settings.position || 'bottom-right'}',
+  title = '${settings.title || 'Chat Assistant'}',
+  subtitle = '${settings.subtitle || 'We typically reply in minutes'}',
+  placeholder = '${settings.placeholder || 'Type your message...'}',
+  avatar = '${settings.avatar || '🤖'}',
+}: WidgetConfig) {
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
   const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(false);
-  const [streamContent, setStreamContent] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const [showScrollBtn, setShowScrollBtn] = useState(false);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [lastAssistantContent, setLastAssistantContent] = useState('');
-  const [lastUserMessage, setLastUserMessage] = useState('');
-  const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<string>>(new Set());
 
-  // Current model info
-  const currentModelInfo = useMemo(
-    () => AI_MODELS.find((m) => m.id === currentModel),
-    [currentModel]
-  );
-
-  // Recent chats for empty state (3 most recent)
-  const recentChats = useMemo(() => chats.slice(0, 3), [chats]);
-
-  // Token count estimate
-  const tokenEstimate = useMemo(() => {
-    if (!input.trim()) return 0;
-    return Math.ceil(input.length / 4);
-  }, [input]);
-
-  // Pinned messages count
-  const pinnedCount = pinnedMessageIds.size;
-
-  // Current chat title for export
-  const currentChatTitle = useMemo(() => {
-    if (!selectedThreadId) return 'chat';
-    const chat = chats.find(c => c.id === selectedThreadId);
-    return chat?.title || 'chat';
-  }, [selectedThreadId, chats]);
-
-  // Load chats list
-  const loadChats = useCallback(() => {
-    fetch(`/api/assistant${selectedBusinessId ? `?projectId=${selectedBusinessId}` : ''}`, { headers: authHeaders() })
-      .then((r) => r.json())
-      .then(setChats)
-      .catch(() => toast.error('Failed to load chats'));
-  }, [selectedBusinessId]);
-
-  // Load chat messages
-  const loadMessages = useCallback((chatId: string) => {
-    fetch(`/api/assistant/${chatId}`, { headers: authHeaders() })
-      .then((r) => r.json())
-      .then((data) => {
-        setMessages(data.messages || []);
-        const msgs = data.messages || [];
-        const lastAssistant = [...msgs].reverse().find((m: Message) => m.role === 'assistant');
-        const lastUser = [...msgs].reverse().find((m: Message) => m.role === 'user');
-        if (lastAssistant) {
-          setLastAssistantContent(lastAssistant.content);
-          setLastUserMessage(lastUser?.content || '');
-          setSuggestions(generateSuggestions(lastAssistant.content, lastUser?.content));
-        } else {
-          setSuggestions([]);
-          setLastAssistantContent('');
-        }
-      })
-      .catch(() => toast.error('Failed to load messages'));
-  }, []);
-
-  // Filtered chats based on search
-  const filteredChats = chats.filter((c) => !searchQuery || c.title.toLowerCase().includes(searchQuery.toLowerCase()));
-
-  // Grouped chats by date
-  const groupedChats = useMemo(() => {
-    const groups: Record<string, Chat[]> = {};
-    for (const chat of filteredChats) {
-      const group = getDateGroup(chat.updatedAt);
-      if (!groups[group]) groups[group] = [];
-      groups[group].push(chat);
-    }
-    return groups;
-  }, [filteredChats]);
-
-  useEffect(() => { loadChats(); }, [loadChats]);
-  useEffect(() => {
-    if (selectedThreadId) loadMessages(selectedThreadId);
-    else { setMessages([]); setSuggestions([]); setLastAssistantContent(''); setPinnedMessageIds(new Set()); }
-  }, [selectedThreadId, loadMessages]);
-
-  // Auto-scroll to bottom
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamContent]);
-
-  // Scroll detection for auto-scroll button
-  const handleScroll = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const viewport = container.querySelector('[data-radix-scroll-area-viewport]');
-    if (!viewport) return;
-    const isAtBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 100;
-    setShowScrollBtn(!isAtBottom);
-  }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const viewport = container.querySelector('[data-radix-scroll-area-viewport]');
-    if (viewport) {
-      viewport.addEventListener('scroll', handleScroll);
-      return () => viewport.removeEventListener('scroll', handleScroll);
-    }
-  }, [handleScroll]);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  const createChat = async () => {
-    const res = await fetch('/api/assistant', {
-      method: 'POST', headers: authHeaders(),
-      body: JSON.stringify({ model: currentModel, projectId: selectedBusinessId }),
-    });
-    const chat = await res.json();
-    setChats((prev) => [chat, ...prev]);
-    setSelectedThreadId(chat.id);
-    return chat;
-  };
-
-  const stopGenerating = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-    setStreaming(false);
-    setStreamContent('');
-  };
-
-  const sendMessage = async (overrideInput?: string) => {
-    const content = (overrideInput ?? input).trim();
-    if (!content || streaming) return;
+  const sendMessage = async () => {
+    if (!input.trim()) return;
+    const msg = { role: 'user', content: input };
+    setMessages(prev => [...prev, msg]);
     setInput('');
-    setSuggestions([]);
-
-    if (inputRef.current) {
-      inputRef.current.style.height = 'auto';
-    }
-
-    let chatId = selectedThreadId;
-    if (!chatId) {
-      const chat = await createChat();
-      chatId = chat.id;
-    }
-
-    const userMsg: Message = { id: 'temp-' + Date.now(), role: 'user', content, tokens: null, model: null, createdAt: new Date().toISOString(), chatId };
-    setMessages((prev) => [...prev, userMsg]);
-    setStreaming(true);
-    setStreamContent('');
-    setLastUserMessage(content);
-
-    try {
-      const allMessages = [...messages, userMsg].map((m) => ({ role: m.role, content: m.content }));
-      const abortController = new AbortController();
-      abortControllerRef.current = abortController;
-
-      const res = await fetch(`/api/assistant/${chatId}/messages`, {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({ messages: allMessages, model: currentModel }),
-        signal: abortController.signal,
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        toast.error(err.error || 'Failed to send');
-        setStreaming(false);
-        return;
-      }
-
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let full = '';
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const text = decoder.decode(value, { stream: true });
-        const lines = text.split('\n').filter((l) => l.startsWith('data: '));
-        for (const line of lines) {
-          const data = line.slice(6);
-          if (data === '[DONE]') break;
-          try {
-            const parsed = JSON.parse(data);
-            if (parsed.content) { full += parsed.content; setStreamContent(full); }
-          } catch {}
-        }
-      }
-
-      setMessages((prev) => [...prev, {
-        id: 'msg-' + Date.now(), role: 'assistant', content: full,
-        tokens: null, model: currentModel, createdAt: new Date().toISOString(), chatId: chatId || '',
-      }]);
-      setStreamContent('');
-      loadChats();
-
-      if (full) {
-        setLastAssistantContent(full);
-        const newSuggestions = generateSuggestions(full, content);
-        setSuggestions(newSuggestions);
-      }
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name !== 'AbortError') {
-        toast.error('Connection error');
-      }
-    } finally {
-      setStreaming(false);
-      abortControllerRef.current = null;
-    }
+    // POST to your API endpoint
+    // const res = await fetch('/api/ai/chat', { method: 'POST', ... });
   };
 
-  const regenerateLastMessage = () => {
-    // Find last user message and remove the last assistant message, then re-send
-    setMessages((prev) => {
-      const lastIdx = [...prev].reverse().findIndex((m) => m.role === 'assistant');
-      if (lastIdx === -1) return prev;
-      return prev.slice(0, prev.length - 1 - lastIdx);
-    });
-    // Re-send the last user message
-    if (lastUserMessage) {
-      setTimeout(() => sendMessage(lastUserMessage), 100);
-    }
+  return (
+    <div style={{ position: 'fixed', [position.includes('left') ? 'left' : 'right']: 24, bottom: 24, zIndex: 99999 }}>
+      {open && (
+        <div style={{ width: 380, height: 520, borderRadius: 16, overflow: 'hidden', boxShadow: '0 12px 40px rgba(0,0,0,0.15)', background: theme === 'dark' ? '#1a1a2e' : '#fff' }}>
+          {/* Header, Messages, Input — implement as needed */}
+        </div>
+      )}
+      <button
+        onClick={() => setOpen(!open)}
+        style={{ width: 56, height: 56, borderRadius: '50%', border: 'none', cursor: 'pointer', fontSize: 24, boxShadow: '0 4px 16px rgba(0,0,0,0.15)' }}
+      >{avatar}</button>
+    </div>
+  );
+}`;
+}
+
+function generateNextjsSnippet(settings: WidgetSettings = {}): string {
+  return `// BusinessHub AI Employee - Next.js Component
+// File: components/ai-employee-widget.tsx
+'use client';
+
+import { useEffect, useRef, useState, useCallback } from 'react';
+
+export function AIEmployeeWidget({ employeeId }: { employeeId: string }) {
+  const config = {
+    employeeId,
+    theme: '${settings.theme || 'light'}' as const,
+    primaryColor: '${settings.primaryColor || 'teal'}',
+    position: '${settings.position || 'bottom-right'}' as const,
+    title: '${settings.title || 'Chat Assistant'}',
+    subtitle: '${settings.subtitle || 'We typically reply in minutes'}',
+    placeholder: '${settings.placeholder || 'Type your message...'}',
+    avatar: '${settings.avatar || '🤖'}',
   };
 
-  const togglePinMessage = (messageId: string) => {
-    setPinnedMessageIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(messageId)) {
-        next.delete(messageId);
-      } else {
-        next.add(messageId);
-      }
-      return next;
-    });
-  };
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
+  const [input, setInput] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const deleteChat = async (id: string) => {
-    await fetch(`/api/assistant/${id}`, { method: 'DELETE', headers: authHeaders() });
-    setChats((prev) => prev.filter((c) => c.id !== id));
-    if (selectedThreadId === id) { setSelectedThreadId(null); setMessages([]); setSuggestions([]); }
-  };
-
-  const exportChat = () => {
-    if (messages.length === 0) {
-      toast.error('No messages to export');
-      return;
-    }
-    let md = `# ${currentChatTitle}\n\n`;
-    md += `Exported from BusinessHub AI\n\n---\n\n`;
-    for (const msg of messages) {
-      const role = msg.role === 'user' ? '**You**' : '**BusinessHub AI**';
-      md += `### ${role}\n\n${msg.content}\n\n---\n\n`;
-    }
-    const blob = new Blob([md], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${currentChatTitle}.md`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success('Chat exported');
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-  };
-
-  const handleSuggestionClick = (suggestion: string) => {
-    setInput(suggestion);
-    setSuggestions([]);
-    inputRef.current?.focus();
-    sendMessage(suggestion);
-  };
-
-  // Find last assistant message index for regenerate button
-  const lastAssistantMsgIndex = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === 'assistant') return i;
-    }
-    return -1;
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const sendMessage = useCallback(async () => {
+    if (!input.trim()) return;
+    const userMsg = { role: 'user', content: input };
+    setMessages(prev => [...prev, userMsg]);
+    setInput('');
+    try {
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: \`Bearer \${localStorage.getItem('token')}\` },
+        body: JSON.stringify({ messages: [...messages, userMsg], employeeId }),
+      });
+      const data = await res.json();
+      setMessages(prev => [...prev, { role: 'assistant', content: data.content }]);
+    } catch (err) {
+      setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong.' }]);
+    }
+  }, [input, messages, employeeId]);
+
   return (
-    <div className="flex-1 flex h-screen overflow-hidden">
-      {/* Chat sidebar */}
-      <AnimatePresence>
-        {threadSidebarOpen && (
-          <motion.div
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 260, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="border-r border-border bg-card/50 shrink-0 overflow-hidden"
-          >
-            <div className="w-[260px] h-full flex flex-col">
-              <div className="p-3 space-y-2">
-                <Button onClick={createChat} variant="outline" className="w-full justify-start gap-2 text-sm h-9">
-                  <Plus className="w-3.5 h-3.5" /> New Chat
-                </Button>
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                  <Input
-                    placeholder="Search chats..."
-                    className="pl-8 h-8 text-xs"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-              </div>
-              <ScrollArea className="flex-1 px-2">
-                {chats.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-16 px-4">
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-                      className="relative"
-                    >
-                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-bh/20 to-bh/5 flex items-center justify-center">
-                        <Sparkles className="w-8 h-8 text-bh" />
-                      </div>
-                      <motion.div
-                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-bh/30"
-                        animate={{ scale: [1, 1.3, 1], opacity: [0.5, 1, 0.5] }}
-                        transition={{ duration: 2, repeat: Infinity }}
-                      />
-                      <motion.div
-                        className="absolute -bottom-1 -left-1 w-3 h-3 rounded-full bg-bh/20"
-                        animate={{ scale: [1, 1.4, 1], opacity: [0.3, 0.8, 0.3] }}
-                        transition={{ duration: 2.5, repeat: Infinity, delay: 0.5 }}
-                      />
-                    </motion.div>
-                    <p className="text-sm font-medium mt-4 text-foreground">Start your first conversation</p>
-                    <p className="text-xs text-muted-foreground mt-1 text-center">Create a new chat to begin chatting with AI</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4 pb-4">
-                    {DATE_GROUP_ORDER.map((group) => {
-                      const groupChats = groupedChats[group];
-                      if (!groupChats || groupChats.length === 0) return null;
-                      return (
-                        <div key={group}>
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2.5 py-1.5">{group}</p>
-                          <div className="space-y-0.5">
-                            {groupChats.map((chat) => (
-                              <button
-                                key={chat.id}
-                                onClick={() => setSelectedThreadId(chat.id)}
-                                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-sm transition-colors group
-                                  ${selectedThreadId === chat.id ? 'bg-accent' : 'hover:bg-accent/50'}
-                                `}
-                              >
-                                <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${selectedThreadId === chat.id ? 'text-bh' : 'text-muted-foreground'}`} />
-                                <span className="flex-1 truncate">{chat.title}</span>
-                                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  {chat.isPinned && <Pin className="w-3 h-3 text-muted-foreground" />}
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); deleteChat(chat.id); }}
-                                    className="p-0.5 hover:bg-destructive/10 rounded text-muted-foreground hover:text-destructive"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </ScrollArea>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Main chat area */}
-      <div className="flex-1 flex flex-col min-w-0 relative">
-        {/* Chat header */}
-        <div className="h-12 border-b border-border flex items-center justify-between px-4 shrink-0">
-          <div className="flex items-center gap-2">
-            {!threadSidebarOpen && (
-              <Button variant="ghost" size="icon" className="w-8 h-8 mr-1" onClick={toggleThreadSidebar}>
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-            )}
-            <Select value={currentModel} onValueChange={setCurrentModel}>
-              <SelectTrigger className="w-[200px] h-8 text-xs border-0 shadow-none">
-                <div className="flex items-center gap-2">
-                  {currentModelInfo && (
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${PROVIDER_COLORS[currentModelInfo.provider] || 'bg-muted-foreground'}`} />
-                  )}
-                  <SelectValue />
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                {AI_MODELS.map((m) => (
-                  <SelectItem key={m.id} value={m.id} className="text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${PROVIDER_COLORS[m.provider] || 'bg-muted-foreground'}`} />
-                      <div className="flex flex-col">
-                        <span>{m.name}</span>
-                        <span className="text-muted-foreground text-[10px]">{m.description} · {m.pricing.prompt}</span>
-                      </div>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {/* Pinned messages badge */}
-            {pinnedCount > 0 && (
-              <Badge variant="outline" className="text-[10px] h-6 px-2 gap-1 font-medium border-amber-400/30 bg-amber-400/5 text-amber-600">
-                <Star className="w-3 h-3" />
-                {pinnedCount} pinned
-              </Badge>
-            )}
-            {/* Prominent model badge */}
-            {currentModelInfo && (
-              <Badge className={`text-[10px] h-6 px-2.5 gap-1.5 font-medium border ${
-                PROVIDER_BADGE_COLORS[currentModelInfo.provider] || 'bg-muted text-muted-foreground border-border'
-              }`}>
-                <span className={`w-2 h-2 rounded-full shrink-0 ${PROVIDER_COLORS[currentModelInfo.provider] || 'bg-muted-foreground'}`} />
-                <Sparkles className="w-3 h-3" />
-                {currentModelInfo.name}
-              </Badge>
-            )}
-            {/* Export chat button */}
-            {selectedThreadId && messages.length > 0 && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="w-8 h-8 text-muted-foreground hover:text-foreground"
-                    onClick={exportChat}
-                  >
-                    <Download className="w-4 h-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="text-xs">Export as Markdown</TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        </div>
-
-        {/* Messages area */}
-        <div className="flex-1 relative" ref={scrollContainerRef}>
-          <ScrollArea className="h-full">
-            {selectedThreadId && messages.length === 0 && !streamContent ? (
-              <div className="flex items-center justify-center h-full">
-                <p className="text-sm text-muted-foreground">Loading...</p>
-              </div>
-            ) : !selectedThreadId ? (
-              <div className="flex flex-col items-center justify-center h-full px-4 py-8 relative">
-                <FloatingSparkles />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="max-w-lg w-full text-center relative z-10"
-                >
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10 }} 
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex flex-col items-center justify-center py-16 text-center"
-                  >
-                    {/* CSS Art - 3 overlapping chat bubbles */}
-                    <div className="relative w-[120px] h-[120px] mb-6">
-                      <div className="absolute bottom-0 left-0 w-16 h-14 rounded-2xl bg-bh/[0.03] border border-bh/10 -rotate-6" />
-                      <div className="absolute bottom-2 right-0 w-16 h-14 rounded-2xl bg-bh/5 border border-bh/10 rotate-3" />
-                      <div className="absolute top-0 left-4 w-16 h-14 rounded-2xl bg-bh/10 border border-bh/15 rotate-2">
-                        <div className="flex items-center justify-center gap-1.5 pt-5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-bh/40" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-bh/30" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-bh/20" />
-                        </div>
-                      </div>
-                    </div>
-                    <h3 className="text-lg font-semibold mb-2 gradient-text">Start a Conversation</h3>
-                    <p className="text-sm text-muted-foreground max-w-md mb-6">Ask AI anything — write code, analyze data, brainstorm ideas, or just chat</p>
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {['✨ Write a blog post', '🧠 Explain quantum computing', '🐛 Help me debug code'].map((chip) => (
-                        <button
-                          key={chip}
-                          onClick={() => { setInput(chip.replace(/^[^\s]+\s/, '')); inputRef.current?.focus(); }}
-                          className="rounded-full border border-border/50 px-4 py-2 text-sm hover:bg-bh/10 hover:border-bh/30 cursor-pointer transition-all"
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-
-                  {/* Recent Chats section */}
-                  {recentChats.length > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.5 }}
-                      className="mt-8 text-left"
-                    >
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/70 mb-3">Recent Chats</p>
-                      <div className="space-y-1.5">
-                        {recentChats.map((chat) => (
-                          <button
-                            key={chat.id}
-                            onClick={() => setSelectedThreadId(chat.id)}
-                            className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-accent/50 transition-colors text-left group"
-                          >
-                            <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center shrink-0">
-                              <MessageSquare className="w-4 h-4 text-bh" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium truncate group-hover:text-bh transition-colors">{chat.title}</p>
-                              <p className="text-[10px] text-muted-foreground">{timeAgo(chat.updatedAt)}</p>
-                            </div>
-                            <span className="text-xs text-muted-foreground/60 shrink-0">{timeAgo(chat.updatedAt)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </motion.div>
-              </div>
-            ) : (
-              <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
-                {messages.map((msg, idx) => (
-                  <MessageBubble
-                    key={msg.id}
-                    message={msg}
-                    isLastAssistant={idx === lastAssistantMsgIndex && !streaming}
-                    isPinned={pinnedMessageIds.has(msg.id)}
-                    onTogglePin={() => togglePinMessage(msg.id)}
-                    onRegenerate={regenerateLastMessage}
-                  />
-                ))}
-
-                {/* Suggested replies */}
-                <AnimatePresence>
-                  {!streaming && suggestions.length > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.3 }}
-                      className="flex flex-wrap gap-2 pl-11"
-                    >
-                      {suggestions.map((suggestion, i) => (
-                        <motion.button
-                          key={i}
-                          initial={{ opacity: 0, scale: 0.9 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={{ delay: i * 0.08 }}
-                          onClick={() => handleSuggestionClick(suggestion)}
-                          className="px-3 py-1.5 rounded-full border border-border/60 bg-background/80 hover:bg-bh/5 hover:border-bh/30 text-xs text-muted-foreground hover:text-foreground transition-all whitespace-nowrap backdrop-blur-sm"
-                        >
-                          {suggestion}
-                        </motion.button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Typing indicator */}
-                {streaming && !streamContent && <TypingIndicator />}
-                {streamContent && (
-                  <div className="flex gap-3">
-                    <Avatar className="w-8 h-8 shrink-0">
-                      <AvatarFallback className="text-xs bg-bh/10 text-bh"><Sparkles className="w-4 h-4" /></AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0 border-l-2 border-bh/20 pl-4">
-                      <div className="prose-bh text-sm"><ReactMarkdown>{streamContent}</ReactMarkdown></div>
-                      <span className="inline-block w-1.5 h-4 bg-bh/60 animate-pulse rounded-sm mt-1" />
-                    </div>
-                  </div>
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-            )}
-          </ScrollArea>
-
-          {/* Auto-scroll to bottom button */}
-          <AnimatePresence>
-            {showScrollBtn && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.8, y: 10 }}
-                className="absolute bottom-28 left-1/2 -translate-x-1/2 z-10"
-              >
-                <Button
-                  onClick={scrollToBottom}
-                  size="sm"
-                  className="rounded-full shadow-lg bg-card border border-border/80 hover:bg-accent h-8 w-8 p-0"
-                >
-                  <ArrowDown className="w-4 h-4" />
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Input area */}
-        <div className="border-t border-border p-4 shrink-0">
-          <div className="max-w-3xl mx-auto">
-            <div className="relative flex items-end gap-2 rounded-xl border border-border bg-card p-2 focus-within:ring-2 focus-within:ring-bh/20 focus-within:border-bh/40 transition-all">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground shrink-0"
-                  >
-                    <Paperclip className="w-4 h-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" className="text-xs">Attach file</TooltipContent>
-              </Tooltip>
-              <div className="flex-1 relative">
-                <textarea
-                  ref={inputRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Send a message..."
-                  rows={1}
-                  maxLength={10000}
-                  className="w-full resize-none bg-transparent text-sm outline-none px-2 py-1.5 min-h-[36px] max-h-[120px]"
-                  style={{ height: 'auto', minHeight: '36px' }}
-                  onInput={(e) => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; }}
-                />
-                {/* Character counter */}
-                {input.length > 0 && (
-                  <span className={`absolute bottom-1 right-1 text-[10px] pointer-events-none ${input.length > 2000 ? 'text-rose-500' : 'text-muted-foreground/50'}`}>
-                    {input.length.toLocaleString()} chars
-                  </span>
-                )}
-              </div>
-              {streaming ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      className="w-8 h-8 rounded-lg bg-red-500 hover:bg-red-600 text-white shrink-0 animate-pulse"
-                      onClick={stopGenerating}
-                    >
-                      <Square className="w-3.5 h-3.5 fill-current" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="text-xs">Stop generating</TooltipContent>
-                </Tooltip>
-              ) : (
-                <Button
-                  size="icon"
-                  className="w-8 h-8 rounded-lg bg-bh hover:bg-bh/90 text-bh-foreground shrink-0"
-                  onClick={() => sendMessage()}
-                  disabled={!input.trim()}
-                >
-                  <Send className="w-4 h-4" />
-                </Button>
-              )}
-            </div>
-            <div className="flex items-center justify-between mt-2">
-              <div className="flex items-center gap-1.5">
-                {currentModelInfo && (
-                  <Badge variant="secondary" className="text-[10px] h-5 gap-1 font-normal">
-                    <span className={`w-1.5 h-1.5 rounded-full ${PROVIDER_COLORS[currentModelInfo.provider] || 'bg-muted-foreground'}`} />
-                    {currentModelInfo.name}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-[10px] text-muted-foreground">
-                {input.length > 0 ? (
-                  <span className="flex items-center gap-1.5">
-                    <span className="text-bh/70 font-medium">~{tokenEstimate} tokens</span>
-                    <span className="text-border">·</span>
-                    <span>{input.length.toLocaleString()} / 10,000</span>
-                  </span>
-                ) : 'BusinessHub can make mistakes. Verify important information.'}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="fixed {config.position === 'bottom-left' ? 'left-6' : 'right-6'} bottom-6 z-[99999]">
+      {/* Render chat window and FAB button */}
     </div>
   );
 }
 
-interface MessageBubbleProps {
-  message: Message;
-  isLastAssistant?: boolean;
-  isPinned?: boolean;
-  onTogglePin?: () => void;
-  onRegenerate?: () => void;
+// Usage in your page:
+// import { AIEmployeeWidget } from '@/components/ai-employee-widget';
+// <AIEmployeeWidget employeeId="YOUR_EMPLOYEE_ID" />`;
 }
 
-function MessageBubble({ message, isLastAssistant, isPinned, onTogglePin, onRegenerate }: MessageBubbleProps) {
-  const [copied, setCopied] = useState(false);
-  const isUser = message.role === 'user';
-  const isSystem = message.role === 'system';
+function getStatusColor(status: EmployeeStatus) {
+  if (status === 'active') return 'bg-emerald-500 text-white';
+  if (status === 'paused') return 'bg-amber-500 text-white';
+  return 'bg-muted text-muted-foreground';
+}
 
-  const copyContent = () => {
-    navigator.clipboard.writeText(message.content);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+function renderStars(rating: number) {
+  return (
+    <span className="flex items-center gap-0.5">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Star
+          key={i}
+          className={cn('w-3 h-3', i < Math.round(rating) ? 'text-amber-400 fill-amber-400' : 'text-muted-foreground/30')}
+        />
+      ))}
+    </span>
+  );
+}
+
+function formatFileSize(bytes: number | null): string {
+  if (!bytes) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
+}
+
+// ---------------------------------------------------------------------------
+// Main Component
+// ---------------------------------------------------------------------------
+
+export function AssistantView() {
+  // --- List mode state ---
+  const [employees, setEmployees] = useState<Chatbot[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // --- View mode ---
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // --- Create dialog ---
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState('');
+  const [createDesc, setCreateDesc] = useState('');
+  const [createTemplate, setCreateTemplate] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // --- Detail mode state ---
+  const [activeTab, setActiveTab] = useState('instructions');
+  const [instructions, setInstructions] = useState('');
+  const [personality, setPersonality] = useState('');
+  const [greeting, setGreeting] = useState('');
+  const [businessContext, setBusinessContext] = useState<BusinessContextData>({});
+  const [conversationRules, setConversationRules] = useState<ConversationRules>({});
+  const [humanHandoff, setHumanHandoff] = useState<HumanHandoff>({});
+  const [widgetSettings, setWidgetSettings] = useState<WidgetSettings>({});
+  const [knowledgeIds, setKnowledgeIds] = useState<string[]>([]);
+
+  // --- Knowledge bases ---
+  const [allKnowledge, setAllKnowledge] = useState<KnowledgeBase[]>([]);
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkSearch, setLinkSearch] = useState('');
+
+  // --- Test playground ---
+  const [testMessages, setTestMessages] = useState<Array<{ role: string; content: string }>>([]);
+  const [testInput, setTestInput] = useState('');
+  const [testSending, setTestSending] = useState(false);
+
+  // --- Auto-save ---
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // --- Available topic input ---
+  const [topicInput, setTopicInput] = useState('');
+  const [blockedInput, setBlockedInput] = useState('');
+
+  // --- Ref for scroll to bottom in test ---
+  const testScrollRef = useRef<HTMLDivElement>(null);
+
+  // =======================================================================
+  // Data loading
+  // =======================================================================
+
+  const loadEmployees = useCallback(() => {
+    setLoading(true);
+    fetch('/api/chatbots', { headers: authHeaders() })
+      .then((r) => r.json())
+      .then((data) => setEmployees(Array.isArray(data) ? data : []))
+      .catch(() => toast.error('Failed to load employees'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const loadKnowledge = useCallback(() => {
+    fetch('/api/knowledge', { headers: authHeaders() })
+      .then((r) => r.json())
+      .then((data) => setAllKnowledge(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => { loadEmployees(); loadKnowledge(); }, [loadEmployees, loadKnowledge]);
+
+  // =======================================================================
+  // Selected employee
+  // =======================================================================
+
+  const selectedEmployee = useMemo(
+    () => employees.find((e) => e.id === selectedId) ?? null,
+    [employees, selectedId],
+  );
+
+  // =======================================================================
+  // Populate detail fields from selected employee
+  // =======================================================================
+
+  useEffect(() => {
+    if (!selectedEmployee) return;
+    setInstructions(selectedEmployee.instructions || '');
+    setPersonality(selectedEmployee.personality || '');
+    setGreeting(selectedEmployee.greeting || '');
+    setBusinessContext(parseJSON<BusinessContextData>(selectedEmployee.businessContext, {}));
+    setConversationRules(parseJSON<ConversationRules>(selectedEmployee.conversationRules, {}));
+    setHumanHandoff(parseJSON<HumanHandoff>(selectedEmployee.humanHandoff, {}));
+    setWidgetSettings(parseJSON<WidgetSettings>(selectedEmployee.widgetSettings, {}));
+    setKnowledgeIds(parseJSON<string[]>(selectedEmployee.knowledgeIds, []));
+    setTestMessages([]);
+    setActiveTab('instructions');
+  }, [selectedId]);
+
+  // =======================================================================
+  // Auto-save helper (debounced)
+  // =======================================================================
+
+  const autoSave = useCallback(
+    (patch: Record<string, unknown>) => {
+      if (!selectedId) return;
+      setSaveStatus('saving');
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/chatbots/${selectedId}`, {
+            method: 'PUT',
+            headers: authHeaders(),
+            body: JSON.stringify(patch),
+          });
+          if (res.ok) {
+            setSaveStatus('saved');
+            // Refresh employee list to keep in sync
+            loadEmployees();
+          } else {
+            toast.error('Failed to save changes');
+            setSaveStatus('idle');
+          }
+        } catch {
+          toast.error('Failed to save changes');
+          setSaveStatus('idle');
+        }
+      }, 1000);
+    },
+    [selectedId, loadEmployees],
+  );
+
+  // =======================================================================
+  // Create Employee
+  // =======================================================================
+
+  const handleCreate = async () => {
+    if (!createName.trim()) return;
+    setCreating(true);
+    const tpl = CHATBOT_TEMPLATES.find((t) => t.id === createTemplate);
+    try {
+      const res = await fetch('/api/chatbots', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: createName.trim(),
+          description: createDesc.trim() || null,
+          instructions: tpl?.instructions || '',
+          status: 'draft',
+        }),
+      });
+      if (!res.ok) { toast.error('Failed to create employee'); return; }
+      toast.success('Employee created!');
+      setCreateOpen(false);
+      resetCreateDialog();
+      loadEmployees();
+    } catch {
+      toast.error('Failed to create employee');
+    } finally { setCreating(false); }
   };
 
-  // System message
-  if (isSystem) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex justify-center py-2"
-      >
-        <div className="px-4 py-2 rounded-full bg-muted/50 border border-border/50 text-xs text-muted-foreground text-center max-w-md">
-          {message.content}
-        </div>
-      </motion.div>
-    );
-  }
+  const resetCreateDialog = () => {
+    setCreateName('');
+    setCreateDesc('');
+    setCreateTemplate(null);
+  };
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}
-    >
-      <Avatar className="w-8 h-8 shrink-0">
-        <AvatarFallback className={`text-xs ${isUser ? 'bg-secondary' : 'bg-bh/10 text-bh'}`}>
-          {isUser ? 'U' : <Sparkles className="w-4 h-4" />}
-        </AvatarFallback>
-      </Avatar>
-      <div className={`flex-1 min-w-0 ${isUser ? 'flex flex-col items-end' : ''}`}>
-        <div className={`text-xs font-medium mb-1 ${isUser ? 'text-right' : ''}`}>{isUser ? 'You' : 'BusinessHub AI'}</div>
-        {isUser ? (
-          <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%] bg-gradient-to-br from-bh/[0.08] to-bh/[0.03] border border-bh/10 border-l-2 border-l-bh/30">
-            <p className="whitespace-pre-wrap">{message.content}</p>
+  // =======================================================================
+  // Delete / Duplicate
+  // =======================================================================
+
+  const handleDelete = async (id: string) => {
+    try {
+      await fetch(`/api/chatbots/${id}`, { method: 'DELETE', headers: authHeaders() });
+      toast.success('Employee deleted');
+      if (selectedId === id) { setViewMode('list'); setSelectedId(null); }
+      loadEmployees();
+    } catch { toast.error('Failed to delete'); }
+  };
+
+  const handleDuplicate = async (emp: Chatbot) => {
+    try {
+      const res = await fetch('/api/chatbots', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: `${emp.name} (Copy)`,
+          description: emp.description,
+          instructions: emp.instructions,
+          status: 'draft',
+        }),
+      });
+      if (!res.ok) { toast.error('Failed to duplicate'); return; }
+      toast.success('Employee duplicated');
+      loadEmployees();
+    } catch { toast.error('Failed to duplicate'); }
+  };
+
+  // =======================================================================
+  // Status change
+  // =======================================================================
+
+  const handleStatusChange = (newStatus: EmployeeStatus) => {
+    if (!selectedId) return;
+    autoSave({ status: newStatus });
+  };
+
+  // =======================================================================
+  // Knowledge linking / unlinking
+  // =======================================================================
+
+  const linkKnowledge = (kbId: string) => {
+    const updated = [...knowledgeIds, kbId];
+    setKnowledgeIds(updated);
+    autoSave({ knowledgeIds: updated });
+    toast.success('Knowledge base linked');
+  };
+
+  const unlinkKnowledge = (kbId: string) => {
+    const updated = knowledgeIds.filter((id) => id !== kbId);
+    setKnowledgeIds(updated);
+    autoSave({ knowledgeIds: updated });
+    toast.success('Knowledge base unlinked');
+  };
+
+  // =======================================================================
+  // Tag input handlers
+  // =======================================================================
+
+  const addTopic = () => {
+    const val = topicInput.trim();
+    if (!val) return;
+    const updated = [...(conversationRules.allowedTopics || []), val];
+    setConversationRules((prev) => ({ ...prev, allowedTopics: updated }));
+    setTopicInput('');
+    autoSave({ conversationRules: { ...conversationRules, allowedTopics: updated } });
+  };
+
+  const removeTopic = (idx: number) => {
+    const updated = (conversationRules.allowedTopics || []).filter((_, i) => i !== idx);
+    setConversationRules((prev) => ({ ...prev, allowedTopics: updated }));
+    autoSave({ conversationRules: { ...conversationRules, allowedTopics: updated } });
+  };
+
+  const addBlockedWord = () => {
+    const val = blockedInput.trim();
+    if (!val) return;
+    const updated = [...(conversationRules.blockedWords || []), val];
+    setConversationRules((prev) => ({ ...prev, blockedWords: updated }));
+    setBlockedInput('');
+    autoSave({ conversationRules: { ...conversationRules, blockedWords: updated } });
+  };
+
+  const removeBlockedWord = (idx: number) => {
+    const updated = (conversationRules.blockedWords || []).filter((_, i) => i !== idx);
+    setConversationRules((prev) => ({ ...prev, blockedWords: updated }));
+    autoSave({ conversationRules: { ...conversationRules, blockedWords: updated } });
+  };
+
+  // =======================================================================
+  // Test playground chat
+  // =======================================================================
+
+  useEffect(() => {
+    if (testScrollRef.current) {
+      testScrollRef.current.scrollTop = testScrollRef.current.scrollHeight;
+    }
+  }, [testMessages]);
+
+  const handleTestSend = async () => {
+    if (!testInput.trim() || !selectedEmployee || testSending) return;
+    const userMsg = testInput.trim();
+    setTestInput('');
+    setTestMessages((prev) => [...prev, { role: 'user', content: userMsg }]);
+    setTestSending(true);
+
+    const systemParts: string[] = [];
+    if (instructions) systemParts.push(instructions);
+    if (personality) systemParts.push(`Personality: ${personality}`);
+    if (selectedEmployee.businessContext) {
+      const bc = parseJSON<BusinessContextData>(selectedEmployee.businessContext, {});
+      if (bc.companyName) systemParts.push(`Company: ${bc.companyName}`);
+      if (bc.industry) systemParts.push(`Industry: ${bc.industry}`);
+      if (bc.companyDescription) systemParts.push(`About: ${bc.companyDescription}`);
+      if (bc.products) systemParts.push(`Products: ${bc.products}`);
+      if (bc.targetAudience) systemParts.push(`Target Audience: ${bc.targetAudience}`);
+    }
+    if (greeting) systemParts.push(`Greeting: ${greeting}`);
+    const systemPrompt = systemParts.join('\n\n') || 'You are a helpful assistant.';
+
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...testMessages.map((m) => ({ role: m.role, content: m.content })),
+      { role: 'user', content: userMsg },
+    ];
+
+    try {
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ messages }),
+      });
+      if (!res.ok || !res.body) {
+        setTestMessages((prev) => [...prev, { role: 'assistant', content: 'Failed to get response.' }]);
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let fullContent = '';
+      // Add an empty assistant message that we'll stream into
+      setTestMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6);
+            if (data === '[DONE]') continue;
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.error) {
+                fullContent += `Error: ${parsed.message}`;
+              } else if (parsed.content) {
+                fullContent += parsed.content;
+              }
+            } catch { /* ignore parse errors */ }
+          }
+        }
+        // Update the last assistant message with accumulated content
+        setTestMessages((prev) => {
+          const updated = [...prev];
+          updated[updated.length - 1] = { role: 'assistant', content: fullContent };
+          return updated;
+        });
+      }
+    } catch {
+      setTestMessages((prev) => [...prev, { role: 'assistant', content: 'Failed to get response.' }]);
+    } finally { setTestSending(false); }
+  };
+
+  // =======================================================================
+  // Stats computation
+  // =======================================================================
+
+  const stats = useMemo(() => {
+    const total = employees.length;
+    const active = employees.filter((e) => e.status === 'active').length;
+    const draft = employees.filter((e) => e.status === 'draft').length;
+    return { total, active, draft };
+  }, [employees]);
+
+  // =======================================================================
+  // Linked knowledge bases
+  // =======================================================================
+
+  const linkedKnowledge = useMemo(
+    () => knowledgeIds.map((id) => allKnowledge.find((kb) => kb.id === id)).filter(Boolean) as KnowledgeBase[],
+    [knowledgeIds, allKnowledge],
+  );
+
+  const availableKnowledge = useMemo(
+    () => allKnowledge.filter((kb) => !knowledgeIds.includes(kb.id) && kb.name.toLowerCase().includes(linkSearch.toLowerCase())),
+    [allKnowledge, knowledgeIds, linkSearch],
+  );
+
+  // =======================================================================
+  // Save indicator
+  // =======================================================================
+
+  const SaveIndicator = () => (
+    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      {saveStatus === 'saving' && <><Loader2 className="w-3 h-3 animate-spin" /><span>Saving...</span></>}
+      {saveStatus === 'saved' && <><Check className="w-3 h-3 text-emerald-500" /><span>Saved</span></>}
+    </div>
+  );
+
+  // =======================================================================
+  // List Mode
+  // =======================================================================
+
+  const renderListMode = () => (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="text-xl font-bold">AI Employees</h2>
+          <p className="text-sm text-muted-foreground">Create and manage your AI-powered workforce.</p>
+        </div>
+        <Button className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => setCreateOpen(true)}>
+          <Plus className="w-4 h-4 mr-2" />Create Employee
+        </Button>
+      </div>
+
+      {/* Stats bar */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: 'Total Employees', value: stats.total, icon: Users, color: 'text-bh' },
+          { label: 'Active', value: stats.active, icon: Zap, color: 'text-emerald-500' },
+          { label: 'Draft', value: stats.draft, icon: FileText, color: 'text-amber-500' },
+        ].map((stat) => (
+          <Card key={stat.label} className="border-border/50">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center bg-muted', stat.color)}>
+                <stat.icon className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">{stat.label}</p>
+                <p className="text-lg font-bold">{stat.value}</p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Loading skeleton */}
+      {loading && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Card key={i} className="border-border/50">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-start justify-between">
+                  <Skeleton className="w-10 h-10 rounded-xl" />
+                  <Skeleton className="w-8 h-5" />
+                </div>
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-1/2" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Employee grid */}
+      {!loading && employees.length === 0 && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-center py-16">
+          <div className="w-16 h-16 rounded-2xl bg-bh/10 flex items-center justify-center mx-auto mb-4">
+            <Bot className="w-8 h-8 text-bh" />
           </div>
-        ) : (
-          <div className="group relative">
-            {/* Regenerate button - only on last assistant message */}
-            {isLastAssistant && onRegenerate && (
-              <div className="absolute -top-2 right-0 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="w-7 h-7 text-muted-foreground hover:text-foreground"
-                      onClick={onRegenerate}
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="text-xs">Regenerate response</TooltipContent>
-                </Tooltip>
-              </div>
-            )}
-            {/* Pin/Bookmark button */}
-            {onTogglePin && (
-              <div className={`absolute -top-2 ${isLastAssistant ? 'right-9' : 'right-0'} opacity-0 group-hover:opacity-100 transition-opacity z-10`}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={`w-7 h-7 ${isPinned ? 'text-amber-500 hover:text-amber-600' : 'text-muted-foreground hover:text-foreground'}`}
-                      onClick={onTogglePin}
-                    >
-                      <Star className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="text-xs">{isPinned ? 'Unpin message' : 'Pin message'}</TooltipContent>
-                </Tooltip>
-              </div>
-            )}
-            <div className={`prose-bh text-sm border-l-2 ${isPinned ? 'border-l-amber-400/50' : 'border-l-bh/20'} pl-4 rounded-r-lg hover:bg-muted/30 transition-colors duration-150 py-1 -my-1 px-2`}>
-              <ReactMarkdown
-                components={{
-                  code({ className, children, ...props }) {
-                    const match = /language-(\w+)/.exec(className || '');
-                    const codeStr = String(children).replace(/\n$/, '');
-                    if (match) {
-                      return (
-                        <div className="relative my-3 rounded-lg overflow-hidden">
-                          <div className="flex items-center justify-between px-4 py-2 bg-[#282c34] text-xs text-gray-400">
-                            <span>{match[1]}</span>
-                            <button onClick={() => { navigator.clipboard.writeText(codeStr); toast.success('Copied!'); }} className="hover:text-white transition-colors">
-                              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          <h3 className="font-semibold text-lg mb-1">No AI Employees yet</h3>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
+            Create your first AI employee to automate customer support, sales, and more.
+          </p>
+          <Button className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => setCreateOpen(true)}>
+            <Plus className="w-4 h-4 mr-2" />Create Employee
+          </Button>
+        </motion.div>
+      )}
+
+      {!loading && employees.length > 0 && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {employees.map((emp, i) => {
+            const status = (emp.status || 'draft') as EmployeeStatus;
+            return (
+              <motion.div
+                key={emp.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04, duration: 0.25 }}
+              >
+                <Card className="border-border/50 hover:border-bh/30 transition-colors group h-full flex flex-col">
+                  <CardContent className="p-4 flex-1 flex flex-col">
+                    {/* Top row: avatar + status + dropdown */}
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="w-11 h-11 rounded-xl bg-bh/10 flex items-center justify-center shrink-0">
+                        <Bot className="w-5 h-5 text-bh" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge className={cn('text-[10px] px-2 py-0.5', getStatusColor(status))}>
+                          {status}
+                        </Badge>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity"
+                              aria-label="Employee options"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
                             </button>
-                          </div>
-                          <Suspense fallback={<pre className="p-4 bg-[#282c34] text-xs text-gray-300 overflow-auto" style={{ margin: 0, borderRadius: 0, fontSize: '0.8rem' }}>{codeStr}</pre>}>
-                          <SyntaxHighlighter style={oneDarkCache!} language={match[1]} customStyle={{ margin: 0, borderRadius: 0, fontSize: '0.8rem' }}>
-                            {codeStr}
-                          </SyntaxHighlighter>
-                          </Suspense>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => { setSelectedId(emp.id); setViewMode('detail'); }}>
+                              <Settings className="w-4 h-4 mr-2" />Configure
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => { setSelectedId(emp.id); setViewMode('detail'); setTimeout(() => setActiveTab('test'), 50); }}>
+                              <Play className="w-4 h-4 mr-2" />Test
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDuplicate(emp)}>
+                              <Copy className="w-4 h-4 mr-2" />Duplicate
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(emp.id)}>
+                              <Trash2 className="w-4 h-4 mr-2" />Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
+
+                    {/* Name + description */}
+                    <h3 className="font-semibold text-sm mb-1 truncate">{emp.name}</h3>
+                    {emp.description && (
+                      <p className="text-xs text-muted-foreground line-clamp-2 mb-2">{emp.description}</p>
+                    )}
+
+                    {/* Greeting preview */}
+                    {emp.greeting && (
+                      <p className="text-xs text-muted-foreground/70 italic line-clamp-1 mb-2">
+                        &ldquo;{emp.greeting}&rdquo;
+                      </p>
+                    )}
+
+                    {/* Stats */}
+                    <div className="flex items-center gap-3 text-[10px] text-muted-foreground mt-auto pt-2">
+                      <span className="flex items-center gap-1">
+                        <MessageSquare className="w-3 h-3" />
+                        {emp.totalConversations || 0}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <MessageCircle className="w-3 h-3" />
+                        {emp.totalMessages || 0}
+                      </span>
+                      {emp.avgRating > 0 && renderStars(emp.avgRating)}
+                      <span className="flex items-center gap-1 ml-auto">
+                        <Clock className="w-3 h-3" />
+                        {formatRelativeTime(emp.updatedAt)}
+                      </span>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-2 mt-3 pt-3 border-t">
+                      <Button
+                        size="sm"
+                        className="bg-bh hover:bg-bh/90 text-bh-foreground h-7 text-xs flex-1"
+                        onClick={() => { setSelectedId(emp.id); setViewMode('detail'); }}
+                      >
+                        <Settings className="w-3 h-3 mr-1" />Configure
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={() => { setSelectedId(emp.id); setViewMode('detail'); setTimeout(() => setActiveTab('test'), 50); }}
+                      >
+                        <Play className="w-3 h-3 mr-1" />Test
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  // =======================================================================
+  // Create Employee Dialog
+  // =======================================================================
+
+  const renderCreateDialog = () => (
+    <Dialog open={createOpen} onOpenChange={(v) => { setCreateOpen(v); if (!v) resetCreateDialog(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Create AI Employee</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 mt-2">
+          <div className="space-y-2">
+            <Label>Name *</Label>
+            <Input
+              placeholder="e.g. Customer Support Agent"
+              value={createName}
+              onChange={(e) => setCreateName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Description</Label>
+            <Input
+              placeholder="What this employee does"
+              value={createDesc}
+              onChange={(e) => setCreateDesc(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Quick Template</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {CHATBOT_TEMPLATES.map((tpl) => (
+                <motion.button
+                  key={tpl.id}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  className={cn(
+                    'p-3 rounded-xl border text-left transition-all',
+                    createTemplate === tpl.id
+                      ? 'border-bh bg-bh/5'
+                      : 'border-border/50 hover:border-bh/30',
+                  )}
+                  onClick={() => setCreateTemplate(createTemplate === tpl.id ? null : tpl.id)}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <div className="w-6 h-6 rounded-md flex items-center justify-center" style={{ backgroundColor: tpl.avatarColor + '15' }}>
+                      <Sparkles className="w-3 h-3" style={{ color: tpl.avatarColor }} />
+                    </div>
+                    <span className="text-xs font-semibold truncate">{tpl.name}</span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground line-clamp-1">{tpl.description}</p>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+          <Button
+            onClick={handleCreate}
+            disabled={creating || !createName.trim()}
+            className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
+          >
+            {creating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating...</> : 'Create Employee'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
+  // =======================================================================
+  // Detail Mode - Tab Components
+  // =======================================================================
+
+  // --- Tab 1: Instructions ---
+  const renderInstructionsTab = () => (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label>System Instructions</Label>
+        <p className="text-xs text-muted-foreground">Define what the AI employee should do, how it should behave, and what knowledge it should use.</p>
+        <Textarea
+          value={instructions}
+          onChange={(e) => {
+            setInstructions(e.target.value);
+            autoSave({ instructions: e.target.value });
+          }}
+          rows={12}
+          placeholder="You are a helpful customer support assistant..."
+          className="min-h-[200px] resize-y"
+        />
+        <p className="text-xs text-muted-foreground text-right">{instructions.length} characters</p>
+      </div>
+      <div className="space-y-2">
+        <Label>Quick Templates</Label>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(INSTRUCTION_TEMPLATES).map(([name, content]) => (
+            <Button
+              key={name}
+              variant="outline"
+              size="sm"
+              className="text-xs"
+              onClick={() => {
+                setInstructions(content);
+                autoSave({ instructions: content });
+              }}
+            >
+              <Sparkles className="w-3 h-3 mr-1" />{name}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <Button
+        size="sm"
+        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+        onClick={() => autoSave({ instructions })}
+      >
+        <Save className="w-3 h-3 mr-1" />Save Instructions
+      </Button>
+    </div>
+  );
+
+  // --- Tab 2: Personality ---
+  const renderPersonalityTab = () => {
+    const currentTraits = personality
+      ? personality.split(',').map((t) => t.trim()).filter(Boolean)
+      : [];
+    return (
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Label>Personality Traits</Label>
+          <p className="text-xs text-muted-foreground">Select traits that define how the employee communicates.</p>
+          <div className="flex flex-wrap gap-2">
+            {PERSONALITY_TRAITS.map((trait) => {
+              const isSelected = currentTraits.includes(trait);
+              return (
+                <motion.button
+                  key={trait}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs font-medium border transition-all',
+                    isSelected
+                      ? 'bg-bh text-bh-foreground border-bh'
+                      : 'bg-background border-border/50 hover:border-bh/40 text-muted-foreground',
+                  )}
+                  onClick={() => {
+                    const updated = isSelected
+                      ? currentTraits.filter((t) => t !== trait)
+                      : [...currentTraits, trait];
+                    const val = updated.join(', ');
+                    setPersonality(val);
+                    autoSave({ personality: val });
+                  }}
+                >
+                  {isSelected && <Check className="w-3 h-3 mr-1 inline" />}
+                  {trait}
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label>Custom Personality Description</Label>
+          <Textarea
+            value={personality}
+            onChange={(e) => {
+              setPersonality(e.target.value);
+              autoSave({ personality: e.target.value });
+            }}
+            rows={4}
+            placeholder="Describe the personality in your own words..."
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Tone: {conversationRules.tonePreset || 'Balanced'}</Label>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground">Casual</span>
+            <Slider
+              value={[
+                conversationRules.tonePreset === 'Helpful' ? 25
+                  : conversationRules.tonePreset === 'Friendly' ? 0
+                  : conversationRules.tonePreset === 'Professional' ? 75
+                  : conversationRules.tonePreset === 'Concise' ? 100
+                  : 50,
+              ]}
+              onValueChange={([v]) => {
+                const tone = v < 25 ? 'Friendly' : v < 50 ? 'Helpful' : v < 75 ? 'Professional' : 'Concise';
+                setConversationRules((prev) => ({ ...prev, tonePreset: tone }));
+                autoSave({ conversationRules: { ...conversationRules, tonePreset: tone } });
+              }}
+              max={100}
+              step={25}
+              className="flex-1"
+            />
+            <span className="text-xs text-muted-foreground">Formal</span>
+          </div>
+        </div>
+        <Button
+          size="sm"
+          className="bg-bh hover:bg-bh/90 text-bh-foreground"
+          onClick={() => autoSave({ personality })}
+        >
+          <Save className="w-3 h-3 mr-1" />Save Personality
+        </Button>
+      </div>
+    );
+  };
+
+  // --- Tab 3: Greeting ---
+  const renderGreetingTab = () => (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <Label>Welcome Message</Label>
+        <p className="text-xs text-muted-foreground">What the employee says when a conversation starts.</p>
+        <Textarea
+          value={greeting}
+          onChange={(e) => {
+            setGreeting(e.target.value);
+            autoSave({ greeting: e.target.value });
+          }}
+          rows={4}
+          placeholder="Hi there! 👋 How can I help you today?"
+        />
+      </div>
+
+      {/* Preview */}
+      <div className="space-y-2">
+        <Label>Preview</Label>
+        <Card className="max-w-sm bg-muted/30">
+          <CardContent className="p-4">
+            <div className="flex gap-2">
+              <div className="w-7 h-7 rounded-full bg-bh/10 flex items-center justify-center shrink-0">
+                <Bot className="w-3.5 h-3.5 text-bh" />
+              </div>
+              <div className="bg-background rounded-xl rounded-tl-sm px-3 py-2 text-xs max-w-[80%]">
+                {greeting || <span className="text-muted-foreground italic">No greeting set...</span>}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Suggested Greetings</Label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {SUGGESTED_GREETINGS.map((g) => (
+            <motion.button
+              key={g}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.99 }}
+              className={cn(
+                'p-3 rounded-xl border text-left text-xs transition-all',
+                greeting === g ? 'border-bh bg-bh/5' : 'border-border/50 hover:border-bh/30',
+              )}
+              onClick={() => {
+                setGreeting(g);
+                autoSave({ greeting: g });
+              }}
+            >
+              <p className="line-clamp-2">{g}</p>
+            </motion.button>
+          ))}
+        </div>
+      </div>
+      <Button
+        size="sm"
+        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+        onClick={() => autoSave({ greeting })}
+      >
+        <Save className="w-3 h-3 mr-1" />Save Greeting
+      </Button>
+    </div>
+  );
+
+  // --- Tab 4: Business Context ---
+  const renderBusinessContextTab = () => (
+    <div className="space-y-4">
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label>Company Name</Label>
+          <Input
+            value={businessContext.companyName || ''}
+            onChange={(e) => {
+              const updated = { ...businessContext, companyName: e.target.value };
+              setBusinessContext(updated);
+              autoSave({ businessContext: updated });
+            }}
+            placeholder="Acme Corp"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Industry</Label>
+          <Select
+            value={businessContext.industry || ''}
+            onValueChange={(v) => {
+              const updated = { ...businessContext, industry: v };
+              setBusinessContext(updated);
+              autoSave({ businessContext: updated });
+            }}
+          >
+            <SelectTrigger><SelectValue placeholder="Select industry" /></SelectTrigger>
+            <SelectContent>
+              {INDUSTRIES.map((ind) => (
+                <SelectItem key={ind} value={ind}>{ind}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label>Company Description</Label>
+        <Textarea
+          value={businessContext.companyDescription || ''}
+          onChange={(e) => {
+            const updated = { ...businessContext, companyDescription: e.target.value };
+            setBusinessContext(updated);
+            autoSave({ businessContext: updated });
+          }}
+          rows={3}
+          placeholder="Brief description of your company..."
+        />
+      </div>
+      <div className="space-y-2">
+        <Label>Products / Services</Label>
+        <Textarea
+          value={businessContext.products || ''}
+          onChange={(e) => {
+            const updated = { ...businessContext, products: e.target.value };
+            setBusinessContext(updated);
+            autoSave({ businessContext: updated });
+          }}
+          rows={3}
+          placeholder="List your main products or services..."
+        />
+      </div>
+      <div className="space-y-2">
+        <Label>Target Audience</Label>
+        <Textarea
+          value={businessContext.targetAudience || ''}
+          onChange={(e) => {
+            const updated = { ...businessContext, targetAudience: e.target.value };
+            setBusinessContext(updated);
+            autoSave({ businessContext: updated });
+          }}
+          rows={3}
+          placeholder="Describe your target customers..."
+        />
+      </div>
+      <Button
+        size="sm"
+        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+        onClick={() => autoSave({ businessContext })}
+      >
+        <Save className="w-3 h-3 mr-1" />Save Business Context
+      </Button>
+    </div>
+  );
+
+  // --- Tab 5: Knowledge ---
+  const renderKnowledgeTab = () => (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <Label>Linked Knowledge Bases</Label>
+          <p className="text-xs text-muted-foreground">
+            {linkedKnowledge.length} knowledge base{linkedKnowledge.length !== 1 ? 's' : ''} linked
+          </p>
+        </div>
+        <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => setLinkDialogOpen(true)}>
+          <Link2 className="w-3 h-3 mr-1" />Link Knowledge
+        </Button>
+      </div>
+
+      {linkedKnowledge.length === 0 ? (
+        <div className="text-center py-8 border rounded-xl border-dashed">
+          <BookOpen className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground">No knowledge bases linked yet.</p>
+          <p className="text-xs text-muted-foreground">Link knowledge bases to give the employee access to your documents.</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {linkedKnowledge.map((kb) => (
+            <Card key={kb.id} className="border-border/50">
+              <CardContent className="p-3 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4 text-blue-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{kb.name}</p>
+                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                    <span>{kb.fileType || 'text'}</span>
+                    <span>·</span>
+                    <span>{formatFileSize(kb.fileSize)}</span>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-destructive hover:text-destructive"
+                  onClick={() => unlinkKnowledge(kb.id)}
+                >
+                  <Unlink className="w-3 h-3 mr-1" />Unlink
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Link dialog */}
+      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Link Knowledge Base</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 mt-2">
+            <Input
+              placeholder="Search knowledge bases..."
+              value={linkSearch}
+              onChange={(e) => setLinkSearch(e.target.value)}
+            />
+            <ScrollArea className="max-h-64">
+              <div className="space-y-2">
+                {availableKnowledge.length === 0 && (
+                  <p className="text-sm text-muted-foreground text-center py-4">No available knowledge bases.</p>
+                )}
+                {availableKnowledge.map((kb) => (
+                  <motion.button
+                    key={kb.id}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
+                    className="w-full p-3 rounded-xl border border-border/50 hover:border-bh/30 transition-colors text-left flex items-center gap-3"
+                    onClick={() => {
+                      linkKnowledge(kb.id);
+                      setLinkDialogOpen(false);
+                      setLinkSearch('');
+                    }}
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4 text-blue-500" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{kb.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{kb.fileType} · {formatFileSize(kb.fileSize)}</p>
+                    </div>
+                  </motion.button>
+                ))}
+              </div>
+            </ScrollArea>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+
+  // --- Tab 6: Widget Appearance ---
+  const renderWidgetTab = () => {
+    const theme = widgetSettings.theme || 'light';
+    const primaryColor = widgetSettings.primaryColor || 'teal';
+    const position = widgetSettings.position || 'bottom-right';
+    const colorHex = WIDGET_COLORS[primaryColor] || WIDGET_COLORS.teal;
+    const avatar = widgetSettings.avatar || '🤖';
+
+    return (
+      <div className="space-y-6">
+        <div className="grid sm:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            {/* Theme */}
+            <div className="space-y-2">
+              <Label>Widget Theme</Label>
+              <div className="flex gap-2">
+                {(['light', 'dark', 'auto'] as const).map((t) => (
+                  <button
+                    key={t}
+                    className={cn(
+                      'flex-1 p-2 rounded-lg border text-xs font-medium transition-all capitalize',
+                      theme === t ? 'border-bh bg-bh/5 text-bh' : 'border-border/50 hover:border-bh/30 text-muted-foreground',
+                    )}
+                    onClick={() => {
+                      const updated = { ...widgetSettings, theme: t };
+                      setWidgetSettings(updated);
+                      autoSave({ widgetSettings: updated });
+                    }}
+                  >
+                    {t === 'light' && <Sun className="w-3.5 h-3.5 mx-auto mb-1" />}
+                    {t === 'dark' && <Moon className="w-3.5 h-3.5 mx-auto mb-1" />}
+                    {t === 'auto' && <Monitor className="w-3.5 h-3.5 mx-auto mb-1" />}
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Color */}
+            <div className="space-y-2">
+              <Label>Primary Color</Label>
+              <div className="flex gap-2">
+                {Object.entries(WIDGET_COLORS).map(([name, hex]) => (
+                  <button
+                    key={name}
+                    className={cn(
+                      'w-8 h-8 rounded-full border-2 transition-all',
+                      primaryColor === name ? 'border-foreground scale-110' : 'border-transparent hover:scale-105',
+                    )}
+                    style={{ backgroundColor: hex }}
+                    onClick={() => {
+                      const updated = { ...widgetSettings, primaryColor: name };
+                      setWidgetSettings(updated);
+                      autoSave({ widgetSettings: updated });
+                    }}
+                    title={name}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Position */}
+            <div className="space-y-2">
+              <Label>Position</Label>
+              <div className="flex gap-2">
+                {(['bottom-right', 'bottom-left'] as const).map((pos) => (
+                  <button
+                    key={pos}
+                    className={cn(
+                      'flex-1 p-3 rounded-lg border text-xs font-medium transition-all capitalize',
+                      position === pos ? 'border-bh bg-bh/5 text-bh' : 'border-border/50 hover:border-bh/30 text-muted-foreground',
+                    )}
+                    onClick={() => {
+                      const updated = { ...widgetSettings, position: pos };
+                      setWidgetSettings(updated);
+                      autoSave({ widgetSettings: updated });
+                    }}
+                  >
+                    {pos === 'bottom-right' ? (
+                      <><MousePointer className="w-3.5 h-3.5 mx-auto mb-1" />Bottom Right</>
+                    ) : (
+                      <><MousePointer className="w-3.5 h-3.5 mx-auto mb-1 rotate-180" />Bottom Left</>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Widget fields */}
+            <div className="space-y-2">
+              <Label>Widget Title</Label>
+              <Input
+                value={widgetSettings.title || ''}
+                onChange={(e) => {
+                  const updated = { ...widgetSettings, title: e.target.value };
+                  setWidgetSettings(updated);
+                  autoSave({ widgetSettings: updated });
+                }}
+                placeholder="Chat with us"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Widget Subtitle</Label>
+              <Input
+                value={widgetSettings.subtitle || ''}
+                onChange={(e) => {
+                  const updated = { ...widgetSettings, subtitle: e.target.value };
+                  setWidgetSettings(updated);
+                  autoSave({ widgetSettings: updated });
+                }}
+                placeholder="We typically reply in minutes"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Chat Placeholder</Label>
+              <Input
+                value={widgetSettings.placeholder || ''}
+                onChange={(e) => {
+                  const updated = { ...widgetSettings, placeholder: e.target.value };
+                  setWidgetSettings(updated);
+                  autoSave({ widgetSettings: updated });
+                }}
+                placeholder="Type your message..."
+              />
+            </div>
+
+            {/* Avatar */}
+            <div className="space-y-2">
+              <Label>Widget Avatar</Label>
+              <div className="flex gap-2">
+                {WIDGET_AVATARS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    className={cn(
+                      'w-10 h-10 rounded-xl text-lg flex items-center justify-center border-2 transition-all',
+                      avatar === emoji ? 'border-bh scale-110' : 'border-border/50 hover:scale-105',
+                    )}
+                    onClick={() => {
+                      const updated = { ...widgetSettings, avatar: emoji };
+                      setWidgetSettings(updated);
+                      autoSave({ widgetSettings: updated });
+                    }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <Button
+              size="sm"
+              className="bg-bh hover:bg-bh/90 text-bh-foreground"
+              onClick={() => autoSave({ widgetSettings })}
+            >
+              <Save className="w-3 h-3 mr-1" />Save Widget Settings
+            </Button>
+          </div>
+
+          {/* Live preview */}
+          <div className="space-y-2">
+            <Label>Live Preview</Label>
+            <Card className="h-full min-h-[360px] relative overflow-hidden bg-muted/20">
+              <CardContent className="p-0 h-full">
+                <div className={cn('w-full h-full flex flex-col relative', theme === 'dark' && 'bg-gray-900')}>
+                  {/* Mock page header */}
+                  <div className={cn('h-8 flex items-center px-3', theme === 'dark' ? 'bg-gray-800' : 'bg-gray-100')}>
+                    <div className="flex gap-1">
+                      <div className="w-2 h-2 rounded-full bg-red-400" />
+                      <div className="w-2 h-2 rounded-full bg-amber-400" />
+                      <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                    </div>
+                  </div>
+                  {/* Mock content */}
+                  <div className="flex-1 p-3 space-y-2">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className={cn('h-2 rounded', theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200')} style={{ width: `${60 + i * 10}%` }} />
+                    ))}
+                    {[4, 5].map((i) => (
+                      <div key={i} className={cn('h-2 rounded', theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200')} style={{ width: `${40 + i * 5}%` }} />
+                    ))}
+                  </div>
+
+                  {/* Chat bubble */}
+                  <div className={cn(
+                    'absolute bottom-4 flex items-end gap-2',
+                    position === 'bottom-right' ? 'right-4' : 'left-4',
+                  )}>
+                    {/* Mini chat preview */}
+                    <AnimatePresence>
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9, y: 8 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        className={cn(
+                          'w-48 rounded-xl shadow-lg overflow-hidden',
+                          theme === 'dark' ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-100',
+                        )}
+                      >
+                        <div className="p-2 flex items-center gap-2" style={{ backgroundColor: colorHex }}>
+                          <span className="text-sm">{avatar}</span>
+                          <span className="text-xs font-semibold text-white truncate">
+                            {widgetSettings.title || 'Chat Assistant'}
+                          </span>
                         </div>
-                      );
-                    }
-                    return <code className={className} {...props}>{children}</code>;
-                  },
+                        <div className={cn('p-2', theme === 'dark' ? 'bg-gray-800' : 'bg-white')}>
+                          <p className={cn('text-[10px] mb-1', theme === 'dark' ? 'text-gray-400' : 'text-muted-foreground')}>
+                            {widgetSettings.subtitle || 'We typically reply in minutes'}
+                          </p>
+                          <div className={cn(
+                            'rounded-lg px-2 py-1 text-[10px]',
+                            theme === 'dark' ? 'bg-gray-700 text-gray-300' : 'bg-gray-50 text-muted-foreground',
+                          )}>
+                            {widgetSettings.placeholder || 'Type your message...'}
+                          </div>
+                        </div>
+                      </motion.div>
+                    </AnimatePresence>
+                    {/* FAB button */}
+                    <div
+                      className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-lg cursor-pointer"
+                      style={{ backgroundColor: colorHex }}
+                    >
+                      {avatar}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Embed Code Section */}
+          <div className="space-y-3 pt-2">
+            <Separator />
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-sm font-semibold">Widget Builder</Label>
+                <p className="text-xs text-muted-foreground">Embed your AI Employee on any website</p>
+              </div>
+            </div>
+
+            <Tabs defaultValue="floating" className="w-full">
+              <TabsList className="w-full grid grid-cols-3 lg:grid-cols-6">
+                <TabsTrigger value="floating" className="text-xs">Floating</TabsTrigger>
+                <TabsTrigger value="inline" className="text-xs">Inline</TabsTrigger>
+                <TabsTrigger value="iframe" className="text-xs">iframe</TabsTrigger>
+                <TabsTrigger value="html" className="text-xs">HTML</TabsTrigger>
+                <TabsTrigger value="react" className="text-xs">React</TabsTrigger>
+                <TabsTrigger value="nextjs" className="text-xs">Next.js</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="floating" className="mt-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Add a floating chat bubble to any website. Paste this before the closing &lt;/body&gt; tag.</p>
+                  <div className="relative">
+                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+{generateFloatingSnippet(widgetSettings)}
+                    </pre>
+                    <Button
+                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+                      onClick={() => { navigator.clipboard.writeText(generateFloatingSnippet(widgetSettings)); toast.success('Copied!'); }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="inline" className="mt-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Embed the chat directly inside a specific area of your page.</p>
+                  <div className="relative">
+                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+{generateInlineSnippet(widgetSettings)}
+                    </pre>
+                    <Button
+                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+                      onClick={() => { navigator.clipboard.writeText(generateInlineSnippet(widgetSettings)); toast.success('Copied!'); }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="iframe" className="mt-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Embed via iframe for maximum compatibility and isolation.</p>
+                  <div className="relative">
+                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+{generateIframeSnippet(widgetSettings)}
+                    </pre>
+                    <Button
+                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+                      onClick={() => { navigator.clipboard.writeText(generateIframeSnippet(widgetSettings)); toast.success('Copied!'); }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="html" className="mt-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Plain HTML snippet for simple integration.</p>
+                  <div className="relative">
+                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+{generateHtmlSnippet(widgetSettings)}
+                    </pre>
+                    <Button
+                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+                      onClick={() => { navigator.clipboard.writeText(generateHtmlSnippet(widgetSettings)); toast.success('Copied!'); }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="react" className="mt-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">React component for custom integration.</p>
+                  <div className="relative">
+                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+{generateReactSnippet(widgetSettings)}
+                    </pre>
+                    <Button
+                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+                      onClick={() => { navigator.clipboard.writeText(generateReactSnippet(widgetSettings)); toast.success('Copied!'); }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="nextjs" className="mt-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Next.js component with &apos;use client&apos; directive.</p>
+                  <div className="relative">
+                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+{generateNextjsSnippet(widgetSettings)}
+                    </pre>
+                    <Button
+                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+                      onClick={() => { navigator.clipboard.writeText(generateNextjsSnippet(widgetSettings)); toast.success('Copied!'); }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+
+            {/* Platform placeholders */}
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <Card className="border-dashed hover:border-bh/40 transition-colors cursor-pointer group" onClick={() => toast.info('WordPress plugin coming soon!')}>
+                <CardContent className="p-4 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center">
+                    <Globe className="w-5 h-5 text-blue-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium">WordPress</p>
+                    <p className="text-[10px] text-muted-foreground">Plugin coming soon</p>
+                  </div>
+                  <Badge variant="outline" className="ml-auto text-[9px] text-muted-foreground">Soon</Badge>
+                </CardContent>
+              </Card>
+              <Card className="border-dashed hover:border-bh/40 transition-colors cursor-pointer group" onClick={() => toast.info('Shopify app coming soon!')}>
+                <CardContent className="p-4 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center">
+                    <Zap className="w-5 h-5 text-green-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium">Shopify</p>
+                    <p className="text-[10px] text-muted-foreground">App coming soon</p>
+                  </div>
+                  <Badge variant="outline" className="ml-auto text-[9px] text-muted-foreground">Soon</Badge>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // --- Tab 7: Conversation Rules ---
+  const renderConversationRulesTab = () => (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <Label>Max Messages Per Conversation</Label>
+        <p className="text-xs text-muted-foreground">Set to 0 for unlimited.</p>
+        <Input
+          type="number"
+          min={0}
+          value={conversationRules.maxMessagesPerConversation ?? 0}
+          onChange={(e) => {
+            const val = parseInt(e.target.value, 10) || 0;
+            const updated = { ...conversationRules, maxMessagesPerConversation: val };
+            setConversationRules(updated);
+            autoSave({ conversationRules: updated });
+          }}
+          className="w-32"
+        />
+      </div>
+
+      {/* Allowed topics */}
+      <div className="space-y-2">
+        <Label>Allowed Topics</Label>
+        <div className="flex gap-2">
+          <Input
+            value={topicInput}
+            onChange={(e) => setTopicInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); addTopic(); }
+            }}
+            placeholder="Type a topic and press Enter"
+            className="flex-1"
+          />
+          <Button size="sm" variant="outline" onClick={addTopic}>
+            <Plus className="w-3 h-3" />
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(conversationRules.allowedTopics || []).map((topic, i) => (
+            <Badge key={i} variant="secondary" className="text-xs gap-1">
+              {topic}
+              <button onClick={() => removeTopic(i)} className="hover:text-destructive">
+                <X className="w-3 h-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      </div>
+
+      {/* Blocked words */}
+      <div className="space-y-2">
+        <Label>Blocked Words</Label>
+        <div className="flex gap-2">
+          <Input
+            value={blockedInput}
+            onChange={(e) => setBlockedInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); addBlockedWord(); }
+            }}
+            placeholder="Type a word and press Enter"
+            className="flex-1"
+          />
+          <Button size="sm" variant="outline" onClick={addBlockedWord}>
+            <Plus className="w-3 h-3" />
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(conversationRules.blockedWords || []).map((word, i) => (
+            <Badge key={i} variant="destructive" className="text-xs gap-1">
+              {word}
+              <button onClick={() => removeBlockedWord(i)} className="hover:text-red-300">
+                <X className="w-3 h-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      </div>
+
+      {/* Language */}
+      <div className="space-y-2">
+        <Label>Language</Label>
+        <Select
+          value={conversationRules.language || 'auto'}
+          onValueChange={(v) => {
+            const updated = { ...conversationRules, language: v };
+            setConversationRules(updated);
+            autoSave({ conversationRules: updated });
+          }}
+        >
+          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {['English', 'Spanish', 'French', 'German', 'Portuguese', 'Chinese', 'Japanese', 'Auto-detect'].map((l) => (
+              <SelectItem key={l} value={l.toLowerCase()}>{l}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Tone preset */}
+      <div className="space-y-2">
+        <Label>Tone Preset</Label>
+        <Select
+          value={conversationRules.tonePreset || 'helpful'}
+          onValueChange={(v) => {
+            const updated = { ...conversationRules, tonePreset: v };
+            setConversationRules(updated);
+            autoSave({ conversationRules: updated });
+          }}
+        >
+          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {['Helpful', 'Professional', 'Friendly', 'Concise'].map((t) => (
+              <SelectItem key={t.toLowerCase()} value={t.toLowerCase()}>{t}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <Button
+        size="sm"
+        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+        onClick={() => autoSave({ conversationRules })}
+      >
+        <Save className="w-3 h-3 mr-1" />Save Rules
+      </Button>
+    </div>
+  );
+
+  // --- Tab 8: Human Handoff ---
+  const renderHumanHandoffTab = () => {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const scheduleDays = humanHandoff.scheduleDays || [];
+    return (
+      <div className="space-y-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <Label>Enable Human Handoff</Label>
+            <p className="text-xs text-muted-foreground">Allow the AI to transfer conversations to a human agent.</p>
+          </div>
+          <Switch
+            checked={humanHandoff.enabled ?? false}
+            onCheckedChange={(checked) => {
+              const updated = { ...humanHandoff, enabled: checked };
+              setHumanHandoff(updated);
+              autoSave({ humanHandoff: updated });
+            }}
+          />
+        </div>
+
+        {(humanHandoff.enabled || !('enabled' in humanHandoff)) && (
+          <>
+            <Separator />
+            <div className="space-y-2">
+              <Label>Handoff Trigger</Label>
+              <Select
+                value={humanHandoff.trigger || 'when-user-requests'}
+                onValueChange={(v) => {
+                  const updated = { ...humanHandoff, trigger: v };
+                  setHumanHandoff(updated);
+                  autoSave({ humanHandoff: updated });
                 }}
               >
-                {message.content}
-              </ReactMarkdown>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {[
+                    { value: 'always', label: 'Always available' },
+                    { value: 'after-3', label: 'After 3 messages' },
+                    { value: 'after-5', label: 'After 5 messages' },
+                    { value: 'when-user-requests', label: 'When user requests' },
+                    { value: 'low-confidence', label: 'When confidence is low' },
+                  ].map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <div className="flex items-center gap-1 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              <Button variant="ghost" size="icon" className="w-7 h-7" onClick={copyContent}>
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              </Button>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Contact Email</Label>
+                <Input
+                  type="email"
+                  value={humanHandoff.contactEmail || ''}
+                  onChange={(e) => {
+                    const updated = { ...humanHandoff, contactEmail: e.target.value };
+                    setHumanHandoff(updated);
+                    autoSave({ humanHandoff: updated });
+                  }}
+                  placeholder="support@company.com"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Contact Phone (optional)</Label>
+                <Input
+                  value={humanHandoff.contactPhone || ''}
+                  onChange={(e) => {
+                    const updated = { ...humanHandoff, contactPhone: e.target.value };
+                    setHumanHandoff(updated);
+                    autoSave({ humanHandoff: updated });
+                  }}
+                  placeholder="+1 (555) 000-0000"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Offline Message</Label>
+              <Textarea
+                value={humanHandoff.offlineMessage || ''}
+                onChange={(e) => {
+                  const updated = { ...humanHandoff, offlineMessage: e.target.value };
+                  setHumanHandoff(updated);
+                  autoSave({ humanHandoff: updated });
+                }}
+                rows={3}
+                placeholder="Our team is currently offline. Please leave a message and we'll get back to you soon."
+              />
+            </div>
+
+            <Separator />
+
+            {/* Schedule */}
+            <div className="flex items-center justify-between">
+              <div>
+                <Label>Availability Schedule</Label>
+                <p className="text-xs text-muted-foreground">Set working hours for human agents.</p>
+              </div>
+              <Switch
+                checked={humanHandoff.scheduleEnabled ?? false}
+                onCheckedChange={(checked) => {
+                  const updated = { ...humanHandoff, scheduleEnabled: checked };
+                  setHumanHandoff(updated);
+                  autoSave({ humanHandoff: updated });
+                }}
+              />
+            </div>
+
+            {humanHandoff.scheduleEnabled && (
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Start Time</Label>
+                  <Input
+                    type="time"
+                    value={humanHandoff.scheduleStart || '09:00'}
+                    onChange={(e) => {
+                      const updated = { ...humanHandoff, scheduleStart: e.target.value };
+                      setHumanHandoff(updated);
+                      autoSave({ humanHandoff: updated });
+                    }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>End Time</Label>
+                  <Input
+                    type="time"
+                    value={humanHandoff.scheduleEnd || '17:00'}
+                    onChange={(e) => {
+                      const updated = { ...humanHandoff, scheduleEnd: e.target.value };
+                      setHumanHandoff(updated);
+                      autoSave({ humanHandoff: updated });
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {humanHandoff.scheduleEnabled && (
+              <div className="space-y-2">
+                <Label>Active Days</Label>
+                <div className="flex gap-2">
+                  {days.map((day, i) => (
+                    <label key={day} className="flex items-center gap-1.5 cursor-pointer">
+                      <Checkbox
+                        checked={scheduleDays.includes(i + 1)}
+                        onCheckedChange={(checked) => {
+                          const updated = checked
+                            ? [...scheduleDays, i + 1]
+                            : scheduleDays.filter((d) => d !== i + 1);
+                          const hh = { ...humanHandoff, scheduleDays: updated };
+                          setHumanHandoff(hh);
+                          autoSave({ humanHandoff: hh });
+                        }}
+                      />
+                      <span className="text-xs">{day}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        <Button
+          size="sm"
+          className="bg-bh hover:bg-bh/90 text-bh-foreground"
+          onClick={() => autoSave({ humanHandoff })}
+        >
+          <Save className="w-3 h-3 mr-1" />Save Handoff Settings
+        </Button>
+      </div>
+    );
+  };
+
+  // --- Tab 9: Analytics ---
+  const renderAnalyticsTab = () => {
+    const totalConvos = selectedEmployee?.totalConversations || 0;
+    const totalMsgs = selectedEmployee?.totalMessages || 0;
+    const avgRating = selectedEmployee?.avgRating || 0;
+    const maxCount = Math.max(...MOCK_WEEKLY_DATA.map((d) => d.count));
+    return (
+      <div className="space-y-6">
+        {/* Stat cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            { label: 'Total Conversations', value: totalConvos, icon: MessageSquare, color: 'text-bh' },
+            { label: 'Total Messages', value: totalMsgs, icon: MessageCircle, color: 'text-blue-500' },
+            { label: 'Avg Rating', value: avgRating.toFixed(1), icon: Star, color: 'text-amber-500', extra: avgRating > 0 ? renderStars(avgRating) : null },
+            { label: 'Resolution Rate', value: totalConvos > 0 ? '92%' : '—', icon: Target, color: 'text-emerald-500' },
+          ].map((stat) => (
+            <Card key={stat.label} className="border-border/50">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-1">
+                  <stat.icon className={cn('w-4 h-4', stat.color)} />
+                  <span className="text-xs text-muted-foreground">{stat.label}</span>
+                </div>
+                <p className="text-xl font-bold">{stat.value}</p>
+                {stat.extra}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Bar chart */}
+        <div className="space-y-2">
+          <Label>Conversations (Last 7 Days)</Label>
+          <Card className="border-border/50">
+            <CardContent className="p-4">
+              <div className="flex items-end gap-2 h-40">
+                {MOCK_WEEKLY_DATA.map((d) => (
+                  <div key={d.day} className="flex-1 flex flex-col items-center gap-1">
+                    <span className="text-[10px] text-muted-foreground font-medium">{d.count}</span>
+                    <div
+                      className="w-full rounded-t-md bg-bh/80 hover:bg-bh transition-colors min-h-[4px]"
+                      style={{ height: `${maxCount > 0 ? (d.count / maxCount) * 100 : 0}%` }}
+                    />
+                    <span className="text-[10px] text-muted-foreground">{d.day}</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          {/* Recent conversations */}
+          <div className="space-y-2">
+            <Label>Recent Conversations</Label>
+            <Card className="border-border/50">
+              <CardContent className="p-0 divide-y">
+                {MOCK_CONVERSATIONS.map((conv) => (
+                  <div key={conv.id} className="px-3 py-2.5 flex items-center gap-3">
+                    <div className="w-7 h-7 rounded-full bg-muted flex items-center justify-center shrink-0">
+                      <UserCircle className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium truncate">{conv.user}</p>
+                      <p className="text-[10px] text-muted-foreground">{conv.topic}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {renderStars(conv.rating)}
+                      <span className="text-[10px] text-muted-foreground">{conv.time}</span>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Top topics */}
+          <div className="space-y-2">
+            <Label>Top Topics</Label>
+            <Card className="border-border/50">
+              <CardContent className="p-0 divide-y">
+                {MOCK_TOPICS.map((topic, i) => (
+                  <div key={topic.name} className="px-3 py-2.5 flex items-center gap-3">
+                    <span className="text-xs font-bold text-muted-foreground w-4">{i + 1}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium">{topic.name}</p>
+                      <div className="h-1 bg-muted rounded-full mt-1 overflow-hidden">
+                        <div
+                          className="h-full bg-bh/60 rounded-full"
+                          style={{ width: `${(topic.count / MOCK_TOPICS[0].count) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-muted-foreground">{topic.count}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <AlertCircle className="w-3 h-3" />
+          <span>Analytics data will be populated as conversations occur.</span>
+        </div>
+      </div>
+    );
+  };
+
+  // --- Tab 10: Test Playground ---
+  const renderTestTab = () => (
+    <div className="flex flex-col h-full gap-4">
+      {/* Info banner */}
+      <div className="flex items-center gap-2 text-xs text-muted-foreground bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 px-3 py-2 rounded-lg">
+        <Zap className="w-3.5 h-3.5 shrink-0" />
+        <span>This is a live test. Messages use your credits.</span>
+      </div>
+
+      {/* Chat messages */}
+      <div ref={testScrollRef} className="flex-1 min-h-0 overflow-y-auto rounded-xl border bg-muted/20 p-3 space-y-3">
+        {testMessages.length === 0 && (
+          <div className="text-center py-12">
+            <Bot className="w-10 h-10 text-muted-foreground/20 mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground">Start testing your employee</p>
+            <p className="text-xs text-muted-foreground">Send a message to see how it responds.</p>
+          </div>
+        )}
+        {testMessages.map((m, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={cn('flex gap-2', m.role === 'user' ? 'flex-row-reverse' : '')}
+          >
+            <div className={cn(
+              'w-6 h-6 rounded-full flex items-center justify-center shrink-0',
+              m.role === 'user' ? 'bg-secondary' : 'bg-bh/10',
+            )}>
+              {m.role === 'user'
+                ? <span className="text-[10px] font-medium">U</span>
+                : <Bot className="w-3 h-3 text-bh" />}
+            </div>
+            <div className={cn(
+              'rounded-xl px-3 py-2 text-xs max-w-[80%] whitespace-pre-wrap',
+              m.role === 'user' ? 'bg-secondary' : 'bg-background border',
+            )}>
+              {m.content || <span className="text-muted-foreground italic">Thinking...</span>}
+            </div>
+          </motion.div>
+        ))}
+        {testSending && testMessages[testMessages.length - 1]?.role !== 'assistant' && (
+          <div className="flex gap-2">
+            <div className="w-6 h-6 rounded-full bg-bh/10 flex items-center justify-center shrink-0">
+              <Bot className="w-3 h-3 text-bh" />
+            </div>
+            <div className="rounded-xl px-3 py-2 text-xs bg-background border">
+              <Loader2 className="w-3 h-3 animate-spin" />
             </div>
           </div>
         )}
       </div>
-    </motion.div>
+
+      {/* Input area */}
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 text-xs text-muted-foreground"
+          onClick={() => setTestMessages([])}
+          disabled={testMessages.length === 0}
+        >
+          <RotateCcw className="w-3 h-3 mr-1" />Clear
+        </Button>
+        <div className="flex-1 flex gap-2">
+          <Input
+            value={testInput}
+            onChange={(e) => setTestInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleTestSend(); }
+            }}
+            placeholder="Test message..."
+            disabled={testSending}
+          />
+          <Button
+            size="icon"
+            className="h-9 w-9 bg-bh hover:bg-bh/90 text-bh-foreground shrink-0"
+            onClick={handleTestSend}
+            disabled={testSending || !testInput.trim()}
+          >
+            {testSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // =======================================================================
+  // Detail Mode
+  // =======================================================================
+
+  const renderDetailMode = () => {
+    if (!selectedEmployee) return null;
+    const status = (selectedEmployee.status || 'draft') as EmployeeStatus;
+
+    const tabItems = [
+      { value: 'instructions', label: 'Instructions', icon: FileText },
+      { value: 'personality', label: 'Personality', icon: Palette },
+      { value: 'greeting', label: 'Greeting', icon: MessageCircle },
+      { value: 'business', label: 'Business Context', icon: Building2 },
+      { value: 'knowledge', label: 'Knowledge', icon: BookOpen },
+      { value: 'widget', label: 'Widget', icon: Layout },
+      { value: 'rules', label: 'Rules', icon: Shield },
+      { value: 'handoff', label: 'Handoff', icon: UserCircle },
+      { value: 'analytics', label: 'Analytics', icon: BarChart3 },
+      { value: 'test', label: 'Test', icon: Play },
+    ];
+
+    return (
+      <div className="space-y-4">
+        {/* Header */}
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={() => setViewMode('list')}>
+              <ArrowLeft className="w-4 h-4 mr-1" />Back
+            </Button>
+            <Separator orientation="vertical" className="h-6" />
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center">
+                <Bot className="w-4 h-4 text-bh" />
+              </div>
+              <h2 className="text-lg font-bold">{selectedEmployee.name}</h2>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="cursor-pointer">
+                    <Badge className={cn('text-[10px] px-2 py-0.5', getStatusColor(status))}>
+                      {status} <ChevronDown className="w-3 h-3 ml-0.5" />
+                    </Badge>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {(['active', 'draft', 'paused'] as const).map((s) => (
+                    <DropdownMenuItem key={s} onClick={() => handleStatusChange(s)}>
+                      {s === status && <Check className="w-3 h-3 mr-2" />}
+                      {s.charAt(0).toUpperCase() + s.slice(1)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <SaveIndicator />
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="w-full justify-start gap-1 h-auto p-0.5 flex-wrap">
+              {tabItems.map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="text-xs gap-1.5 px-3 py-1.5 data-[state=active]:bg-bh data-[state=active]:text-bh-foreground"
+                >
+                  <tab.icon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+
+          <div className="mt-4">
+              {activeTab === 'instructions' && renderInstructionsTab()}
+              {activeTab === 'personality' && renderPersonalityTab()}
+              {activeTab === 'greeting' && renderGreetingTab()}
+              {activeTab === 'business' && renderBusinessContextTab()}
+              {activeTab === 'knowledge' && renderKnowledgeTab()}
+              {activeTab === 'widget' && renderWidgetTab()}
+              {activeTab === 'rules' && renderConversationRulesTab()}
+              {activeTab === 'handoff' && renderHumanHandoffTab()}
+              {activeTab === 'analytics' && renderAnalyticsTab()}
+              {activeTab === 'test' && renderTestTab()}
+            </div>
+          </Tabs>
+      </div>
+    );
+  };
+
+  // =======================================================================
+  // Main Render
+  // =======================================================================
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <ScrollArea className="flex-1">
+        <div className="max-w-6xl mx-auto p-4 sm:p-6">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={viewMode}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.15 }}
+            >
+              {viewMode === 'list' ? renderListMode() : renderDetailMode()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </ScrollArea>
+      {renderCreateDialog()}
+    </div>
   );
 }
+
+

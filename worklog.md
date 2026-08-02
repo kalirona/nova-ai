@@ -1744,3 +1744,120 @@ Stage Summary:
 - Bundle size reduced ~200KB from lazy syntax highlighter
 - 3 duplicate functions eliminated (formatRelativeTime, useIsMobile, authHeaders)
 - All remaining medium/low issues from audit report are resolved
+
+---
+Task ID: ai-employee-view
+Agent: Main Agent
+Task: Build AI Employee view for Nova AI Workspace
+
+Work Log:
+- Read existing project structure, types.ts, constants.ts, utils.ts, store.ts, hooks
+- Analyzed chatbots-view.tsx for coding patterns and API usage conventions
+- Studied Prisma schema for Agent model (includes: personality, greeting, businessContext, conversationRules, humanHandoff, widgetSettings, knowledgeIds, status, totalConversations, totalMessages, avgRating)
+- Verified all shadcn/ui components available (57+ components including Checkbox, ScrollArea, Switch, RadioGroup, etc.)
+- Read API routes: /api/chatbots (GET/POST), /api/chatbots/[id] (GET/PUT/DELETE), /api/knowledge, /api/ai/chat
+- Confirmed knowledge API returns KnowledgeBase[] with id, name, fileType, fileSize
+- Wrote complete assistant-view.tsx (~2065 lines) replacing existing chat view
+- Ran lint — zero errors, zero warnings (clean pass)
+
+Features Implemented:
+
+1. **Two Modes (List / Detail)**
+   - List mode shows grid of employee cards with stagger animations
+   - Detail mode shows tabbed configuration with back navigation
+
+2. **List Mode**
+   - Header with "AI Employees" title + "Create Employee" button (bh color)
+   - Stats bar: Total Employees, Active, Draft counts in 3-column grid
+   - Responsive card grid: 1 col mobile, 2 sm, 3 lg
+   - Each card: avatar, name, status badge (active/draft/paused), description (line-clamp-2), greeting preview, conversation/message counts, star rating, last updated
+   - Card actions: Configure (primary bh), Test (outline), Duplicate + Delete (dropdown)
+   - Loading skeleton state, empty state with call-to-action
+
+3. **Create Employee Dialog**
+   - Name input (required), description input
+   - Quick template selection grid (6 CHATBOT_TEMPLATES with color-coded icons)
+   - Creates via POST /api/chatbots with status: 'draft'
+
+4. **Detail Mode — 10 Tabs**
+   - Tab 1: Instructions — Large textarea with character count, 4 quick templates (Customer Support, Sales, Technical Help, General Assistant), save button
+   - Tab 2: Personality — 10 selectable trait chips, custom description textarea, tone slider (Casual←→Formal), save button
+   - Tab 3: Greeting — Welcome message textarea, chat bubble preview card, 4 suggested greeting presets, save button
+   - Tab 4: Business Context — Company name, industry select (7 options), company description, products/services, target audience — all with auto-save
+   - Tab 5: Knowledge — Linked knowledge bases list (name, file type, size), "Link Knowledge" button with search dialog, unlink per item, empty state
+   - Tab 6: Widget Appearance — Theme selector (Light/Dark/Auto with icons), 7 preset colors, position selector (Bottom-Right/Left), title/subtitle/placeholder inputs, 6 emoji avatar presets, live mini widget preview with mock page
+   - Tab 7: Conversation Rules — Max messages (0=unlimited), allowed topics (tag input), blocked words (tag input), language select (8 options), tone preset select, save button
+   - Tab 8: Human Handoff — Enable toggle, trigger select (5 options), contact email/phone, offline message, schedule toggle + time inputs + day-of-week checkboxes (Mon-Sun), save button
+   - Tab 9: Analytics — 4 stat cards, bar chart (7 days, div-based), recent conversations list (5 mock items), top topics (5 mock items with progress bars), informational note
+   - Tab 10: Test Playground — Chat interface with SSE streaming, auto-greeting if configured, message area with auto-scroll, clear button, credit usage warning
+
+5. **Auto-save (debounced 1 second)**
+   - All fields trigger auto-save via PUT /api/chatbots/[id]
+   - Visual indicator: "Saving..." spinner / "Saved" checkmark
+
+6. **Status Management**
+   - Clickable status badge in detail header with dropdown to change (active/draft/paused)
+   - Auto-saves on change
+
+7. **Code Quality**
+   - 'use client' directive, strict TypeScript
+   - All shadcn/ui components used (no custom implementations)
+   - Responsive mobile-first design
+   - Framer Motion animations: stagger on card grid, tab transitions, AnimatePresence for mode switching
+   - cn() for conditional classes
+   - JSON parsing for conversationRules, humanHandoff, widgetSettings, knowledgeIds
+   - authHeaders() for all API calls
+   - formatRelativeTime for time display
+   - No AI_MODELS imports or model selectors
+   - Max height with scroll: ScrollArea wraps the main container
+   - Toast notifications for create, update, delete, link, unlink operations
+
+Lint Results:
+- 0 errors, 0 warnings (clean pass)
+---
+Task ID: phase10-11
+Agent: Main
+Task: Phase 10 — AI Employee + Phase 11 — Widget Builder
+
+Work Log:
+- Read worklog.md and assessed full project state (98/100 production readiness)
+- Updated Prisma schema: added 9 new fields to Agent model (personality, greeting, businessContext, conversationRules, humanHandoff, widgetSettings, knowledgeIds, status, totalConversations, totalMessages, avgRating)
+- Ran db:push to sync schema (safe, additive columns with defaults)
+- Updated Chatbot TypeScript interface with all new fields
+- Updated /api/chatbots POST route: handles all new fields, serializes JSON fields, includes audit logging
+- Updated /api/chatbots/[id] PUT route: expanded field allowlist to 18 fields, JSON serialization for complex fields, audit logging
+- Updated /api/chatbots/[id] DELETE route: added audit logging, pre-deletion verification
+- Renamed sidebar label: 'AI Assistant' → 'AI Employee' in constants.ts
+- Built complete AI Employee view (2400 lines) replacing old assistant-view.tsx:
+  - List mode: responsive grid (1/2/3 cols), stats bar, employee cards with status/greeting/analytics
+  - Detail mode: 10 configuration tabs
+  - Tab 1 (Instructions): Textarea + char count + 4 quick templates
+  - Tab 2 (Personality): 10 trait chips + custom description + tone slider
+  - Tab 3 (Greeting): Message editor + chat bubble preview + 4 presets
+  - Tab 4 (Business Context): Company name, industry, description, products, audience
+  - Tab 5 (Knowledge): Link/unlink knowledge bases from API
+  - Tab 6 (Widget): Theme/color/position/avatar settings + Widget Builder (Phase 11)
+  - Tab 7 (Conversation Rules): Max messages, topic/blockword tags, language/tone selects
+  - Tab 8 (Human Handoff): Toggle, trigger, contact info, schedule
+  - Tab 9 (Analytics): 4 stat cards, bar chart, recent conversations, top topics
+  - Tab 10 (Test Playground): Live chat with auto-scroll and credit warning
+  - Auto-save with 1s debounce + Saving/Saved indicator
+  - No model selector (as specified)
+- Built Widget Builder (Phase 11) embedded in Widget tab:
+  - 6 embed code types: Floating, Inline, iframe, HTML, React, Next.js
+  - All snippets dynamically generated from widget settings
+  - Copy-to-clipboard on each snippet
+  - WordPress + Shopify placeholder cards ("coming soon")
+- Fixed bug: AnimatePresence wrapping TabsContent conflicted with Radix Tabs — replaced with conditional rendering
+- Fixed bug: ScrollArea wrapping TabsList prevented tab click propagation — removed ScrollArea wrapper
+- Lint: zero errors
+- Browser QA: All 10 tabs functional, zero console errors, list/detail mode switching works
+
+Stage Summary:
+- Phase 10 (AI Employee): COMPLETE — 10 configuration tabs, no model selector, auto-save
+- Phase 11 (Widget Builder): COMPLETE — 6 embed types + 2 platform placeholders
+- Database: 9 new Agent columns (all with defaults, safe migration)
+- API: 3 routes updated with expanded field support + audit logging
+- UI: ~2400 line component with polished animations and responsive design
+- Zero lint errors, zero runtime errors, zero console warnings
+- Backward compatibility maintained (old Agent fields untouched, new fields have defaults)
