@@ -1,0 +1,2002 @@
+   290→function generateReactSnippet(employeeId: string, settings: WidgetSettings = {}): string {
+   291→  return `// BusinessHub AI Employee - React Component
+   292→// Install: No extra dependencies needed (uses native fetch + SSE)
+   293→
+   294→import { useEffect, useRef, useState, useCallback } from 'react';
+   295→
+   296→interface WidgetProps {
+   297→  widgetUrl?: string; // e.g. 'https://your-app.com'
+   298→  employeeId: string;
+   299→  theme?: 'light' | 'dark';
+   300→  primaryColor?: string;
+   301→  position?: 'bottom-right' | 'bottom-left';
+   302→}
+   303→
+   304→export function AIEmployeeWidget({
+   305→  widgetUrl = '${getWidgetUrl()}',
+   306→  employeeId,
+   307→  theme = '${settings.theme || 'light'}',
+   308→  primaryColor = '${settings.primaryColor || 'teal'}',
+   309→  position = '${settings.position || 'bottom-right'}',
+   310→}: WidgetProps) {
+   311→  const [open, setOpen] = useState(false);
+   312→  const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([]);
+   313→  const [input, setInput] = useState('');
+   314→  const [sending, setSending] = useState(false);
+   315→  const endRef = useRef<HTMLDivElement>(null);
+   316→
+   317→  useEffect(() => {
+   318→    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+   319→  }, [messages]);
+   320→
+   321→  const sendMessage = useCallback(async () => {
+   322→    const text = input.trim();
+   323→    if (!text || sending) return;
+   324→    const userMsg = { role: 'user', content: text };
+   325→    const all = [...messages, userMsg];
+   326→    setMessages(all);
+   327→    setInput('');
+   328→    setSending(true);
+   329→
+   330→    try {
+   331→      const res = await fetch(\`\
+   332→        \${widgetUrl}/api/widget/\${employeeId}/chat\`,
+   333→        {
+   334→          method: 'POST',
+   335→          headers: { 'Content-Type': 'application/json' },
+   336→          body: JSON.stringify({ messages: all }),
+   337→        }
+   338→      );
+   339→      if (!res.ok) {
+   340→        setMessages(prev => [...prev, { role: 'assistant', content: 'Error: ' + res.statusText }]);
+   341→        return;
+   342→      }
+   343→      const reader = res.body?.getReader();
+   344→      if (!reader) return;
+   345→      const decoder = new TextDecoder();
+   346→      let full = '';
+   347→      let buffer = '';
+   348→      setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
+   349→      while (true) {
+   350→        const { done, value } = await reader.read();
+   351→        if (done) break;
+   352→        buffer += decoder.decode(value, { stream: true });
+   353→        const lines = buffer.split('\\n');
+   354→        buffer = lines.pop() || '';
+   355→        for (const line of lines) {
+   356→          if (!line.startsWith('data: ')) continue;
+   357→          const data = line.slice(6).trim();
+   358→          if (data === '[DONE]') continue;
+   359→          try {
+   360→            const p = JSON.parse(data);
+   361→            if (p.content) {
+   362→              full += p.content;
+   363→              setMessages(prev => {
+   364→                const next = [...prev];
+   365→                next[next.length - 1] = { role: 'assistant', content: full };
+   366→                return next;
+   367→              });
+   368→            }
+   369→          } catch {}
+   370→        }
+   371→      }
+   372→    } catch {
+   373→      setMessages(prev => [...prev, { role: 'assistant', content: 'Network error. Please try again.' }]);
+   374→    } finally {
+   375→      setSending(false);
+   376→    }
+   377→  }, [input, messages, sending, widgetUrl, employeeId]);
+   378→
+   379→  const isLeft = position.includes('left');
+   380→  const chatStyle: React.CSSProperties = {
+   381→    position: 'fixed', [isLeft ? 'left' : 'right']: 24, bottom: 96,
+   382→    width: 380, height: 520, borderRadius: 16, overflow: 'hidden',
+   383→    boxShadow: '0 12px 48px rgba(0,0,0,0.18)', zIndex: 99999,
+   384→    background: theme === 'dark' ? '#1a1a2e' : '#fff', color: theme === 'dark' ? '#e2e8f0' : '#1e293b',
+   385→    display: 'flex', flexDirection: 'column', fontFamily: 'system-ui, sans-serif',
+   386→    opacity: open ? 1 : 0, pointerEvents: open ? 'auto' : 'none',
+   387→    transform: open ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.95)',
+   388→    transition: 'opacity 0.25s, transform 0.25s, pointer-events 0s',
+   389→  };
+   390→
+   391→  return (
+   392→    <>
+   393→      {open && (
+   394→        <div style={chatStyle}>
+   395→          <div style={{ padding: '14px 16px', background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}', color: 'white', display: 'flex', alignItems: 'center', gap: 10 }}>
+   396→            <span style={{ fontSize: 22 }}>${settings.avatar || '🤖'}</span>
+   397→            <div>
+   398→              <div style={{ fontSize: 15, fontWeight: 600 }}>${settings.title || 'Chat Assistant'}</div>
+   399→              <div style={{ fontSize: 11, opacity: 0.85 }}>${settings.subtitle || 'We typically reply in minutes'}</div>
+   400→            </div>
+   401→          </div>
+   402→          <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+   403→            {messages.map((m, i) => (
+   404→              <div key={i} style={{
+   405→                maxWidth: '85%', padding: '10px 14px', borderRadius: 16, fontSize: 14, lineHeight: 1.5, wordBreak: 'break-word', whiteSpace: 'pre-wrap',
+   406→                alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+   407→                background: m.role === 'user' ? '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}' : (theme === 'dark' ? '#2a2a3e' : '#f1f5f9'),
+   408→                color: m.role === 'user' ? 'white' : (theme === 'dark' ? '#e2e8f0' : '#1e293b'),
+   409→                borderBottomRightRadius: m.role === 'user' ? 4 : 16,
+   410→                borderBottomLeftRadius: m.role === 'assistant' ? 4 : 16,
+   411→              }}>{m.content || (sending && i === messages.length - 1 ? 'Thinking...' : '')}</div>
+   412→            ))}
+   413→            <div ref={endRef} />
+   414→          </div>
+   415→          <div style={{ padding: '12px 16px', borderTop: \`1px solid \${theme === 'dark' ? '#333' : '#e2e8f0'}\`, display: 'flex', gap: 8 }}>
+   416→            <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendMessage(); }}
+   417→              placeholder="${settings.placeholder || 'Type your message...'}" style={{ flex: 1, padding: '10px 14px', borderRadius: 12, border: \`1px solid \${theme === 'dark' ? '#444' : '#e2e8f0'}\`, background: theme === 'dark' ? '#2a2a3e' : '#f8fafc', color: theme === 'dark' ? '#e2e8f0' : '#1e293b', fontSize: 14, outline: 'none' }} />
+   418→            <button onClick={sendMessage} disabled={sending} style={{ width: 40, height: 40, borderRadius: 12, border: 'none', background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}', color: 'white', cursor: 'pointer' }}>\u2192</button>
+   419→          </div>
+   420→        </div>
+   421→      )}
+   422→      <button onClick={() => setOpen(o => !o)} style={{
+   423→        position: 'fixed', [isLeft ? 'left' : 'right']: 24, bottom: 24,
+   424→        width: 60, height: 60, borderRadius: '50%', border: 'none',
+   425→        background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}', color: 'white',
+   426→        fontSize: 28, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+   427→        boxShadow: '0 4px 20px rgba(0,0,0,0.2)', zIndex: 99999,
+   428→      }}>${settings.avatar || '🤖'}</button>
+   429→    </>
+   430→  );
+   431→}`;
+   432→}
+   433→
+   434→function generateNextjsSnippet(employeeId: string, settings: WidgetSettings = {}): string {
+   435→  return `// BusinessHub AI Employee - Next.js Component
+   436→// File: components/ai-employee-widget.tsx
+   437→'use client';
+   438→
+   439→import { useEffect, useRef, useState, useCallback } from 'react';
+   440→
+   441→interface WidgetProps {
+   442→  widgetUrl?: string;
+   443→  employeeId: string;
+   444→}
+   445→
+   446→export function AIEmployeeWidget({ widgetUrl = '${getWidgetUrl()}', employeeId }: WidgetProps) {
+   447→  // Uses a self-contained iframe — zero client-side AI dependencies
+   448→  const [open, setOpen] = useState(false);
+   449→  const iframeRef = useRef<HTMLIFrameElement>(null);
+   450→
+   451→  return (
+   452→    <>
+   453→      {open && (
+   454→        <div
+   455→          className="fixed ${settings.position === 'bottom-left' ? 'left-6' : 'right-6'} bottom-24 z-[99999] w-[380px] h-[520px] rounded-2xl overflow-hidden shadow-2xl"
+   456→          style={{
+   457→            opacity: open ? 1 : 0,
+   458→            transform: open ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.95)',
+   459→            transition: 'opacity 0.25s, transform 0.25s',
+   460→          }}
+   461→        >
+   462→          <iframe
+   463→            ref={iframeRef}
+   464→            src={\`\${widgetUrl}/api/widget/\${employeeId}\`}
+   465→            className="w-full h-full border-none"
+   466→            allow="microphone"
+   467→            loading="lazy"
+   468→          />
+   469→        </div>
+   470→      )}
+   471→      <button
+   472→        onClick={() => setOpen(o => !o)}
+   473→        className="fixed ${settings.position === 'bottom-left' ? 'left-6' : 'right-6'} bottom-6 z-[99999] w-[60px] h-[60px] rounded-full border-none text-white text-3xl flex items-center justify-center shadow-lg cursor-pointer hover:scale-110 transition-transform"
+   474→        style={{ background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}' }}
+   475→      >
+   476→        ${settings.avatar || '🤖'}
+   477→      </button>
+   478→    </>
+   479→  );
+   480→}
+   481→
+   482→// Usage in your page:
+   483→// import { AIEmployeeWidget } from '@/components/ai-employee-widget';
+   484→// <AIEmployeeWidget employeeId="${employeeId}" />`;
+   485→}
+   486→
+   487→function getStatusColor(status: EmployeeStatus) {
+   488→  if (status === 'active') return 'bg-emerald-500 text-white';
+   489→  if (status === 'paused') return 'bg-amber-500 text-white';
+   490→  return 'bg-muted text-muted-foreground';
+   491→}
+   492→
+   493→function renderStars(rating: number) {
+   494→  return (
+   495→    <span className="flex items-center gap-0.5">
+   496→      {Array.from({ length: 5 }).map((_, i) => (
+   497→        <Star
+   498→          key={i}
+   499→          className={cn('w-3 h-3', i < Math.round(rating) ? 'text-amber-400 fill-amber-400' : 'text-muted-foreground/30')}
+   500→        />
+   501→      ))}
+   502→    </span>
+   503→  );
+   504→}
+   505→
+   506→function formatFileSize(bytes: number | null): string {
+   507→  if (!bytes) return '—';
+   508→  if (bytes < 1024) return `${bytes} B`;
+   509→  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+   510→  return `${(bytes / 1048576).toFixed(1)} MB`;
+   511→}
+   512→
+   513→// ---------------------------------------------------------------------------
+   514→// Main Component
+   515→// ---------------------------------------------------------------------------
+   516→
+   517→export function AssistantView() {
+   518→  // --- List mode state ---
+   519→  const [employees, setEmployees] = useState<Chatbot[]>([]);
+   520→  const [loading, setLoading] = useState(true);
+   521→
+   522→  // --- View mode ---
+   523→  const [viewMode, setViewMode] = useState<ViewMode>('list');
+   524→  const [selectedId, setSelectedId] = useState<string | null>(null);
+   525→
+   526→  // --- Create dialog ---
+   527→  const [createOpen, setCreateOpen] = useState(false);
+   528→  const [createName, setCreateName] = useState('');
+   529→  const [createDesc, setCreateDesc] = useState('');
+   530→  const [createTemplate, setCreateTemplate] = useState<string | null>(null);
+   531→  const [creating, setCreating] = useState(false);
+   532→
+   533→  // --- Detail mode state ---
+   534→  const [activeTab, setActiveTab] = useState('instructions');
+   535→  const [instructions, setInstructions] = useState('');
+   536→  const [personality, setPersonality] = useState('');
+   537→  const [greeting, setGreeting] = useState('');
+   538→  const [businessContext, setBusinessContext] = useState<BusinessContextData>({});
+   539→  const [conversationRules, setConversationRules] = useState<ConversationRules>({});
+   540→  const [humanHandoff, setHumanHandoff] = useState<HumanHandoff>({});
+   541→  const [widgetSettings, setWidgetSettings] = useState<WidgetSettings>({});
+   542→  const [knowledgeIds, setKnowledgeIds] = useState<string[]>([]);
+   543→
+   544→  // --- Knowledge bases ---
+   545→  const [allKnowledge, setAllKnowledge] = useState<KnowledgeBase[]>([]);
+   546→  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+   547→  const [linkSearch, setLinkSearch] = useState('');
+   548→
+   549→  // --- Test playground ---
+   550→  const [testMessages, setTestMessages] = useState<Array<{ role: string; content: string }>>([]);
+   551→  const [testInput, setTestInput] = useState('');
+   552→  const [testSending, setTestSending] = useState(false);
+   553→
+   554→  // --- Auto-save ---
+   555→  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+   556→  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+   557→
+   558→  // --- Available topic input ---
+   559→  const [topicInput, setTopicInput] = useState('');
+   560→  const [blockedInput, setBlockedInput] = useState('');
+   561→
+   562→  // --- Ref for scroll to bottom in test ---
+   563→  const testScrollRef = useRef<HTMLDivElement>(null);
+   564→
+   565→  // =======================================================================
+   566→  // Data loading
+   567→  // =======================================================================
+   568→
+   569→  const loadEmployees = useCallback(() => {
+   570→    setLoading(true);
+   571→    fetch('/api/chatbots', { headers: authHeaders() })
+   572→      .then((r) => r.json())
+   573→      .then((data) => setEmployees(Array.isArray(data) ? data : []))
+   574→      .catch(() => toast.error('Failed to load employees'))
+   575→      .finally(() => setLoading(false));
+   576→  }, []);
+   577→
+   578→  const loadKnowledge = useCallback(() => {
+   579→    fetch('/api/knowledge', { headers: authHeaders() })
+   580→      .then((r) => r.json())
+   581→      .then((data) => setAllKnowledge(Array.isArray(data) ? data : []))
+   582→      .catch(() => {});
+   583→  }, []);
+   584→
+   585→  useEffect(() => { loadEmployees(); loadKnowledge(); }, [loadEmployees, loadKnowledge]);
+   586→
+   587→  // =======================================================================
+   588→  // Selected employee
+   589→  // =======================================================================
+   590→
+   591→  const selectedEmployee = useMemo(
+   592→    () => employees.find((e) => e.id === selectedId) ?? null,
+   593→    [employees, selectedId],
+   594→  );
+   595→
+   596→  // =======================================================================
+   597→  // Populate detail fields from selected employee
+   598→  // =======================================================================
+   599→
+   600→  useEffect(() => {
+   601→    if (!selectedEmployee) return;
+   602→    setInstructions(selectedEmployee.instructions || '');
+   603→    setPersonality(selectedEmployee.personality || '');
+   604→    setGreeting(selectedEmployee.greeting || '');
+   605→    setBusinessContext(parseJSON<BusinessContextData>(selectedEmployee.businessContext, {}));
+   606→    setConversationRules(parseJSON<ConversationRules>(selectedEmployee.conversationRules, {}));
+   607→    setHumanHandoff(parseJSON<HumanHandoff>(selectedEmployee.humanHandoff, {}));
+   608→    setWidgetSettings(parseJSON<WidgetSettings>(selectedEmployee.widgetSettings, {}));
+   609→    setKnowledgeIds(parseJSON<string[]>(selectedEmployee.knowledgeIds, []));
+   610→    setTestMessages([]);
+   611→    setActiveTab('instructions');
+   612→  }, [selectedId]);
+   613→
+   614→  // =======================================================================
+   615→  // Auto-save helper (debounced)
+   616→  // =======================================================================
+   617→
+   618→  const autoSave = useCallback(
+   619→    (patch: Record<string, unknown>) => {
+   620→      if (!selectedId) return;
+   621→      setSaveStatus('saving');
+   622→      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+   623→      saveTimerRef.current = setTimeout(async () => {
+   624→        try {
+   625→          const res = await fetch(`/api/chatbots/${selectedId}`, {
+   626→            method: 'PUT',
+   627→            headers: authHeaders(),
+   628→            body: JSON.stringify(patch),
+   629→          });
+   630→          if (res.ok) {
+   631→            setSaveStatus('saved');
+   632→            // Refresh employee list to keep in sync
+   633→            loadEmployees();
+   634→          } else {
+   635→            toast.error('Failed to save changes');
+   636→            setSaveStatus('idle');
+   637→          }
+   638→        } catch {
+   639→          toast.error('Failed to save changes');
+   640→          setSaveStatus('idle');
+   641→        }
+   642→      }, 1000);
+   643→    },
+   644→    [selectedId, loadEmployees],
+   645→  );
+   646→
+   647→  // =======================================================================
+   648→  // Create Employee
+   649→  // =======================================================================
+   650→
+   651→  const handleCreate = async () => {
+   652→    if (!createName.trim()) return;
+   653→    setCreating(true);
+   654→    const tpl = CHATBOT_TEMPLATES.find((t) => t.id === createTemplate);
+   655→    try {
+   656→      const res = await fetch('/api/chatbots', {
+   657→        method: 'POST',
+   658→        headers: authHeaders(),
+   659→        body: JSON.stringify({
+   660→          name: createName.trim(),
+   661→          description: createDesc.trim() || null,
+   662→          instructions: tpl?.instructions || '',
+   663→          status: 'draft',
+   664→        }),
+   665→      });
+   666→      if (!res.ok) { toast.error('Failed to create employee'); return; }
+   667→      toast.success('Employee created!');
+   668→      setCreateOpen(false);
+   669→      resetCreateDialog();
+   670→      loadEmployees();
+   671→    } catch {
+   672→      toast.error('Failed to create employee');
+   673→    } finally { setCreating(false); }
+   674→  };
+   675→
+   676→  const resetCreateDialog = () => {
+   677→    setCreateName('');
+   678→    setCreateDesc('');
+   679→    setCreateTemplate(null);
+   680→  };
+   681→
+   682→  // =======================================================================
+   683→  // Delete / Duplicate
+   684→  // =======================================================================
+   685→
+   686→  const handleDelete = async (id: string) => {
+   687→    try {
+   688→      await fetch(`/api/chatbots/${id}`, { method: 'DELETE', headers: authHeaders() });
+   689→      toast.success('Employee deleted');
+   690→      if (selectedId === id) { setViewMode('list'); setSelectedId(null); }
+   691→      loadEmployees();
+   692→    } catch { toast.error('Failed to delete'); }
+   693→  };
+   694→
+   695→  const handleDuplicate = async (emp: Chatbot) => {
+   696→    try {
+   697→      const res = await fetch('/api/chatbots', {
+   698→        method: 'POST',
+   699→        headers: authHeaders(),
+   700→        body: JSON.stringify({
+   701→          name: `${emp.name} (Copy)`,
+   702→          description: emp.description,
+   703→          instructions: emp.instructions,
+   704→          status: 'draft',
+   705→        }),
+   706→      });
+   707→      if (!res.ok) { toast.error('Failed to duplicate'); return; }
+   708→      toast.success('Employee duplicated');
+   709→      loadEmployees();
+   710→    } catch { toast.error('Failed to duplicate'); }
+   711→  };
+   712→
+   713→  // =======================================================================
+   714→  // Status change
+   715→  // =======================================================================
+   716→
+   717→  const handleStatusChange = (newStatus: EmployeeStatus) => {
+   718→    if (!selectedId) return;
+   719→    autoSave({ status: newStatus });
+   720→  };
+   721→
+   722→  // =======================================================================
+   723→  // Knowledge linking / unlinking
+   724→  // =======================================================================
+   725→
+   726→  const linkKnowledge = (kbId: string) => {
+   727→    const updated = [...knowledgeIds, kbId];
+   728→    setKnowledgeIds(updated);
+   729→    autoSave({ knowledgeIds: updated });
+   730→    toast.success('Knowledge base linked');
+   731→  };
+   732→
+   733→  const unlinkKnowledge = (kbId: string) => {
+   734→    const updated = knowledgeIds.filter((id) => id !== kbId);
+   735→    setKnowledgeIds(updated);
+   736→    autoSave({ knowledgeIds: updated });
+   737→    toast.success('Knowledge base unlinked');
+   738→  };
+   739→
+   740→  // =======================================================================
+   741→  // Tag input handlers
+   742→  // =======================================================================
+   743→
+   744→  const addTopic = () => {
+   745→    const val = topicInput.trim();
+   746→    if (!val) return;
+   747→    const updated = [...(conversationRules.allowedTopics || []), val];
+   748→    setConversationRules((prev) => ({ ...prev, allowedTopics: updated }));
+   749→    setTopicInput('');
+   750→    autoSave({ conversationRules: { ...conversationRules, allowedTopics: updated } });
+   751→  };
+   752→
+   753→  const removeTopic = (idx: number) => {
+   754→    const updated = (conversationRules.allowedTopics || []).filter((_, i) => i !== idx);
+   755→    setConversationRules((prev) => ({ ...prev, allowedTopics: updated }));
+   756→    autoSave({ conversationRules: { ...conversationRules, allowedTopics: updated } });
+   757→  };
+   758→
+   759→  const addBlockedWord = () => {
+   760→    const val = blockedInput.trim();
+   761→    if (!val) return;
+   762→    const updated = [...(conversationRules.blockedWords || []), val];
+   763→    setConversationRules((prev) => ({ ...prev, blockedWords: updated }));
+   764→    setBlockedInput('');
+   765→    autoSave({ conversationRules: { ...conversationRules, blockedWords: updated } });
+   766→  };
+   767→
+   768→  const removeBlockedWord = (idx: number) => {
+   769→    const updated = (conversationRules.blockedWords || []).filter((_, i) => i !== idx);
+   770→    setConversationRules((prev) => ({ ...prev, blockedWords: updated }));
+   771→    autoSave({ conversationRules: { ...conversationRules, blockedWords: updated } });
+   772→  };
+   773→
+   774→  // =======================================================================
+   775→  // Test playground chat
+   776→  // =======================================================================
+   777→
+   778→  useEffect(() => {
+   779→    if (testScrollRef.current) {
+   780→      testScrollRef.current.scrollTop = testScrollRef.current.scrollHeight;
+   781→    }
+   782→  }, [testMessages]);
+   783→
+   784→  const handleTestSend = async () => {
+   785→    if (!testInput.trim() || !selectedEmployee || testSending) return;
+   786→    const userMsg = testInput.trim();
+   787→    setTestInput('');
+   788→    setTestMessages((prev) => [...prev, { role: 'user', content: userMsg }]);
+   789→    setTestSending(true);
+   790→
+   791→    const systemParts: string[] = [];
+   792→    if (instructions) systemParts.push(instructions);
+   793→    if (personality) systemParts.push(`Personality: ${personality}`);
+   794→    if (selectedEmployee.businessContext) {
+   795→      const bc = parseJSON<BusinessContextData>(selectedEmployee.businessContext, {});
+   796→      if (bc.companyName) systemParts.push(`Company: ${bc.companyName}`);
+   797→      if (bc.industry) systemParts.push(`Industry: ${bc.industry}`);
+   798→      if (bc.companyDescription) systemParts.push(`About: ${bc.companyDescription}`);
+   799→      if (bc.products) systemParts.push(`Products: ${bc.products}`);
+   800→      if (bc.targetAudience) systemParts.push(`Target Audience: ${bc.targetAudience}`);
+   801→    }
+   802→    if (greeting) systemParts.push(`Greeting: ${greeting}`);
+   803→    const systemPrompt = systemParts.join('\n\n') || 'You are a helpful assistant.';
+   804→
+   805→    const messages = [
+   806→      { role: 'system', content: systemPrompt },
+   807→      ...testMessages.map((m) => ({ role: m.role, content: m.content })),
+   808→      { role: 'user', content: userMsg },
+   809→    ];
+   810→
+   811→    try {
+   812→      const res = await fetch('/api/ai/chat', {
+   813→        method: 'POST',
+   814→        headers: authHeaders(),
+   815→        body: JSON.stringify({ messages }),
+   816→      });
+   817→      if (!res.ok || !res.body) {
+   818→        setTestMessages((prev) => [...prev, { role: 'assistant', content: 'Failed to get response.' }]);
+   819→        return;
+   820→      }
+   821→      const reader = res.body.getReader();
+   822→      const decoder = new TextDecoder();
+   823→      let fullContent = '';
+   824→      // Add an empty assistant message that we'll stream into
+   825→      setTestMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+   826→      let buffer = '';
+   827→      while (true) {
+   828→        const { done, value } = await reader.read();
+   829→        if (done) break;
+   830→        buffer += decoder.decode(value, { stream: true });
+   831→        const lines = buffer.split('\n');
+   832→        buffer = lines.pop() || '';
+   833→        for (const line of lines) {
+   834→          if (line.startsWith('data: ')) {
+   835→            const data = line.slice(6);
+   836→            if (data === '[DONE]') continue;
+   837→            try {
+   838→              const parsed = JSON.parse(data);
+   839→              if (parsed.error) {
+   840→                fullContent += `Error: ${parsed.message}`;
+   841→              } else if (parsed.content) {
+   842→                fullContent += parsed.content;
+   843→              }
+   844→            } catch { /* ignore parse errors */ }
+   845→          }
+   846→        }
+   847→        // Update the last assistant message with accumulated content
+   848→        setTestMessages((prev) => {
+   849→          const updated = [...prev];
+   850→          updated[updated.length - 1] = { role: 'assistant', content: fullContent };
+   851→          return updated;
+   852→        });
+   853→      }
+   854→    } catch {
+   855→      setTestMessages((prev) => [...prev, { role: 'assistant', content: 'Failed to get response.' }]);
+   856→    } finally { setTestSending(false); }
+   857→  };
+   858→
+   859→  // =======================================================================
+   860→  // Stats computation
+   861→  // =======================================================================
+   862→
+   863→  const stats = useMemo(() => {
+   864→    const total = employees.length;
+   865→    const active = employees.filter((e) => e.status === 'active').length;
+   866→    const draft = employees.filter((e) => e.status === 'draft').length;
+   867→    return { total, active, draft };
+   868→  }, [employees]);
+   869→
+   870→  // =======================================================================
+   871→  // Linked knowledge bases
+   872→  // =======================================================================
+   873→
+   874→  const linkedKnowledge = useMemo(
+   875→    () => knowledgeIds.map((id) => allKnowledge.find((kb) => kb.id === id)).filter(Boolean) as KnowledgeBase[],
+   876→    [knowledgeIds, allKnowledge],
+   877→  );
+   878→
+   879→  const availableKnowledge = useMemo(
+   880→    () => allKnowledge.filter((kb) => !knowledgeIds.includes(kb.id) && kb.name.toLowerCase().includes(linkSearch.toLowerCase())),
+   881→    [allKnowledge, knowledgeIds, linkSearch],
+   882→  );
+   883→
+   884→  // =======================================================================
+   885→  // Save indicator
+   886→  // =======================================================================
+   887→
+   888→  const SaveIndicator = () => (
+   889→    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+   890→      {saveStatus === 'saving' && <><Loader2 className="w-3 h-3 animate-spin" /><span>Saving...</span></>}
+   891→      {saveStatus === 'saved' && <><Check className="w-3 h-3 text-emerald-500" /><span>Saved</span></>}
+   892→    </div>
+   893→  );
+   894→
+   895→  // =======================================================================
+   896→  // List Mode
+   897→  // =======================================================================
+   898→
+   899→  const renderListMode = () => (
+   900→    <div className="space-y-6">
+   901→      {/* Header */}
+   902→      <div className="flex items-center justify-between flex-wrap gap-3">
+   903→        <div>
+   904→          <h2 className="text-xl font-bold">AI Employees</h2>
+   905→          <p className="text-sm text-muted-foreground">Create and manage your AI-powered workforce.</p>
+   906→        </div>
+   907→        <Button className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => setCreateOpen(true)}>
+   908→          <Plus className="w-4 h-4 mr-2" />Create Employee
+   909→        </Button>
+   910→      </div>
+   911→
+   912→      {/* Stats bar */}
+   913→      <div className="grid grid-cols-3 gap-3">
+   914→        {[
+   915→          { label: 'Total Employees', value: stats.total, icon: Users, color: 'text-bh' },
+   916→          { label: 'Active', value: stats.active, icon: Zap, color: 'text-emerald-500' },
+   917→          { label: 'Draft', value: stats.draft, icon: FileText, color: 'text-amber-500' },
+   918→        ].map((stat) => (
+   919→          <Card key={stat.label} className="border-border/50">
+   920→            <CardContent className="p-4 flex items-center gap-3">
+   921→              <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center bg-muted', stat.color)}>
+   922→                <stat.icon className="w-4 h-4" />
+   923→              </div>
+   924→              <div>
+   925→                <p className="text-xs text-muted-foreground">{stat.label}</p>
+   926→                <p className="text-lg font-bold">{stat.value}</p>
+   927→              </div>
+   928→            </CardContent>
+   929→          </Card>
+   930→        ))}
+   931→      </div>
+   932→
+   933→      {/* Loading skeleton */}
+   934→      {loading && (
+   935→        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   936→          {Array.from({ length: 3 }).map((_, i) => (
+   937→            <Card key={i} className="border-border/50">
+   938→              <CardContent className="p-4 space-y-3">
+   939→                <div className="flex items-start justify-between">
+   940→                  <Skeleton className="w-10 h-10 rounded-xl" />
+   941→                  <Skeleton className="w-8 h-5" />
+   942→                </div>
+   943→                <Skeleton className="h-4 w-3/4" />
+   944→                <Skeleton className="h-3 w-full" />
+   945→                <Skeleton className="h-3 w-1/2" />
+   946→              </CardContent>
+   947→            </Card>
+   948→          ))}
+   949→        </div>
+   950→      )}
+   951→
+   952→      {/* Employee grid */}
+   953→      {!loading && employees.length === 0 && (
+   954→        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-center py-16">
+   955→          <div className="w-16 h-16 rounded-2xl bg-bh/10 flex items-center justify-center mx-auto mb-4">
+   956→            <Bot className="w-8 h-8 text-bh" />
+   957→          </div>
+   958→          <h3 className="font-semibold text-lg mb-1">No AI Employees yet</h3>
+   959→          <p className="text-sm text-muted-foreground max-w-md mx-auto">
+   960→            Create your first AI employee to automate customer support, sales, and more.
+   961→          </p>
+   962→        </motion.div>
+   963→      )}
+   964→
+   965→      {!loading && employees.length > 0 && (
+   966→        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   967→          {employees.map((emp, i) => {
+   968→            const status = (emp.status || 'draft') as EmployeeStatus;
+   969→            return (
+   970→              <motion.div
+   971→                key={emp.id}
+   972→                initial={{ opacity: 0, y: 12 }}
+   973→                animate={{ opacity: 1, y: 0 }}
+   974→                transition={{ delay: i * 0.04, duration: 0.25 }}
+   975→              >
+   976→                <Card className="border-border/50 hover:border-bh/30 transition-colors group h-full flex flex-col">
+   977→                  <CardContent className="p-4 flex-1 flex flex-col">
+   978→                    {/* Top row: avatar + status + dropdown */}
+   979→                    <div className="flex items-start justify-between mb-3">
+   980→                      <div className="w-11 h-11 rounded-xl bg-bh/10 flex items-center justify-center shrink-0">
+   981→                        <Bot className="w-5 h-5 text-bh" />
+   982→                      </div>
+   983→                      <div className="flex items-center gap-2">
+   984→                        <Badge className={cn('text-[10px] px-2 py-0.5', getStatusColor(status))}>
+   985→                          {status}
+   986→                        </Badge>
+   987→                        <DropdownMenu>
+   988→                          <DropdownMenuTrigger asChild>
+   989→                            <button
+   990→                              className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity"
+   991→                              aria-label="Employee options"
+   992→                            >
+   993→                              <MoreHorizontal className="w-4 h-4" />
+   994→                            </button>
+   995→                          </DropdownMenuTrigger>
+   996→                          <DropdownMenuContent align="end">
+   997→                            <DropdownMenuItem onClick={() => { setSelectedId(emp.id); setViewMode('detail'); }}>
+   998→                              <Settings className="w-4 h-4 mr-2" />Configure
+   999→                            </DropdownMenuItem>
+  1000→                            <DropdownMenuItem onClick={() => { setSelectedId(emp.id); setViewMode('detail'); setTimeout(() => setActiveTab('test'), 50); }}>
+  1001→                              <Play className="w-4 h-4 mr-2" />Test
+  1002→                            </DropdownMenuItem>
+  1003→                            <DropdownMenuItem onClick={() => handleDuplicate(emp)}>
+  1004→                              <Copy className="w-4 h-4 mr-2" />Duplicate
+  1005→                            </DropdownMenuItem>
+  1006→                            <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(emp.id)}>
+  1007→                              <Trash2 className="w-4 h-4 mr-2" />Delete
+  1008→                            </DropdownMenuItem>
+  1009→                          </DropdownMenuContent>
+  1010→                        </DropdownMenu>
+  1011→                      </div>
+  1012→                    </div>
+  1013→
+  1014→                    {/* Name + description */}
+  1015→                    <h3 className="font-semibold text-sm mb-1 truncate">{emp.name}</h3>
+  1016→                    {emp.description && (
+  1017→                      <p className="text-xs text-muted-foreground line-clamp-2 mb-2">{emp.description}</p>
+  1018→                    )}
+  1019→
+  1020→                    {/* Greeting preview */}
+  1021→                    {emp.greeting && (
+  1022→                      <p className="text-xs text-muted-foreground/70 italic line-clamp-1 mb-2">
+  1023→                        &ldquo;{emp.greeting}&rdquo;
+  1024→                      </p>
+  1025→                    )}
+  1026→
+  1027→                    {/* Stats */}
+  1028→                    <div className="flex items-center gap-3 text-[10px] text-muted-foreground mt-auto pt-2">
+  1029→                      <span className="flex items-center gap-1">
+  1030→                        <MessageSquare className="w-3 h-3" />
+  1031→                        {emp.totalConversations || 0}
+  1032→                      </span>
+  1033→                      <span className="flex items-center gap-1">
+  1034→                        <MessageCircle className="w-3 h-3" />
+  1035→                        {emp.totalMessages || 0}
+  1036→                      </span>
+  1037→                      {emp.avgRating > 0 && renderStars(emp.avgRating)}
+  1038→                      <span className="flex items-center gap-1 ml-auto">
+  1039→                        <Clock className="w-3 h-3" />
+  1040→                        {formatRelativeTime(emp.updatedAt)}
+  1041→                      </span>
+  1042→                    </div>
+  1043→
+  1044→                    {/* Actions */}
+  1045→                    <div className="flex items-center gap-2 mt-3 pt-3 border-t">
+  1046→                      <Button
+  1047→                        size="sm"
+  1048→                        className="bg-bh hover:bg-bh/90 text-bh-foreground h-7 text-xs flex-1"
+  1049→                        onClick={() => { setSelectedId(emp.id); setViewMode('detail'); }}
+  1050→                      >
+  1051→                        <Settings className="w-3 h-3 mr-1" />Configure
+  1052→                      </Button>
+  1053→                      <Button
+  1054→                        size="sm"
+  1055→                        variant="outline"
+  1056→                        className="h-7 text-xs"
+  1057→                        onClick={() => { setSelectedId(emp.id); setViewMode('detail'); setTimeout(() => setActiveTab('test'), 50); }}
+  1058→                      >
+  1059→                        <Play className="w-3 h-3 mr-1" />Test
+  1060→                      </Button>
+  1061→                    </div>
+  1062→                  </CardContent>
+  1063→                </Card>
+  1064→              </motion.div>
+  1065→            );
+  1066→          })}
+  1067→        </div>
+  1068→      )}
+  1069→    </div>
+  1070→  );
+  1071→
+  1072→  // =======================================================================
+  1073→  // Create Employee Dialog
+  1074→  // =======================================================================
+  1075→
+  1076→  const renderCreateDialog = () => (
+  1077→    <Dialog open={createOpen} onOpenChange={(v) => { setCreateOpen(v); if (!v) resetCreateDialog(); }}>
+  1078→      <DialogContent className="max-w-lg">
+  1079→        <DialogHeader>
+  1080→          <DialogTitle>Create AI Employee</DialogTitle>
+  1081→        </DialogHeader>
+  1082→        <div className="space-y-4 mt-2">
+  1083→          <div className="space-y-2">
+  1084→            <Label>Name *</Label>
+  1085→            <Input
+  1086→              placeholder="e.g. Customer Support Agent"
+  1087→              value={createName}
+  1088→              onChange={(e) => setCreateName(e.target.value)}
+  1089→            />
+  1090→          </div>
+  1091→          <div className="space-y-2">
+  1092→            <Label>Description</Label>
+  1093→            <Input
+  1094→              placeholder="What this employee does"
+  1095→              value={createDesc}
+  1096→              onChange={(e) => setCreateDesc(e.target.value)}
+  1097→            />
+  1098→          </div>
+  1099→          <div className="space-y-2">
+  1100→            <Label>Quick Template</Label>
+  1101→            <div className="grid grid-cols-2 gap-2">
+  1102→              {CHATBOT_TEMPLATES.map((tpl) => (
+  1103→                <motion.button
+  1104→                  key={tpl.id}
+  1105→                  whileHover={{ scale: 1.02 }}
+  1106→                  whileTap={{ scale: 0.98 }}
+  1107→                  className={cn(
+  1108→                    'p-3 rounded-xl border text-left transition-all',
+  1109→                    createTemplate === tpl.id
+  1110→                      ? 'border-bh bg-bh/5'
+  1111→                      : 'border-border/50 hover:border-bh/30',
+  1112→                  )}
+  1113→                  onClick={() => setCreateTemplate(createTemplate === tpl.id ? null : tpl.id)}
+  1114→                >
+  1115→                  <div className="flex items-center gap-2 mb-1">
+  1116→                    <div className="w-6 h-6 rounded-md flex items-center justify-center" style={{ backgroundColor: tpl.avatarColor + '15' }}>
+  1117→                      <Sparkles className="w-3 h-3" style={{ color: tpl.avatarColor }} />
+  1118→                    </div>
+  1119→                    <span className="text-xs font-semibold truncate">{tpl.name}</span>
+  1120→                  </div>
+  1121→                  <p className="text-[10px] text-muted-foreground line-clamp-1">{tpl.description}</p>
+  1122→                </motion.button>
+  1123→              ))}
+  1124→            </div>
+  1125→          </div>
+  1126→          <Button
+  1127→            onClick={handleCreate}
+  1128→            disabled={creating || !createName.trim()}
+  1129→            className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
+  1130→          >
+  1131→            {creating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating...</> : 'Create Employee'}
+  1132→          </Button>
+  1133→        </div>
+  1134→      </DialogContent>
+  1135→    </Dialog>
+  1136→  );
+  1137→
+  1138→  // =======================================================================
+  1139→  // Detail Mode - Tab Components
+  1140→  // =======================================================================
+  1141→
+  1142→  // --- Tab 1: Instructions ---
+  1143→  const renderInstructionsTab = () => (
+  1144→    <div className="space-y-4">
+  1145→      <div className="space-y-2">
+  1146→        <Label>System Instructions</Label>
+  1147→        <p className="text-xs text-muted-foreground">Define what the AI employee should do, how it should behave, and what knowledge it should use.</p>
+  1148→        <Textarea
+  1149→          value={instructions}
+  1150→          onChange={(e) => {
+  1151→            setInstructions(e.target.value);
+  1152→            autoSave({ instructions: e.target.value });
+  1153→          }}
+  1154→          rows={12}
+  1155→          placeholder="You are a helpful customer support assistant..."
+  1156→          className="min-h-[200px] resize-y"
+  1157→        />
+  1158→        <p className="text-xs text-muted-foreground text-right">{instructions.length} characters</p>
+  1159→      </div>
+  1160→      <div className="space-y-2">
+  1161→        <Label>Quick Templates</Label>
+  1162→        <div className="flex flex-wrap gap-2">
+  1163→          {Object.entries(INSTRUCTION_TEMPLATES).map(([name, content]) => (
+  1164→            <Button
+  1165→              key={name}
+  1166→              variant="outline"
+  1167→              size="sm"
+  1168→              className="text-xs"
+  1169→              onClick={() => {
+  1170→                setInstructions(content);
+  1171→                autoSave({ instructions: content });
+  1172→              }}
+  1173→            >
+  1174→              <Sparkles className="w-3 h-3 mr-1" />{name}
+  1175→            </Button>
+  1176→          ))}
+  1177→        </div>
+  1178→      </div>
+  1179→      <Button
+  1180→        size="sm"
+  1181→        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  1182→        onClick={() => autoSave({ instructions })}
+  1183→      >
+  1184→        <Save className="w-3 h-3 mr-1" />Save Instructions
+  1185→      </Button>
+  1186→    </div>
+  1187→  );
+  1188→
+  1189→  // --- Tab 2: Personality ---
+  1190→  const renderPersonalityTab = () => {
+  1191→    const currentTraits = personality
+  1192→      ? personality.split(',').map((t) => t.trim()).filter(Boolean)
+  1193→      : [];
+  1194→    return (
+  1195→      <div className="space-y-5">
+  1196→        <div className="space-y-2">
+  1197→          <Label>Personality Traits</Label>
+  1198→          <p className="text-xs text-muted-foreground">Select traits that define how the employee communicates.</p>
+  1199→          <div className="flex flex-wrap gap-2">
+  1200→            {PERSONALITY_TRAITS.map((trait) => {
+  1201→              const isSelected = currentTraits.includes(trait);
+  1202→              return (
+  1203→                <motion.button
+  1204→                  key={trait}
+  1205→                  whileHover={{ scale: 1.05 }}
+  1206→                  whileTap={{ scale: 0.95 }}
+  1207→                  className={cn(
+  1208→                    'px-3 py-1.5 rounded-full text-xs font-medium border transition-all',
+  1209→                    isSelected
+  1210→                      ? 'bg-bh text-bh-foreground border-bh'
+  1211→                      : 'bg-background border-border/50 hover:border-bh/40 text-muted-foreground',
+  1212→                  )}
+  1213→                  onClick={() => {
+  1214→                    const updated = isSelected
+  1215→                      ? currentTraits.filter((t) => t !== trait)
+  1216→                      : [...currentTraits, trait];
+  1217→                    const val = updated.join(', ');
+  1218→                    setPersonality(val);
+  1219→                    autoSave({ personality: val });
+  1220→                  }}
+  1221→                >
+  1222→                  {isSelected && <Check className="w-3 h-3 mr-1 inline" />}
+  1223→                  {trait}
+  1224→                </motion.button>
+  1225→              );
+  1226→            })}
+  1227→          </div>
+  1228→        </div>
+  1229→        <div className="space-y-2">
+  1230→          <Label>Custom Personality Description</Label>
+  1231→          <Textarea
+  1232→            value={personality}
+  1233→            onChange={(e) => {
+  1234→              setPersonality(e.target.value);
+  1235→              autoSave({ personality: e.target.value });
+  1236→            }}
+  1237→            rows={4}
+  1238→            placeholder="Describe the personality in your own words..."
+  1239→          />
+  1240→        </div>
+  1241→        <div className="space-y-2">
+  1242→          <Label>Tone: {conversationRules.tonePreset || 'Balanced'}</Label>
+  1243→          <div className="flex items-center gap-3">
+  1244→            <span className="text-xs text-muted-foreground">Casual</span>
+  1245→            <Slider
+  1246→              value={[
+  1247→                conversationRules.tonePreset === 'Helpful' ? 25
+  1248→                  : conversationRules.tonePreset === 'Friendly' ? 0
+  1249→                  : conversationRules.tonePreset === 'Professional' ? 75
+  1250→                  : conversationRules.tonePreset === 'Concise' ? 100
+  1251→                  : 50,
+  1252→              ]}
+  1253→              onValueChange={([v]) => {
+  1254→                const tone = v < 25 ? 'Friendly' : v < 50 ? 'Helpful' : v < 75 ? 'Professional' : 'Concise';
+  1255→                setConversationRules((prev) => ({ ...prev, tonePreset: tone }));
+  1256→                autoSave({ conversationRules: { ...conversationRules, tonePreset: tone } });
+  1257→              }}
+  1258→              max={100}
+  1259→              step={25}
+  1260→              className="flex-1"
+  1261→            />
+  1262→            <span className="text-xs text-muted-foreground">Formal</span>
+  1263→          </div>
+  1264→        </div>
+  1265→        <Button
+  1266→          size="sm"
+  1267→          className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  1268→          onClick={() => autoSave({ personality })}
+  1269→        >
+  1270→          <Save className="w-3 h-3 mr-1" />Save Personality
+  1271→        </Button>
+  1272→      </div>
+  1273→    );
+  1274→  };
+  1275→
+  1276→  // --- Tab 3: Greeting ---
+  1277→  const renderGreetingTab = () => (
+  1278→    <div className="space-y-5">
+  1279→      <div className="space-y-2">
+  1280→        <Label>Welcome Message</Label>
+  1281→        <p className="text-xs text-muted-foreground">What the employee says when a conversation starts.</p>
+  1282→        <Textarea
+  1283→          value={greeting}
+  1284→          onChange={(e) => {
+  1285→            setGreeting(e.target.value);
+  1286→            autoSave({ greeting: e.target.value });
+  1287→          }}
+  1288→          rows={4}
+  1289→          placeholder="Hi there! 👋 How can I help you today?"
+  1290→        />
+  1291→      </div>
+  1292→
+  1293→      {/* Preview */}
+  1294→      <div className="space-y-2">
+  1295→        <Label>Preview</Label>
+  1296→        <Card className="max-w-sm bg-muted/30">
+  1297→          <CardContent className="p-4">
+  1298→            <div className="flex gap-2">
+  1299→              <div className="w-7 h-7 rounded-full bg-bh/10 flex items-center justify-center shrink-0">
+  1300→                <Bot className="w-3.5 h-3.5 text-bh" />
+  1301→              </div>
+  1302→              <div className="bg-background rounded-xl rounded-tl-sm px-3 py-2 text-xs max-w-[80%]">
+  1303→                {greeting || <span className="text-muted-foreground italic">No greeting set...</span>}
+  1304→              </div>
+  1305→            </div>
+  1306→          </CardContent>
+  1307→        </Card>
+  1308→      </div>
+  1309→
+  1310→      <div className="space-y-2">
+  1311→        <Label>Suggested Greetings</Label>
+  1312→        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+  1313→          {SUGGESTED_GREETINGS.map((g) => (
+  1314→            <motion.button
+  1315→              key={g}
+  1316→              whileHover={{ scale: 1.01 }}
+  1317→              whileTap={{ scale: 0.99 }}
+  1318→              className={cn(
+  1319→                'p-3 rounded-xl border text-left text-xs transition-all',
+  1320→                greeting === g ? 'border-bh bg-bh/5' : 'border-border/50 hover:border-bh/30',
+  1321→              )}
+  1322→              onClick={() => {
+  1323→                setGreeting(g);
+  1324→                autoSave({ greeting: g });
+  1325→              }}
+  1326→            >
+  1327→              <p className="line-clamp-2">{g}</p>
+  1328→            </motion.button>
+  1329→          ))}
+  1330→        </div>
+  1331→      </div>
+  1332→      <Button
+  1333→        size="sm"
+  1334→        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  1335→        onClick={() => autoSave({ greeting })}
+  1336→      >
+  1337→        <Save className="w-3 h-3 mr-1" />Save Greeting
+  1338→      </Button>
+  1339→    </div>
+  1340→  );
+  1341→
+  1342→  // --- Tab 4: Business Context ---
+  1343→  const renderBusinessContextTab = () => (
+  1344→    <div className="space-y-4">
+  1345→      <div className="grid sm:grid-cols-2 gap-4">
+  1346→        <div className="space-y-2">
+  1347→          <Label>Company Name</Label>
+  1348→          <Input
+  1349→            value={businessContext.companyName || ''}
+  1350→            onChange={(e) => {
+  1351→              const updated = { ...businessContext, companyName: e.target.value };
+  1352→              setBusinessContext(updated);
+  1353→              autoSave({ businessContext: updated });
+  1354→            }}
+  1355→            placeholder="Acme Corp"
+  1356→          />
+  1357→        </div>
+  1358→        <div className="space-y-2">
+  1359→          <Label>Industry</Label>
+  1360→          <Select
+  1361→            value={businessContext.industry || ''}
+  1362→            onValueChange={(v) => {
+  1363→              const updated = { ...businessContext, industry: v };
+  1364→              setBusinessContext(updated);
+  1365→              autoSave({ businessContext: updated });
+  1366→            }}
+  1367→          >
+  1368→            <SelectTrigger><SelectValue placeholder="Select industry" /></SelectTrigger>
+  1369→            <SelectContent>
+  1370→              {INDUSTRIES.map((ind) => (
+  1371→                <SelectItem key={ind} value={ind}>{ind}</SelectItem>
+  1372→              ))}
+  1373→            </SelectContent>
+  1374→          </Select>
+  1375→        </div>
+  1376→      </div>
+  1377→      <div className="space-y-2">
+  1378→        <Label>Company Description</Label>
+  1379→        <Textarea
+  1380→          value={businessContext.companyDescription || ''}
+  1381→          onChange={(e) => {
+  1382→            const updated = { ...businessContext, companyDescription: e.target.value };
+  1383→            setBusinessContext(updated);
+  1384→            autoSave({ businessContext: updated });
+  1385→          }}
+  1386→          rows={3}
+  1387→          placeholder="Brief description of your company..."
+  1388→        />
+  1389→      </div>
+  1390→      <div className="space-y-2">
+  1391→        <Label>Products / Services</Label>
+  1392→        <Textarea
+  1393→          value={businessContext.products || ''}
+  1394→          onChange={(e) => {
+  1395→            const updated = { ...businessContext, products: e.target.value };
+  1396→            setBusinessContext(updated);
+  1397→            autoSave({ businessContext: updated });
+  1398→          }}
+  1399→          rows={3}
+  1400→          placeholder="List your main products or services..."
+  1401→        />
+  1402→      </div>
+  1403→      <div className="space-y-2">
+  1404→        <Label>Target Audience</Label>
+  1405→        <Textarea
+  1406→          value={businessContext.targetAudience || ''}
+  1407→          onChange={(e) => {
+  1408→            const updated = { ...businessContext, targetAudience: e.target.value };
+  1409→            setBusinessContext(updated);
+  1410→            autoSave({ businessContext: updated });
+  1411→          }}
+  1412→          rows={3}
+  1413→          placeholder="Describe your target customers..."
+  1414→        />
+  1415→      </div>
+  1416→      <Button
+  1417→        size="sm"
+  1418→        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  1419→        onClick={() => autoSave({ businessContext })}
+  1420→      >
+  1421→        <Save className="w-3 h-3 mr-1" />Save Business Context
+  1422→      </Button>
+  1423→    </div>
+  1424→  );
+  1425→
+  1426→  // --- Tab 5: Knowledge ---
+  1427→  const renderKnowledgeTab = () => (
+  1428→    <div className="space-y-4">
+  1429→      <div className="flex items-center justify-between">
+  1430→        <div>
+  1431→          <Label>Linked Knowledge Bases</Label>
+  1432→          <p className="text-xs text-muted-foreground">
+  1433→            {linkedKnowledge.length} knowledge base{linkedKnowledge.length !== 1 ? 's' : ''} linked
+  1434→          </p>
+  1435→        </div>
+  1436→        <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground" onClick={() => setLinkDialogOpen(true)}>
+  1437→          <Link2 className="w-3 h-3 mr-1" />Link Knowledge
+  1438→        </Button>
+  1439→      </div>
+  1440→
+  1441→      {linkedKnowledge.length === 0 ? (
+  1442→        <div className="text-center py-8 border rounded-xl border-dashed">
+  1443→          <BookOpen className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+  1444→          <p className="text-sm text-muted-foreground">No knowledge bases linked yet.</p>
+  1445→          <p className="text-xs text-muted-foreground">Link knowledge bases to give the employee access to your documents.</p>
+  1446→        </div>
+  1447→      ) : (
+  1448→        <div className="space-y-2">
+  1449→          {linkedKnowledge.map((kb) => (
+  1450→            <Card key={kb.id} className="border-border/50">
+  1451→              <CardContent className="p-3 flex items-center gap-3">
+  1452→                <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center shrink-0">
+  1453→                  <FileText className="w-4 h-4 text-blue-500" />
+  1454→                </div>
+  1455→                <div className="flex-1 min-w-0">
+  1456→                  <p className="text-sm font-medium truncate">{kb.name}</p>
+  1457→                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+  1458→                    <span>{kb.fileType || 'text'}</span>
+  1459→                    <span>·</span>
+  1460→                    <span>{formatFileSize(kb.fileSize)}</span>
+  1461→                  </div>
+  1462→                </div>
+  1463→                <Button
+  1464→                  variant="ghost"
+  1465→                  size="sm"
+  1466→                  className="h-7 text-xs text-destructive hover:text-destructive"
+  1467→                  onClick={() => unlinkKnowledge(kb.id)}
+  1468→                >
+  1469→                  <Unlink className="w-3 h-3 mr-1" />Unlink
+  1470→                </Button>
+  1471→              </CardContent>
+  1472→            </Card>
+  1473→          ))}
+  1474→        </div>
+  1475→      )}
+  1476→
+  1477→      {/* Link dialog */}
+  1478→      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+  1479→        <DialogContent className="max-w-md">
+  1480→          <DialogHeader>
+  1481→            <DialogTitle>Link Knowledge Base</DialogTitle>
+  1482→          </DialogHeader>
+  1483→          <div className="space-y-3 mt-2">
+  1484→            <Input
+  1485→              placeholder="Search knowledge bases..."
+  1486→              value={linkSearch}
+  1487→              onChange={(e) => setLinkSearch(e.target.value)}
+  1488→            />
+  1489→            <ScrollArea className="max-h-64">
+  1490→              <div className="space-y-2">
+  1491→                {availableKnowledge.length === 0 && (
+  1492→                  <p className="text-sm text-muted-foreground text-center py-4">No available knowledge bases.</p>
+  1493→                )}
+  1494→                {availableKnowledge.map((kb) => (
+  1495→                  <motion.button
+  1496→                    key={kb.id}
+  1497→                    whileHover={{ scale: 1.01 }}
+  1498→                    whileTap={{ scale: 0.99 }}
+  1499→                    className="w-full p-3 rounded-xl border border-border/50 hover:border-bh/30 transition-colors text-left flex items-center gap-3"
+  1500→                    onClick={() => {
+  1501→                      linkKnowledge(kb.id);
+  1502→                      setLinkDialogOpen(false);
+  1503→                      setLinkSearch('');
+  1504→                    }}
+  1505→                  >
+  1506→                    <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center shrink-0">
+  1507→                      <FileText className="w-4 h-4 text-blue-500" />
+  1508→                    </div>
+  1509→                    <div className="flex-1 min-w-0">
+  1510→                      <p className="text-sm font-medium truncate">{kb.name}</p>
+  1511→                      <p className="text-[10px] text-muted-foreground">{kb.fileType} · {formatFileSize(kb.fileSize)}</p>
+  1512→                    </div>
+  1513→                  </motion.button>
+  1514→                ))}
+  1515→              </div>
+  1516→            </ScrollArea>
+  1517→          </div>
+  1518→        </DialogContent>
+  1519→      </Dialog>
+  1520→    </div>
+  1521→  );
+  1522→
+  1523→  // --- Tab 6: Widget Appearance ---
+  1524→  const renderWidgetTab = () => {
+  1525→    const theme = widgetSettings.theme || 'light';
+  1526→    const primaryColor = widgetSettings.primaryColor || 'teal';
+  1527→    const position = widgetSettings.position || 'bottom-right';
+  1528→    const colorHex = WIDGET_COLORS[primaryColor] || WIDGET_COLORS.teal;
+  1529→    const avatar = widgetSettings.avatar || '🤖';
+  1530→
+  1531→    return (
+  1532→      <div className="space-y-6">
+  1533→        <div className="grid sm:grid-cols-2 gap-6">
+  1534→          <div className="space-y-4">
+  1535→            {/* Theme */}
+  1536→            <div className="space-y-2">
+  1537→              <Label>Widget Theme</Label>
+  1538→              <div className="flex gap-2">
+  1539→                {(['light', 'dark', 'auto'] as const).map((t) => (
+  1540→                  <button
+  1541→                    key={t}
+  1542→                    className={cn(
+  1543→                      'flex-1 p-2 rounded-lg border text-xs font-medium transition-all capitalize',
+  1544→                      theme === t ? 'border-bh bg-bh/5 text-bh' : 'border-border/50 hover:border-bh/30 text-muted-foreground',
+  1545→                    )}
+  1546→                    onClick={() => {
+  1547→                      const updated = { ...widgetSettings, theme: t };
+  1548→                      setWidgetSettings(updated);
+  1549→                      autoSave({ widgetSettings: updated });
+  1550→                    }}
+  1551→                  >
+  1552→                    {t === 'light' && <Sun className="w-3.5 h-3.5 mx-auto mb-1" />}
+  1553→                    {t === 'dark' && <Moon className="w-3.5 h-3.5 mx-auto mb-1" />}
+  1554→                    {t === 'auto' && <Monitor className="w-3.5 h-3.5 mx-auto mb-1" />}
+  1555→                    {t}
+  1556→                  </button>
+  1557→                ))}
+  1558→              </div>
+  1559→            </div>
+  1560→
+  1561→            {/* Color */}
+  1562→            <div className="space-y-2">
+  1563→              <Label>Primary Color</Label>
+  1564→              <div className="flex gap-2">
+  1565→                {Object.entries(WIDGET_COLORS).map(([name, hex]) => (
+  1566→                  <button
+  1567→                    key={name}
+  1568→                    className={cn(
+  1569→                      'w-8 h-8 rounded-full border-2 transition-all',
+  1570→                      primaryColor === name ? 'border-foreground scale-110' : 'border-transparent hover:scale-105',
+  1571→                    )}
+  1572→                    style={{ backgroundColor: hex }}
+  1573→                    onClick={() => {
+  1574→                      const updated = { ...widgetSettings, primaryColor: name };
+  1575→                      setWidgetSettings(updated);
+  1576→                      autoSave({ widgetSettings: updated });
+  1577→                    }}
+  1578→                    title={name}
+  1579→                  />
+  1580→                ))}
+  1581→              </div>
+  1582→            </div>
+  1583→
+  1584→            {/* Position */}
+  1585→            <div className="space-y-2">
+  1586→              <Label>Position</Label>
+  1587→              <div className="flex gap-2">
+  1588→                {(['bottom-right', 'bottom-left'] as const).map((pos) => (
+  1589→                  <button
+  1590→                    key={pos}
+  1591→                    className={cn(
+  1592→                      'flex-1 p-3 rounded-lg border text-xs font-medium transition-all capitalize',
+  1593→                      position === pos ? 'border-bh bg-bh/5 text-bh' : 'border-border/50 hover:border-bh/30 text-muted-foreground',
+  1594→                    )}
+  1595→                    onClick={() => {
+  1596→                      const updated = { ...widgetSettings, position: pos };
+  1597→                      setWidgetSettings(updated);
+  1598→                      autoSave({ widgetSettings: updated });
+  1599→                    }}
+  1600→                  >
+  1601→                    {pos === 'bottom-right' ? (
+  1602→                      <><MousePointer className="w-3.5 h-3.5 mx-auto mb-1" />Bottom Right</>
+  1603→                    ) : (
+  1604→                      <><MousePointer className="w-3.5 h-3.5 mx-auto mb-1 rotate-180" />Bottom Left</>
+  1605→                    )}
+  1606→                  </button>
+  1607→                ))}
+  1608→              </div>
+  1609→            </div>
+  1610→
+  1611→            {/* Widget fields */}
+  1612→            <div className="space-y-2">
+  1613→              <Label>Widget Title</Label>
+  1614→              <Input
+  1615→                value={widgetSettings.title || ''}
+  1616→                onChange={(e) => {
+  1617→                  const updated = { ...widgetSettings, title: e.target.value };
+  1618→                  setWidgetSettings(updated);
+  1619→                  autoSave({ widgetSettings: updated });
+  1620→                }}
+  1621→                placeholder="Chat with us"
+  1622→              />
+  1623→            </div>
+  1624→            <div className="space-y-2">
+  1625→              <Label>Widget Subtitle</Label>
+  1626→              <Input
+  1627→                value={widgetSettings.subtitle || ''}
+  1628→                onChange={(e) => {
+  1629→                  const updated = { ...widgetSettings, subtitle: e.target.value };
+  1630→                  setWidgetSettings(updated);
+  1631→                  autoSave({ widgetSettings: updated });
+  1632→                }}
+  1633→                placeholder="We typically reply in minutes"
+  1634→              />
+  1635→            </div>
+  1636→            <div className="space-y-2">
+  1637→              <Label>Chat Placeholder</Label>
+  1638→              <Input
+  1639→                value={widgetSettings.placeholder || ''}
+  1640→                onChange={(e) => {
+  1641→                  const updated = { ...widgetSettings, placeholder: e.target.value };
+  1642→                  setWidgetSettings(updated);
+  1643→                  autoSave({ widgetSettings: updated });
+  1644→                }}
+  1645→                placeholder="Type your message..."
+  1646→              />
+  1647→            </div>
+  1648→
+  1649→            {/* Avatar */}
+  1650→            <div className="space-y-2">
+  1651→              <Label>Widget Avatar</Label>
+  1652→              <div className="flex gap-2">
+  1653→                {WIDGET_AVATARS.map((emoji) => (
+  1654→                  <button
+  1655→                    key={emoji}
+  1656→                    className={cn(
+  1657→                      'w-10 h-10 rounded-xl text-lg flex items-center justify-center border-2 transition-all',
+  1658→                      avatar === emoji ? 'border-bh scale-110' : 'border-border/50 hover:scale-105',
+  1659→                    )}
+  1660→                    onClick={() => {
+  1661→                      const updated = { ...widgetSettings, avatar: emoji };
+  1662→                      setWidgetSettings(updated);
+  1663→                      autoSave({ widgetSettings: updated });
+  1664→                    }}
+  1665→                  >
+  1666→                    {emoji}
+  1667→                  </button>
+  1668→                ))}
+  1669→              </div>
+  1670→            </div>
+  1671→
+  1672→            <Button
+  1673→              size="sm"
+  1674→              className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  1675→              onClick={() => autoSave({ widgetSettings })}
+  1676→            >
+  1677→              <Save className="w-3 h-3 mr-1" />Save Widget Settings
+  1678→            </Button>
+  1679→          </div>
+  1680→
+  1681→          {/* Live preview */}
+  1682→          <div className="space-y-2">
+  1683→            <Label>Live Preview</Label>
+  1684→            <Card className="h-full min-h-[360px] relative overflow-hidden bg-muted/20">
+  1685→              <CardContent className="p-0 h-full">
+  1686→                <div className={cn('w-full h-full flex flex-col relative', theme === 'dark' && 'bg-gray-900')}>
+  1687→                  {/* Mock page header */}
+  1688→                  <div className={cn('h-8 flex items-center px-3', theme === 'dark' ? 'bg-gray-800' : 'bg-gray-100')}>
+  1689→                    <div className="flex gap-1">
+  1690→                      <div className="w-2 h-2 rounded-full bg-red-400" />
+  1691→                      <div className="w-2 h-2 rounded-full bg-amber-400" />
+  1692→                      <div className="w-2 h-2 rounded-full bg-emerald-400" />
+  1693→                    </div>
+  1694→                  </div>
+  1695→                  {/* Mock content */}
+  1696→                  <div className="flex-1 p-3 space-y-2">
+  1697→                    {[1, 2, 3].map((i) => (
+  1698→                      <div key={i} className={cn('h-2 rounded', theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200')} style={{ width: `${60 + i * 10}%` }} />
+  1699→                    ))}
+  1700→                    {[4, 5].map((i) => (
+  1701→                      <div key={i} className={cn('h-2 rounded', theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200')} style={{ width: `${40 + i * 5}%` }} />
+  1702→                    ))}
+  1703→                  </div>
+  1704→
+  1705→                  {/* Chat bubble */}
+  1706→                  <div className={cn(
+  1707→                    'absolute bottom-4 flex items-end gap-2',
+  1708→                    position === 'bottom-right' ? 'right-4' : 'left-4',
+  1709→                  )}>
+  1710→                    {/* Mini chat preview */}
+  1711→                    <AnimatePresence>
+  1712→                      <motion.div
+  1713→                        initial={{ opacity: 0, scale: 0.9, y: 8 }}
+  1714→                        animate={{ opacity: 1, scale: 1, y: 0 }}
+  1715→                        className={cn(
+  1716→                          'w-48 rounded-xl shadow-lg overflow-hidden',
+  1717→                          theme === 'dark' ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-100',
+  1718→                        )}
+  1719→                      >
+  1720→                        <div className="p-2 flex items-center gap-2" style={{ backgroundColor: colorHex }}>
+  1721→                          <span className="text-sm">{avatar}</span>
+  1722→                          <span className="text-xs font-semibold text-white truncate">
+  1723→                            {widgetSettings.title || 'Chat Assistant'}
+  1724→                          </span>
+  1725→                        </div>
+  1726→                        <div className={cn('p-2', theme === 'dark' ? 'bg-gray-800' : 'bg-white')}>
+  1727→                          <p className={cn('text-[10px] mb-1', theme === 'dark' ? 'text-gray-400' : 'text-muted-foreground')}>
+  1728→                            {widgetSettings.subtitle || 'We typically reply in minutes'}
+  1729→                          </p>
+  1730→                          <div className={cn(
+  1731→                            'rounded-lg px-2 py-1 text-[10px]',
+  1732→                            theme === 'dark' ? 'bg-gray-700 text-gray-300' : 'bg-gray-50 text-muted-foreground',
+  1733→                          )}>
+  1734→                            {widgetSettings.placeholder || 'Type your message...'}
+  1735→                          </div>
+  1736→                        </div>
+  1737→                      </motion.div>
+  1738→                    </AnimatePresence>
+  1739→                    {/* FAB button */}
+  1740→                    <div
+  1741→                      className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-lg cursor-pointer"
+  1742→                      style={{ backgroundColor: colorHex }}
+  1743→                    >
+  1744→                      {avatar}
+  1745→                    </div>
+  1746→                  </div>
+  1747→                </div>
+  1748→              </CardContent>
+  1749→            </Card>
+  1750→          </div>
+  1751→
+  1752→          {/* Embed Code Section */}
+  1753→          <div className="space-y-3 pt-2">
+  1754→            <Separator />
+  1755→            <div className="flex items-center justify-between">
+  1756→              <div>
+  1757→                <Label className="text-sm font-semibold">Widget Builder</Label>
+  1758→                <p className="text-xs text-muted-foreground">Embed your AI Employee on any website</p>
+  1759→              </div>
+  1760→            </div>
+  1761→
+  1762→            <Tabs defaultValue="floating" className="w-full">
+  1763→              <TabsList className="w-full grid grid-cols-3 lg:grid-cols-6">
+  1764→                <TabsTrigger value="floating" className="text-xs">Floating</TabsTrigger>
+  1765→                <TabsTrigger value="inline" className="text-xs">Inline</TabsTrigger>
+  1766→                <TabsTrigger value="iframe" className="text-xs">iframe</TabsTrigger>
+  1767→                <TabsTrigger value="html" className="text-xs">HTML</TabsTrigger>
+  1768→                <TabsTrigger value="react" className="text-xs">React</TabsTrigger>
+  1769→                <TabsTrigger value="nextjs" className="text-xs">Next.js</TabsTrigger>
+  1770→              </TabsList>
+  1771→
+  1772→              <TabsContent value="floating" className="mt-3">
+  1773→                <div className="space-y-2">
+  1774→                  <p className="text-xs text-muted-foreground">Add a floating chat bubble to any website. Paste this before the closing &lt;/body&gt; tag.</p>
+  1775→                  <div className="relative">
+  1776→                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+  1777→{selectedId ? generateFloatingSnippet(selectedId, widgetSettings) : '<!-- Save the employee first, then the embed code will appear here -->'}
+  1778→                    </pre>
+  1779→                    <Button
+  1780→                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+  1781→                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateFloatingSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
+  1782→                    >
+  1783→                      <Copy className="w-3 h-3" />
+  1784→                    </Button>
+  1785→                  </div>
+  1786→                </div>
+  1787→              </TabsContent>
+  1788→
+  1789→              <TabsContent value="inline" className="mt-3">
+  1790→                <div className="space-y-2">
+  1791→                  <p className="text-xs text-muted-foreground">Embed the chat directly inside a specific area of your page.</p>
+  1792→                  <div className="relative">
+  1793→                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+  1794→{selectedId ? generateInlineSnippet(selectedId, widgetSettings) : '<!-- Save the employee first -->'}
+  1795→                    </pre>
+  1796→                    <Button
+  1797→                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+  1798→                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateInlineSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
+  1799→                    >
+  1800→                      <Copy className="w-3 h-3" />
+  1801→                    </Button>
+  1802→                  </div>
+  1803→                </div>
+  1804→              </TabsContent>
+  1805→
+  1806→              <TabsContent value="iframe" className="mt-3">
+  1807→                <div className="space-y-2">
+  1808→                  <p className="text-xs text-muted-foreground">Embed via iframe for maximum compatibility and isolation.</p>
+  1809→                  <div className="relative">
+  1810→                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+  1811→{selectedId ? generateIframeSnippet(selectedId, widgetSettings) : '<!-- Save the employee first -->'}
+  1812→                    </pre>
+  1813→                    <Button
+  1814→                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+  1815→                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateIframeSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
+  1816→                    >
+  1817→                      <Copy className="w-3 h-3" />
+  1818→                    </Button>
+  1819→                  </div>
+  1820→                </div>
+  1821→              </TabsContent>
+  1822→
+  1823→              <TabsContent value="html" className="mt-3">
+  1824→                <div className="space-y-2">
+  1825→                  <p className="text-xs text-muted-foreground">Plain HTML snippet for simple integration.</p>
+  1826→                  <div className="relative">
+  1827→                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+  1828→{selectedId ? generateHtmlSnippet(selectedId, widgetSettings) : '<!-- Save the employee first -->'}
+  1829→                    </pre>
+  1830→                    <Button
+  1831→                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+  1832→                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateHtmlSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
+  1833→                    >
+  1834→                      <Copy className="w-3 h-3" />
+  1835→                    </Button>
+  1836→                  </div>
+  1837→                </div>
+  1838→              </TabsContent>
+  1839→
+  1840→              <TabsContent value="react" className="mt-3">
+  1841→                <div className="space-y-2">
+  1842→                  <p className="text-xs text-muted-foreground">React component for custom integration.</p>
+  1843→                  <div className="relative">
+  1844→                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+  1845→{selectedId ? generateReactSnippet(selectedId, widgetSettings) : '// Save the employee first'}
+  1846→                    </pre>
+  1847→                    <Button
+  1848→                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+  1849→                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateReactSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
+  1850→                    >
+  1851→                      <Copy className="w-3 h-3" />
+  1852→                    </Button>
+  1853→                  </div>
+  1854→                </div>
+  1855→              </TabsContent>
+  1856→
+  1857→              <TabsContent value="nextjs" className="mt-3">
+  1858→                <div className="space-y-2">
+  1859→                  <p className="text-xs text-muted-foreground">Next.js component with &apos;use client&apos; directive.</p>
+  1860→                  <div className="relative">
+  1861→                    <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
+  1862→{selectedId ? generateNextjsSnippet(selectedId, widgetSettings) : '// Save the employee first'}
+  1863→                    </pre>
+  1864→                    <Button
+  1865→                      variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
+  1866→                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateNextjsSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
+  1867→                    >
+  1868→                      <Copy className="w-3 h-3" />
+  1869→                    </Button>
+  1870→                  </div>
+  1871→                </div>
+  1872→              </TabsContent>
+  1873→            </Tabs>
+  1874→
+  1875→            {/* Platform placeholders */}
+  1876→            <div className="grid grid-cols-2 gap-3 pt-2">
+  1877→              <Card className="border-dashed hover:border-bh/40 transition-colors cursor-pointer group" onClick={() => toast.info('WordPress plugin coming soon!')}>
+  1878→                <CardContent className="p-4 flex items-center gap-3">
+  1879→                  <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center">
+  1880→                    <Globe className="w-5 h-5 text-blue-600" />
+  1881→                  </div>
+  1882→                  <div>
+  1883→                    <p className="text-sm font-medium">WordPress</p>
+  1884→                    <p className="text-[10px] text-muted-foreground">Plugin coming soon</p>
+  1885→                  </div>
+  1886→                  <Badge variant="outline" className="ml-auto text-[9px] text-muted-foreground">Soon</Badge>
+  1887→                </CardContent>
+  1888→              </Card>
+  1889→              <Card className="border-dashed hover:border-bh/40 transition-colors cursor-pointer group" onClick={() => toast.info('Shopify app coming soon!')}>
+  1890→                <CardContent className="p-4 flex items-center gap-3">
+  1891→                  <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center">
+  1892→                    <Zap className="w-5 h-5 text-green-600" />
+  1893→                  </div>
+  1894→                  <div>
+  1895→                    <p className="text-sm font-medium">Shopify</p>
+  1896→                    <p className="text-[10px] text-muted-foreground">App coming soon</p>
+  1897→                  </div>
+  1898→                  <Badge variant="outline" className="ml-auto text-[9px] text-muted-foreground">Soon</Badge>
+  1899→                </CardContent>
+  1900→              </Card>
+  1901→            </div>
+  1902→          </div>
+  1903→        </div>
+  1904→      </div>
+  1905→    );
+  1906→  };
+  1907→
+  1908→  // --- Tab 7: Conversation Rules ---
+  1909→  const renderConversationRulesTab = () => (
+  1910→    <div className="space-y-5">
+  1911→      <div className="space-y-2">
+  1912→        <Label>Max Messages Per Conversation</Label>
+  1913→        <p className="text-xs text-muted-foreground">Set to 0 for unlimited.</p>
+  1914→        <Input
+  1915→          type="number"
+  1916→          min={0}
+  1917→          value={conversationRules.maxMessagesPerConversation ?? 0}
+  1918→          onChange={(e) => {
+  1919→            const val = parseInt(e.target.value, 10) || 0;
+  1920→            const updated = { ...conversationRules, maxMessagesPerConversation: val };
+  1921→            setConversationRules(updated);
+  1922→            autoSave({ conversationRules: updated });
+  1923→          }}
+  1924→          className="w-32"
+  1925→        />
+  1926→      </div>
+  1927→
+  1928→      {/* Allowed topics */}
+  1929→      <div className="space-y-2">
+  1930→        <Label>Allowed Topics</Label>
+  1931→        <div className="flex gap-2">
+  1932→          <Input
+  1933→            value={topicInput}
+  1934→            onChange={(e) => setTopicInput(e.target.value)}
+  1935→            onKeyDown={(e) => {
+  1936→              if (e.key === 'Enter') { e.preventDefault(); addTopic(); }
+  1937→            }}
+  1938→            placeholder="Type a topic and press Enter"
+  1939→            className="flex-1"
+  1940→          />
+  1941→          <Button size="sm" variant="outline" onClick={addTopic}>
+  1942→            <Plus className="w-3 h-3" />
+  1943→          </Button>
+  1944→        </div>
+  1945→        <div className="flex flex-wrap gap-1.5">
+  1946→          {(conversationRules.allowedTopics || []).map((topic, i) => (
+  1947→            <Badge key={i} variant="secondary" className="text-xs gap-1">
+  1948→              {topic}
+  1949→              <button onClick={() => removeTopic(i)} className="hover:text-destructive">
+  1950→                <X className="w-3 h-3" />
+  1951→              </button>
+  1952→            </Badge>
+  1953→          ))}
+  1954→        </div>
+  1955→      </div>
+  1956→
+  1957→      {/* Blocked words */}
+  1958→      <div className="space-y-2">
+  1959→        <Label>Blocked Words</Label>
+  1960→        <div className="flex gap-2">
+  1961→          <Input
+  1962→            value={blockedInput}
+  1963→            onChange={(e) => setBlockedInput(e.target.value)}
+  1964→            onKeyDown={(e) => {
+  1965→              if (e.key === 'Enter') { e.preventDefault(); addBlockedWord(); }
+  1966→            }}
+  1967→            placeholder="Type a word and press Enter"
+  1968→            className="flex-1"
+  1969→          />
+  1970→          <Button size="sm" variant="outline" onClick={addBlockedWord}>
+  1971→            <Plus className="w-3 h-3" />
+  1972→          </Button>
+  1973→        </div>
+  1974→        <div className="flex flex-wrap gap-1.5">
+  1975→          {(conversationRules.blockedWords || []).map((word, i) => (
+  1976→            <Badge key={i} variant="destructive" className="text-xs gap-1">
+  1977→              {word}
+  1978→              <button onClick={() => removeBlockedWord(i)} className="hover:text-red-300">
+  1979→                <X className="w-3 h-3" />
+  1980→              </button>
+  1981→            </Badge>
+  1982→          ))}
+  1983→        </div>
+  1984→      </div>
+  1985→
+  1986→      {/* Language */}
+  1987→      <div className="space-y-2">
+  1988→        <Label>Language</Label>
+  1989→        <Select
+  1990→          value={conversationRules.language || 'auto'}
+  1991→          onValueChange={(v) => {
+  1992→            const updated = { ...conversationRules, language: v };
+  1993→            setConversationRules(updated);
+  1994→            autoSave({ conversationRules: updated });
+  1995→          }}
+  1996→        >
+  1997→          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+  1998→          <SelectContent>
+  1999→            {['English', 'Spanish', 'French', 'German', 'Portuguese', 'Chinese', 'Japanese', 'Auto-detect'].map((l) => (
+  2000→              <SelectItem key={l} value={l.toLowerCase()}>{l}</SelectItem>
+  2001→            ))}
+  2002→          </SelectContent>
+  2003→        </Select>
+  2004→      </div>
+  2005→
+  2006→      {/* Tone preset */}
+  2007→      <div className="space-y-2">
+  2008→        <Label>Tone Preset</Label>
+  2009→        <Select
+  2010→          value={conversationRules.tonePreset || 'helpful'}
+  2011→          onValueChange={(v) => {
+  2012→            const updated = { ...conversationRules, tonePreset: v };
+  2013→            setConversationRules(updated);
+  2014→            autoSave({ conversationRules: updated });
+  2015→          }}
+  2016→        >
+  2017→          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+  2018→          <SelectContent>
+  2019→            {['Helpful', 'Professional', 'Friendly', 'Concise'].map((t) => (
+  2020→              <SelectItem key={t.toLowerCase()} value={t.toLowerCase()}>{t}</SelectItem>
+  2021→            ))}
+  2022→          </SelectContent>
+  2023→        </Select>
+  2024→      </div>
+  2025→
+  2026→      <Button
+  2027→        size="sm"
+  2028→        className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  2029→        onClick={() => autoSave({ conversationRules })}
+  2030→      >
+  2031→        <Save className="w-3 h-3 mr-1" />Save Rules
+  2032→      </Button>
+  2033→    </div>
+  2034→  );
+  2035→
+  2036→  // --- Tab 8: Human Handoff ---
+  2037→  const renderHumanHandoffTab = () => {
+  2038→    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  2039→    const scheduleDays = humanHandoff.scheduleDays || [];
+  2040→    return (
+  2041→      <div className="space-y-5">
+  2042→        <div className="flex items-center justify-between">
+  2043→          <div>
+  2044→            <Label>Enable Human Handoff</Label>
+  2045→            <p className="text-xs text-muted-foreground">Allow the AI to transfer conversations to a human agent.</p>
+  2046→          </div>
+  2047→          <Switch
+  2048→            checked={humanHandoff.enabled ?? false}
+  2049→            onCheckedChange={(checked) => {
+  2050→              const updated = { ...humanHandoff, enabled: checked };
+  2051→              setHumanHandoff(updated);
+  2052→              autoSave({ humanHandoff: updated });
+  2053→            }}
+  2054→          />
+  2055→        </div>
+  2056→
+  2057→        {(humanHandoff.enabled || !('enabled' in humanHandoff)) && (
+  2058→          <>
+  2059→            <Separator />
+  2060→            <div className="space-y-2">
+  2061→              <Label>Handoff Trigger</Label>
+  2062→              <Select
+  2063→                value={humanHandoff.trigger || 'when-user-requests'}
+  2064→                onValueChange={(v) => {
+  2065→                  const updated = { ...humanHandoff, trigger: v };
+  2066→                  setHumanHandoff(updated);
+  2067→                  autoSave({ humanHandoff: updated });
+  2068→                }}
+  2069→              >
+  2070→                <SelectTrigger><SelectValue /></SelectTrigger>
+  2071→                <SelectContent>
+  2072→                  {[
+  2073→                    { value: 'always', label: 'Always available' },
+  2074→                    { value: 'after-3', label: 'After 3 messages' },
+  2075→                    { value: 'after-5', label: 'After 5 messages' },
+  2076→                    { value: 'when-user-requests', label: 'When user requests' },
+  2077→                    { value: 'low-confidence', label: 'When confidence is low' },
+  2078→                  ].map((opt) => (
+  2079→                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+  2080→                  ))}
+  2081→                </SelectContent>
+  2082→              </Select>
+  2083→            </div>
+  2084→
+  2085→            <div className="grid sm:grid-cols-2 gap-4">
+  2086→              <div className="space-y-2">
+  2087→                <Label>Contact Email</Label>
+  2088→                <Input
+  2089→                  type="email"
+  2090→                  value={humanHandoff.contactEmail || ''}
+  2091→                  onChange={(e) => {
+  2092→                    const updated = { ...humanHandoff, contactEmail: e.target.value };
+  2093→                    setHumanHandoff(updated);
+  2094→                    autoSave({ humanHandoff: updated });
+  2095→                  }}
+  2096→                  placeholder="support@company.com"
+  2097→                />
+  2098→              </div>
+  2099→              <div className="space-y-2">
+  2100→                <Label>Contact Phone (optional)</Label>
+  2101→                <Input
+  2102→                  value={humanHandoff.contactPhone || ''}
+  2103→                  onChange={(e) => {
+  2104→                    const updated = { ...humanHandoff, contactPhone: e.target.value };
+  2105→                    setHumanHandoff(updated);
+  2106→                    autoSave({ humanHandoff: updated });
+  2107→                  }}
+  2108→                  placeholder="+1 (555) 000-0000"
+  2109→                />
+  2110→              </div>
+  2111→            </div>
+  2112→
+  2113→            <div className="space-y-2">
+  2114→              <Label>Offline Message</Label>
+  2115→              <Textarea
+  2116→                value={humanHandoff.offlineMessage || ''}
+  2117→                onChange={(e) => {
+  2118→                  const updated = { ...humanHandoff, offlineMessage: e.target.value };
+  2119→                  setHumanHandoff(updated);
+  2120→                  autoSave({ humanHandoff: updated });
+  2121→                }}
+  2122→                rows={3}
+  2123→                placeholder="Our team is currently offline. Please leave a message and we'll get back to you soon."
+  2124→              />
+  2125→            </div>
+  2126→
+  2127→            <Separator />
+  2128→
+  2129→            {/* Schedule */}
+  2130→            <div className="flex items-center justify-between">
+  2131→              <div>
+  2132→                <Label>Availability Schedule</Label>
+  2133→                <p className="text-xs text-muted-foreground">Set working hours for human agents.</p>
+  2134→              </div>
+  2135→              <Switch
+  2136→                checked={humanHandoff.scheduleEnabled ?? false}
+  2137→                onCheckedChange={(checked) => {
+  2138→                  const updated = { ...humanHandoff, scheduleEnabled: checked };
+  2139→                  setHumanHandoff(updated);
+  2140→                  autoSave({ humanHandoff: updated });
+  2141→                }}
+  2142→              />
+  2143→            </div>
+  2144→
+  2145→            {humanHandoff.scheduleEnabled && (
+  2146→              <div className="grid sm:grid-cols-2 gap-4">
+  2147→                <div className="space-y-2">
+  2148→                  <Label>Start Time</Label>
+  2149→                  <Input
+  2150→                    type="time"
+  2151→                    value={humanHandoff.scheduleStart || '09:00'}
+  2152→                    onChange={(e) => {
+  2153→                      const updated = { ...humanHandoff, scheduleStart: e.target.value };
+  2154→                      setHumanHandoff(updated);
+  2155→                      autoSave({ humanHandoff: updated });
+  2156→                    }}
+  2157→                  />
+  2158→                </div>
+  2159→                <div className="space-y-2">
+  2160→                  <Label>End Time</Label>
+  2161→                  <Input
+  2162→                    type="time"
+  2163→                    value={humanHandoff.scheduleEnd || '17:00'}
+  2164→                    onChange={(e) => {
+  2165→                      const updated = { ...humanHandoff, scheduleEnd: e.target.value };
+  2166→                      setHumanHandoff(updated);
+  2167→                      autoSave({ humanHandoff: updated });
+  2168→                    }}
+  2169→                  />
+  2170→                </div>
+  2171→              </div>
+  2172→            )}
+  2173→
+  2174→            {humanHandoff.scheduleEnabled && (
+  2175→              <div className="space-y-2">
+  2176→                <Label>Active Days</Label>
+  2177→                <div className="flex gap-2">
+  2178→                  {days.map((day, i) => (
+  2179→                    <label key={day} className="flex items-center gap-1.5 cursor-pointer">
+  2180→                      <Checkbox
+  2181→                        checked={scheduleDays.includes(i + 1)}
+  2182→                        onCheckedChange={(checked) => {
+  2183→                          const updated = checked
+  2184→                            ? [...scheduleDays, i + 1]
+  2185→                            : scheduleDays.filter((d) => d !== i + 1);
+  2186→                          const hh = { ...humanHandoff, scheduleDays: updated };
+  2187→                          setHumanHandoff(hh);
+  2188→                          autoSave({ humanHandoff: hh });
+  2189→                        }}
+  2190→                      />
+  2191→                      <span className="text-xs">{day}</span>
+  2192→                    </label>
+  2193→                  ))}
+  2194→                </div>
+  2195→              </div>
+  2196→            )}
+  2197→          </>
+  2198→        )}
+  2199→
+  2200→        <Button
+  2201→          size="sm"
+  2202→          className="bg-bh hover:bg-bh/90 text-bh-foreground"
+  2203→          onClick={() => autoSave({ humanHandoff })}
+  2204→        >
+  2205→          <Save className="w-3 h-3 mr-1" />Save Handoff Settings
+  2206→        </Button>
+  2207→      </div>
+  2208→    );
+  2209→  };
+  2210→
+  2211→  // --- Tab 9: Analytics ---
+  2212→  const renderAnalyticsTab = () => {
+  2213→    const totalConvos = selectedEmployee?.totalConversations || 0;
+  2214→    const totalMsgs = selectedEmployee?.totalMessages || 0;
+  2215→    const avgRating = selectedEmployee?.avgRating || 0;
+  2216→    const maxCount = Math.max(...MOCK_WEEKLY_DATA.map((d) => d.count));
+  2217→    return (
+  2218→      <div className="space-y-6">
+  2219→        {/* Stat cards */}
+  2220→        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+  2221→          {[
+  2222→            { label: 'Total Conversations', value: totalConvos, icon: MessageSquare, color: 'text-bh' },
+  2223→            { label: 'Total Messages', value: totalMsgs, icon: MessageCircle, color: 'text-blue-500' },
+  2224→            { label: 'Avg Rating', value: avgRating.toFixed(1), icon: Star, color: 'text-amber-500', extra: avgRating > 0 ? renderStars(avgRating) : null },
+  2225→            { label: 'Resolution Rate', value: totalConvos > 0 ? '92%' : '—', icon: Target, color: 'text-emerald-500' },
+  2226→          ].map((stat) => (
+  2227→            <Card key={stat.label} className="border-border/50">
+  2228→              <CardContent className="p-4">
+  2229→                <div className="flex items-center gap-2 mb-1">
+  2230→                  <stat.icon className={cn('w-4 h-4', stat.color)} />
+  2231→                  <span className="text-xs text-muted-foreground">{stat.label}</span>
+  2232→                </div>
+  2233→                <p className="text-xl font-bold">{stat.value}</p>
+  2234→                {stat.extra}
+  2235→              </CardContent>
+  2236→            </Card>
+  2237→          ))}
+  2238→        </div>
+  2239→
+  2240→        {/* Bar chart */}
+  2241→        <div className="space-y-2">
+  2242→          <Label>Conversations (Last 7 Days)</Label>
+  2243→          <Card className="border-border/50">
+  2244→            <CardContent className="p-4">
+  2245→              <div className="flex items-end gap-2 h-40">
+  2246→                {MOCK_WEEKLY_DATA.map((d) => (
+  2247→                  <div key={d.day} className="flex-1 flex flex-col items-center gap-1">
+  2248→                    <span className="text-[10px] text-muted-foreground font-medium">{d.count}</span>
+  2249→                    <div
+  2250→                      className="w-full rounded-t-md bg-bh/80 hover:bg-bh transition-colors min-h-[4px]"
+  2251→                      style={{ height: `${maxCount > 0 ? (d.count / maxCount) * 100 : 0}%` }}
+  2252→                    />
+  2253→                    <span className="text-[10px] text-muted-foreground">{d.day}</span>
+  2254→                  </div>
+  2255→                ))}
+  2256→              </div>
+  2257→            </CardContent>
+  2258→          </Card>
+  2259→        </div>
+  2260→
+  2261→        <div className="grid sm:grid-cols-2 gap-4">
+  2262→          {/* Recent conversations */}
+  2263→          <div className="space-y-2">
+  2264→            <Label>Recent Conversations</Label>
+  2265→            <Card className="border-border/50">
+  2266→              <CardContent className="p-0 divide-y">
+  2267→                {MOCK_CONVERSATIONS.map((conv) => (
+  2268→                  <div key={conv.id} className="px-3 py-2.5 flex items-center gap-3">
+  2269→                    <div className="w-7 h-7 rounded-full bg-muted flex items-center justify-center shrink-0">
+  2270→                      <UserCircle className="w-4 h-4 text-muted-foreground" />
+  2271→                    </div>
+  2272→                    <div className="flex-1 min-w-0">
+  2273→                      <p className="text-xs font-medium truncate">{conv.user}</p>
+  2274→                      <p className="text-[10px] text-muted-foreground">{conv.topic}</p>
+  2275→                    </div>
+  2276→                    <div className="flex items-center gap-1.5 shrink-0">
+  2277→                      {renderStars(conv.rating)}
+  2278→                      <span className="text-[10px] text-muted-foreground">{conv.time}</span>
+  2279→                    </div>
+  2280→                  </div>
+  2281→                ))}
+  2282→              </CardContent>
+  2283→            </Card>
+  2284→          </div>
+  2285→
+  2286→          {/* Top topics */}
+  2287→          <div className="space-y-2">
+  2288→            <Label>Top Topics</Label>
+  2289→            <Card className="border-border/50">
+
+[showing lines 290-2289 of 2524; use offset=2290 with limit to continue reading]

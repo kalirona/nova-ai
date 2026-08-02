@@ -168,193 +168,320 @@ function getStatusBadgeVariant(status: EmployeeStatus): 'default' | 'secondary' 
 }
 
 // Widget embed code generators
-function buildWidgetConfig(settings: WidgetSettings): string {
-  return JSON.stringify({
-    theme: settings.theme || 'light',
-    primaryColor: settings.primaryColor || 'teal',
-    position: settings.position || 'bottom-right',
-    title: settings.title || 'Chat Assistant',
-    subtitle: settings.subtitle || 'We typically reply in minutes',
-    placeholder: settings.placeholder || 'Type your message...',
-    avatar: settings.avatar || '🤖',
-  }, null, 2);
+function getWidgetUrl(): string {
+  if (typeof window !== 'undefined') return window.location.origin;
+  return 'YOUR_WIDGET_URL'; // Replace with your app URL, e.g. https://your-app.com
 }
 
-function generateFloatingSnippet(settings: WidgetSettings = {}): string {
-  const cfg = buildWidgetConfig(settings);
-  return `<!-- BusinessHub AI Employee Widget -->
-<script>
-  (function(w,d,s,o,f,js,fjs){
-    w['BHEmployee']=o;w[o]=w[o]||function(){
-      (w[o].q=w[o].q||[]).push(arguments)};
-    js=d.createElement(s);fjs=d.getElementsByTagName(s)[0];
-    js.id=o;js.src=f;js.async=1;fjs.parentNode.insertBefore(js,fjs);
-  }(window,document,'script','bhe','https://widgets.businesshub.ai/v1/bhe.js'));
-  bhe('init', ${cfg});
-</script>`;
-}
-
-function generateInlineSnippet(settings: WidgetSettings = {}): string {
-  const cfg = buildWidgetConfig(settings);
-  return `<!-- BusinessHub AI Employee - Inline -->
-<div id="bh-employee-root"></div>
-<script>
-  (function(w,d,s,o,f,js,fjs){
-    w['BHEmployee']=o;w[o]=w[o]||function(){
-      (w[o].q=w[o].q||[]).push(arguments)};
-    js=d.createElement(s);fjs=d.getElementsByTagName(s)[0];
-    js.id=o;js.src=f;js.async=1;fjs.parentNode.insertBefore(js,fjs);
-  }(window,document,'script','bhe','https://widgets.businesshub.ai/v1/bhe.js'));
-  bhe('init', { ...${cfg}, mode: 'inline', container: '#bh-employee-root' });
-</script>`;
-}
-
-function generateIframeSnippet(settings: WidgetSettings = {}): string {
+function generateFloatingSnippet(employeeId: string, settings: WidgetSettings = {}): string {
   const pos = settings.position || 'bottom-right';
-  const w = 380, h = 520;
+  const colorHex = WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal;
+  const avatar = settings.avatar || '🤖';
+  return `<!-- BusinessHub AI Employee - Floating Widget -->
+<!-- Replace YOUR_WIDGET_URL with your app URL (e.g. https://your-app.com) -->
+<div id="bh-widget-container"></div>
+<script>
+(function() {
+  var WIDGET_URL = '${getWidgetUrl()}';
+  var employeeId = '${employeeId}';
+  var container = document.getElementById('bh-widget-container');
+
+  // Create floating button
+  var fab = document.createElement('div');
+  fab.id = 'bh-widget-fab';
+  fab.style.cssText = 'position:fixed;${pos === 'bottom-right' ? 'right:24px' : 'left:24px'};bottom:24px;width:60px;height:60px;border-radius:50%;background:${colorHex};color:white;font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 20px rgba(0,0,0,0.2);z-index:99999;transition:transform 0.2s,box-shadow 0.2s;';
+  fab.innerHTML = '${avatar}';
+  fab.onmouseenter = function(){ fab.style.transform='scale(1.1)'; fab.style.boxShadow='0 6px 28px rgba(0,0,0,0.3)'; };
+  fab.onmouseleave = function(){ fab.style.transform='scale(1)'; fab.style.boxShadow='0 4px 20px rgba(0,0,0,0.2)'; };
+  container.appendChild(fab);
+
+  // Create chat window
+  var chatWin = document.createElement('div');
+  chatWin.id = 'bh-widget-chat';
+  chatWin.style.cssText = 'position:fixed;${pos === 'bottom-right' ? 'right:24px' : 'left:24px'};bottom:96px;width:380px;height:520px;border-radius:16px;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,0.18);z-index:99999;opacity:0;pointer-events:none;transform:translateY(16px) scale(0.95);transition:opacity 0.25s,transform 0.25s,pointer-events 0s;';
+  var iframe = document.createElement('iframe');
+  iframe.src = WIDGET_URL + '/api/widget/' + employeeId;
+  iframe.style.cssText = 'width:100%;height:100%;border:none;';
+  iframe.setAttribute('allow', 'microphone');
+  iframe.setAttribute('loading', 'lazy');
+  chatWin.appendChild(iframe);
+  container.appendChild(chatWin);
+
+  var isOpen = false;
+  fab.onclick = function() {
+    isOpen = !isOpen;
+    chatWin.style.opacity = isOpen ? '1' : '0';
+    chatWin.style.pointerEvents = isOpen ? 'auto' : 'none';
+    chatWin.style.transform = isOpen ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.95)';
+  };
+})();
+<\/script>`;
+}
+
+function generateInlineSnippet(employeeId: string, settings: WidgetSettings = {}): string {
+  return `<!-- BusinessHub AI Employee - Inline Widget -->
+<!-- Replace YOUR_WIDGET_URL with your app URL (e.g. https://your-app.com) -->
+<div id="bh-employee-root" style="width:100%;max-width:420px;height:560px;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.1);"></div>
+<script>
+(function() {
+  var WIDGET_URL = '${getWidgetUrl()}';
+  var employeeId = '${employeeId}';
+  var root = document.getElementById('bh-employee-root');
+  var iframe = document.createElement('iframe');
+  iframe.src = WIDGET_URL + '/api/widget/' + employeeId;
+  iframe.style.cssText = 'width:100%;height:100%;border:none;';
+  iframe.setAttribute('allow', 'microphone');
+  iframe.setAttribute('loading', 'lazy');
+  root.appendChild(iframe);
+})();
+<\/script>`;
+}
+
+function generateIframeSnippet(employeeId: string, settings: WidgetSettings = {}): string {
+  const pos = settings.position || 'bottom-right';
   return `<!-- BusinessHub AI Employee - iframe -->
+<!-- Replace YOUR_WIDGET_URL with your app URL (e.g. https://your-app.com) -->
 <iframe
-  src="https://widgets.businesshub.ai/v1/chat?employeeId=YOUR_EMPLOYEE_ID"
-  width="${w}" height="${h}"
+  src="${getWidgetUrl()}/api/widget/${employeeId}"
+  width="380" height="520"
   style="position:fixed; ${pos === 'bottom-right' ? 'right:20px;bottom:20px' : 'left:20px;bottom:20px'}; border:none; border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.12); z-index:99999;"
   title="AI Employee Chat"
   allow="microphone"
+  loading="lazy"
 />`;
 }
 
-function generateHtmlSnippet(settings: WidgetSettings = {}): string {
-  const cfg = buildWidgetConfig(settings);
-  return `<!-- BusinessHub AI Employee - HTML -->
-<div id="bh-chat"
-  style="position:fixed; ${settings.position === 'bottom-left' ? 'left' : 'right'}:24px; bottom:24px; width:380px; height:520px; border-radius:16px; overflow:hidden; box-shadow:0 12px 40px rgba(0,0,0,0.15); z-index:99999; font-family:system-ui,-apple-system,sans-serif; background:${settings.theme === 'dark' ? '#1a1a2e' : '#ffffff'};"
->
-  <div style="padding:12px 16px; background:${WIDGET_COLORS[settings.primaryColor || 'teal'] || '#14b8a6'}; color:white; display:flex; align-items:center; gap:8px;">
-    <span style="font-size:20px;">${settings.avatar || '🤖'}</span>
-    <div>
-      <div style="font-weight:600; font-size:14px;">${settings.title || 'Chat Assistant'}</div>
-      <div style="font-size:11px; opacity:0.85;">${settings.subtitle || 'We typically reply in minutes'}</div>
-    </div>
+function generateHtmlSnippet(employeeId: string, settings: WidgetSettings = {}): string {
+  const theme = settings.theme || 'light';
+  const primaryColor = settings.primaryColor || 'teal';
+  const colorHex = WIDGET_COLORS[primaryColor] || WIDGET_COLORS.teal;
+  const avatar = settings.avatar || '🤖';
+  const title = settings.title || 'Chat Assistant';
+  const subtitle = settings.subtitle || 'We typically reply in minutes';
+  const placeholder = settings.placeholder || 'Type your message...';
+  return `<!-- BusinessHub AI Employee - Self-Contained HTML -->
+<!-- Replace YOUR_WIDGET_URL with your app URL (e.g. https://your-app.com) -->
+<div id="bh-chat-widget" style="position:fixed;${settings.position === 'bottom-left' ? 'left' : 'right'}:24px;bottom:24px;width:380px;height:520px;border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.15);z-index:99999;font-family:system-ui,-apple-system,sans-serif;background:${theme === 'dark' ? '#1a1a2e' : '#fff'};display:flex;flex-direction:column;">
+  <div style="padding:14px 16px;background:${colorHex};color:white;display:flex;align-items:center;gap:10px;flex-shrink:0;">
+    <span style="font-size:22px;">${avatar}</span>
+    <div><div style="font-size:15px;font-weight:600;">${title}</div><div style="font-size:11px;opacity:0.85;">${subtitle}</div></div>
   </div>
-  <div id="bh-chat-messages" style="flex:1; padding:16px; overflow-y:auto; height:calc(100% - 120px);"></div>
-  <div style="padding:12px; border-top:1px solid ${settings.theme === 'dark' ? '#333' : '#eee'};">
-    <input type="text" placeholder="${settings.placeholder || 'Type your message...'}"
-      style="width:100%; padding:10px 14px; border-radius:10px; border:1px solid ${settings.theme === 'dark' ? '#444' : '#ddd'}; background:${settings.theme === 'dark' ? '#2a2a3e' : '#f9fafb'}; color:${settings.theme === 'dark' ? '#eee' : '#111'}; font-size:14px; outline:none;"
-    />
+  <div id="bh-chat-msgs" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;"></div>
+  <div style="padding:12px 16px;border-top:1px solid ${theme === 'dark' ? '#333' : '#e2e8f0'};display:flex;gap:8px;flex-shrink:0;">
+    <input id="bh-chat-input" type="text" placeholder="${placeholder}" style="flex:1;padding:10px 14px;border-radius:12px;border:1px solid ${theme === 'dark' ? '#444' : '#e2e8f0'};background:${theme === 'dark' ? '#2a2a3e' : '#f8fafc'};color:${theme === 'dark' ? '#e2e8f0' : '#1e293b'};font-size:14px;outline:none;" />
+    <button id="bh-chat-send" style="width:40px;height:40px;border-radius:12px;border:none;background:${colorHex};color:white;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">&#10148;</button>
   </div>
 </div>
-<script src="https://widgets.businesshub.ai/v1/bhe.js" data-config='${cfg}'></script>`;
+<script>
+(function(){
+  var API='${getWidgetUrl()}/api/widget/${employeeId}/chat',msgs=[],msgsEl=document.getElementById('bh-chat-msgs'),inputEl=document.getElementById('bh-chat-input'),sendBtn=document.getElementById('bh-chat-send'),sending=false;
+  function addMsg(r,t){var d=document.createElement('div');d.style.cssText='max-width:85%;padding:10px 14px;border-radius:16px;font-size:14px;line-height:1.5;word-wrap:break-word;white-space:pre-wrap;'+(r==='user'?'align-self:flex-end;background:${colorHex};color:white;border-bottom-right-radius:4px;':'align-self:flex-start;background:${theme === 'dark' ? '#2a2a3e' : '#f1f5f9'};color:${theme === 'dark' ? '#e2e8f0' : '#1e293b'};border-bottom-left-radius:4px;');d.textContent=t;msgsEl.appendChild(d);msgsEl.scrollTop=msgsEl.scrollHeight;}
+  function send(){var t=inputEl.value.trim();if(!t||sending)return;sending=true;sendBtn.disabled=true;inputEl.value='';addMsg('user',t);msgs.push({role:'user',content:t});var typing=document.createElement('div');typing.id='bh-typing';typing.style.cssText='align-self:flex-start;padding:10px 14px;border-radius:16px;background:${theme === 'dark' ? '#2a2a3e' : '#f1f5f9'};font-size:12px;color:${theme === 'dark' ? '#888' : '#94a3b8'};';typing.textContent='Typing...';msgsEl.appendChild(typing);msgsEl.scrollTop=msgsEl.scrollHeight;
+    fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:msgs})}).then(function(r){if(!r.ok)return r.json().then(function(e){addMsg('assistant',e.error||'Error');});var reader=r.body.getReader(),decoder=new TextDecoder(),buf='',full='';
+      function read(){reader.read().then(function(res){if(res.done){var el=document.getElementById('bh-typing');if(el)el.remove();if(!full){addMsg('assistant','No response.');}return;}buf+=decoder.decode(res.value,{stream:true});var lines=buf.split('\\n');buf=lines.pop();for(var i=0;i<lines.length;i++){if(!lines[i].startsWith('data: '))continue;var data=lines[i].slice(6).trim();if(data==='[DONE]')continue;try{var p=JSON.parse(data);if(p.content){full+=p.content;var el=document.getElementById('bh-typing');if(el){el.textContent=full;}else{addMsg('assistant',full);}msgsEl.scrollTop=msgsEl.scrollHeight;}}catch(e){}}read();}).catch(function(){var el=document.getElementById('bh-typing');if(el)el.remove();addMsg('assistant','Network error.');});}
+      read();
+    }).catch(function(){var el=document.getElementById('bh-typing');if(el)el.remove();addMsg('assistant','Network error.');}).finally(function(){sending=false;sendBtn.disabled=false;inputEl.focus();});
+  }
+  sendBtn.onclick=send;inputEl.onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}};inputEl.focus();
+})();
+<\/script>`;
 }
 
-function generateReactSnippet(settings: WidgetSettings = {}): string {
+function generateReactSnippet(employeeId: string, settings: WidgetSettings = {}): string {
   return `// BusinessHub AI Employee - React Component
-import { useEffect, useRef, useState } from 'react';
+// Install: No extra dependencies needed (uses native fetch + SSE)
 
-interface WidgetConfig {
+import { useEffect, useRef, useState, useCallback } from 'react';
+
+interface WidgetProps {
+  widgetUrl?: string; // e.g. 'https://your-app.com'
   employeeId: string;
-  theme?: 'light' | 'dark' | 'auto';
+  theme?: 'light' | 'dark';
   primaryColor?: string;
   position?: 'bottom-right' | 'bottom-left';
-  title?: string;
-  subtitle?: string;
-  placeholder?: string;
-  avatar?: string;
 }
 
 export function AIEmployeeWidget({
+  widgetUrl = '${getWidgetUrl()}',
   employeeId,
   theme = '${settings.theme || 'light'}',
   primaryColor = '${settings.primaryColor || 'teal'}',
   position = '${settings.position || 'bottom-right'}',
-  title = '${settings.title || 'Chat Assistant'}',
-  subtitle = '${settings.subtitle || 'We typically reply in minutes'}',
-  placeholder = '${settings.placeholder || 'Type your message...'}',
-  avatar = '${settings.avatar || '🤖'}',
-}: WidgetConfig) {
+}: WidgetProps) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
+  const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([]);
   const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const sendMessage = async () => {
-    if (!input.trim()) return;
-    const msg = { role: 'user', content: input };
-    setMessages(prev => [...prev, msg]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const sendMessage = useCallback(async () => {
+    const text = input.trim();
+    if (!text || sending) return;
+    const userMsg = { role: 'user', content: text };
+    const all = [...messages, userMsg];
+    setMessages(all);
     setInput('');
-    // POST to your API endpoint
-    // const res = await fetch('/api/ai/chat', { method: 'POST', ... });
+    setSending(true);
+
+    try {
+      const res = await fetch(\`\
+        \${widgetUrl}/api/widget/\${employeeId}/chat\`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: all }),
+        }
+      );
+      if (!res.ok) {
+        setMessages(prev => [...prev, { role: 'assistant', content: 'Error: ' + res.statusText }]);
+        return;
+      }
+      const reader = res.body?.getReader();
+      if (!reader) return;
+      const decoder = new TextDecoder();
+      let full = '';
+      let buffer = '';
+      setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6).trim();
+          if (data === '[DONE]') continue;
+          try {
+            const p = JSON.parse(data);
+            if (p.content) {
+              full += p.content;
+              setMessages(prev => {
+                const next = [...prev];
+                next[next.length - 1] = { role: 'assistant', content: full };
+                return next;
+              });
+            }
+          } catch {}
+        }
+      }
+    } catch {
+      setMessages(prev => [...prev, { role: 'assistant', content: 'Network error. Please try again.' }]);
+    } finally {
+      setSending(false);
+    }
+  }, [input, messages, sending, widgetUrl, employeeId]);
+
+  const isLeft = position.includes('left');
+  const chatStyle: React.CSSProperties = {
+    position: 'fixed', [isLeft ? 'left' : 'right']: 24, bottom: 96,
+    width: 380, height: 520, borderRadius: 16, overflow: 'hidden',
+    boxShadow: '0 12px 48px rgba(0,0,0,0.18)', zIndex: 99999,
+    background: theme === 'dark' ? '#1a1a2e' : '#fff', color: theme === 'dark' ? '#e2e8f0' : '#1e293b',
+    display: 'flex', flexDirection: 'column', fontFamily: 'system-ui, sans-serif',
+    opacity: open ? 1 : 0, pointerEvents: open ? 'auto' : 'none',
+    transform: open ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.95)',
+    transition: 'opacity 0.25s, transform 0.25s, pointer-events 0s',
   };
 
   return (
-    <div style={{ position: 'fixed', [position.includes('left') ? 'left' : 'right']: 24, bottom: 24, zIndex: 99999 }}>
+    <>
       {open && (
-        <div style={{ width: 380, height: 520, borderRadius: 16, overflow: 'hidden', boxShadow: '0 12px 40px rgba(0,0,0,0.15)', background: theme === 'dark' ? '#1a1a2e' : '#fff' }}>
-          {/* Header, Messages, Input — implement as needed */}
+        <div style={chatStyle}>
+          <div style={{ padding: '14px 16px', background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}', color: 'white', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 22 }}>${settings.avatar || '🤖'}</span>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>${settings.title || 'Chat Assistant'}</div>
+              <div style={{ fontSize: 11, opacity: 0.85 }}>${settings.subtitle || 'We typically reply in minutes'}</div>
+            </div>
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {messages.map((m, i) => (
+              <div key={i} style={{
+                maxWidth: '85%', padding: '10px 14px', borderRadius: 16, fontSize: 14, lineHeight: 1.5, wordBreak: 'break-word', whiteSpace: 'pre-wrap',
+                alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                background: m.role === 'user' ? '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}' : (theme === 'dark' ? '#2a2a3e' : '#f1f5f9'),
+                color: m.role === 'user' ? 'white' : (theme === 'dark' ? '#e2e8f0' : '#1e293b'),
+                borderBottomRightRadius: m.role === 'user' ? 4 : 16,
+                borderBottomLeftRadius: m.role === 'assistant' ? 4 : 16,
+              }}>{m.content || (sending && i === messages.length - 1 ? 'Thinking...' : '')}</div>
+            ))}
+            <div ref={endRef} />
+          </div>
+          <div style={{ padding: '12px 16px', borderTop: \`1px solid \${theme === 'dark' ? '#333' : '#e2e8f0'}\`, display: 'flex', gap: 8 }}>
+            <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendMessage(); }}
+              placeholder="${settings.placeholder || 'Type your message...'}" style={{ flex: 1, padding: '10px 14px', borderRadius: 12, border: \`1px solid \${theme === 'dark' ? '#444' : '#e2e8f0'}\`, background: theme === 'dark' ? '#2a2a3e' : '#f8fafc', color: theme === 'dark' ? '#e2e8f0' : '#1e293b', fontSize: 14, outline: 'none' }} />
+            <button onClick={sendMessage} disabled={sending} style={{ width: 40, height: 40, borderRadius: 12, border: 'none', background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}', color: 'white', cursor: 'pointer' }}>\u2192</button>
+          </div>
         </div>
       )}
-      <button
-        onClick={() => setOpen(!open)}
-        style={{ width: 56, height: 56, borderRadius: '50%', border: 'none', cursor: 'pointer', fontSize: 24, boxShadow: '0 4px 16px rgba(0,0,0,0.15)' }}
-      >{avatar}</button>
-    </div>
+      <button onClick={() => setOpen(o => !o)} style={{
+        position: 'fixed', [isLeft ? 'left' : 'right']: 24, bottom: 24,
+        width: 60, height: 60, borderRadius: '50%', border: 'none',
+        background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}', color: 'white',
+        fontSize: 28, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.2)', zIndex: 99999,
+      }}>${settings.avatar || '🤖'}</button>
+    </>
   );
 }`;
 }
 
-function generateNextjsSnippet(settings: WidgetSettings = {}): string {
+function generateNextjsSnippet(employeeId: string, settings: WidgetSettings = {}): string {
   return `// BusinessHub AI Employee - Next.js Component
 // File: components/ai-employee-widget.tsx
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 
-export function AIEmployeeWidget({ employeeId }: { employeeId: string }) {
-  const config = {
-    employeeId,
-    theme: '${settings.theme || 'light'}' as const,
-    primaryColor: '${settings.primaryColor || 'teal'}',
-    position: '${settings.position || 'bottom-right'}' as const,
-    title: '${settings.title || 'Chat Assistant'}',
-    subtitle: '${settings.subtitle || 'We typically reply in minutes'}',
-    placeholder: '${settings.placeholder || 'Type your message...'}',
-    avatar: '${settings.avatar || '🤖'}',
-  };
+interface WidgetProps {
+  widgetUrl?: string;
+  employeeId: string;
+}
 
+export function AIEmployeeWidget({ widgetUrl = '${getWidgetUrl()}', employeeId }: WidgetProps) {
+  // Uses a self-contained iframe — zero client-side AI dependencies
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
-  const [input, setInput] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  const sendMessage = useCallback(async () => {
-    if (!input.trim()) return;
-    const userMsg = { role: 'user', content: input };
-    setMessages(prev => [...prev, userMsg]);
-    setInput('');
-    try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: \`Bearer \${localStorage.getItem('token')}\` },
-        body: JSON.stringify({ messages: [...messages, userMsg], employeeId }),
-      });
-      const data = await res.json();
-      setMessages(prev => [...prev, { role: 'assistant', content: data.content }]);
-    } catch (err) {
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong.' }]);
-    }
-  }, [input, messages, employeeId]);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   return (
-    <div className="fixed {config.position === 'bottom-left' ? 'left-6' : 'right-6'} bottom-6 z-[99999]">
-      {/* Render chat window and FAB button */}
-    </div>
+    <>
+      {open && (
+        <div
+          className="fixed ${settings.position === 'bottom-left' ? 'left-6' : 'right-6'} bottom-24 z-[99999] w-[380px] h-[520px] rounded-2xl overflow-hidden shadow-2xl"
+          style={{
+            opacity: open ? 1 : 0,
+            transform: open ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.95)',
+            transition: 'opacity 0.25s, transform 0.25s',
+          }}
+        >
+          <iframe
+            ref={iframeRef}
+            src={\`\${widgetUrl}/api/widget/\${employeeId}\`}
+            className="w-full h-full border-none"
+            allow="microphone"
+            loading="lazy"
+          />
+        </div>
+      )}
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="fixed ${settings.position === 'bottom-left' ? 'left-6' : 'right-6'} bottom-6 z-[99999] w-[60px] h-[60px] rounded-full border-none text-white text-3xl flex items-center justify-center shadow-lg cursor-pointer hover:scale-110 transition-transform"
+        style={{ background: '${WIDGET_COLORS[settings.primaryColor || 'teal'] || WIDGET_COLORS.teal}' }}
+      >
+        ${settings.avatar || '🤖'}
+      </button>
+    </>
   );
 }
 
 // Usage in your page:
 // import { AIEmployeeWidget } from '@/components/ai-employee-widget';
-// <AIEmployeeWidget employeeId="YOUR_EMPLOYEE_ID" />`;
+// <AIEmployeeWidget employeeId="${employeeId}" />`;
 }
 
 function getStatusColor(status: EmployeeStatus) {
@@ -1647,11 +1774,11 @@ export function AssistantView() {
                   <p className="text-xs text-muted-foreground">Add a floating chat bubble to any website. Paste this before the closing &lt;/body&gt; tag.</p>
                   <div className="relative">
                     <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
-{generateFloatingSnippet(widgetSettings)}
+{selectedId ? generateFloatingSnippet(selectedId, widgetSettings) : '<!-- Save the employee first, then the embed code will appear here -->'}
                     </pre>
                     <Button
                       variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
-                      onClick={() => { navigator.clipboard.writeText(generateFloatingSnippet(widgetSettings)); toast.success('Copied!'); }}
+                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateFloatingSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
                     >
                       <Copy className="w-3 h-3" />
                     </Button>
@@ -1664,11 +1791,11 @@ export function AssistantView() {
                   <p className="text-xs text-muted-foreground">Embed the chat directly inside a specific area of your page.</p>
                   <div className="relative">
                     <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
-{generateInlineSnippet(widgetSettings)}
+{selectedId ? generateInlineSnippet(selectedId, widgetSettings) : '<!-- Save the employee first -->'}
                     </pre>
                     <Button
                       variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
-                      onClick={() => { navigator.clipboard.writeText(generateInlineSnippet(widgetSettings)); toast.success('Copied!'); }}
+                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateInlineSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
                     >
                       <Copy className="w-3 h-3" />
                     </Button>
@@ -1681,11 +1808,11 @@ export function AssistantView() {
                   <p className="text-xs text-muted-foreground">Embed via iframe for maximum compatibility and isolation.</p>
                   <div className="relative">
                     <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
-{generateIframeSnippet(widgetSettings)}
+{selectedId ? generateIframeSnippet(selectedId, widgetSettings) : '<!-- Save the employee first -->'}
                     </pre>
                     <Button
                       variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
-                      onClick={() => { navigator.clipboard.writeText(generateIframeSnippet(widgetSettings)); toast.success('Copied!'); }}
+                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateIframeSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
                     >
                       <Copy className="w-3 h-3" />
                     </Button>
@@ -1698,11 +1825,11 @@ export function AssistantView() {
                   <p className="text-xs text-muted-foreground">Plain HTML snippet for simple integration.</p>
                   <div className="relative">
                     <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
-{generateHtmlSnippet(widgetSettings)}
+{selectedId ? generateHtmlSnippet(selectedId, widgetSettings) : '<!-- Save the employee first -->'}
                     </pre>
                     <Button
                       variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
-                      onClick={() => { navigator.clipboard.writeText(generateHtmlSnippet(widgetSettings)); toast.success('Copied!'); }}
+                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateHtmlSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
                     >
                       <Copy className="w-3 h-3" />
                     </Button>
@@ -1715,11 +1842,11 @@ export function AssistantView() {
                   <p className="text-xs text-muted-foreground">React component for custom integration.</p>
                   <div className="relative">
                     <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
-{generateReactSnippet(widgetSettings)}
+{selectedId ? generateReactSnippet(selectedId, widgetSettings) : '// Save the employee first'}
                     </pre>
                     <Button
                       variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
-                      onClick={() => { navigator.clipboard.writeText(generateReactSnippet(widgetSettings)); toast.success('Copied!'); }}
+                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateReactSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
                     >
                       <Copy className="w-3 h-3" />
                     </Button>
@@ -1732,11 +1859,11 @@ export function AssistantView() {
                   <p className="text-xs text-muted-foreground">Next.js component with &apos;use client&apos; directive.</p>
                   <div className="relative">
                     <pre className="bg-muted rounded-lg p-3 text-xs overflow-x-auto max-h-48 overflow-y-auto font-mono leading-relaxed">
-{generateNextjsSnippet(widgetSettings)}
+{selectedId ? generateNextjsSnippet(selectedId, widgetSettings) : '// Save the employee first'}
                     </pre>
                     <Button
                       variant="ghost" size="icon" className="absolute top-2 right-2 h-6 w-6"
-                      onClick={() => { navigator.clipboard.writeText(generateNextjsSnippet(widgetSettings)); toast.success('Copied!'); }}
+                      onClick={() => { if (selectedId) navigator.clipboard.writeText(generateNextjsSnippet(selectedId, widgetSettings)); toast.success('Copied!'); }}
                     >
                       <Copy className="w-3 h-3" />
                     </Button>

@@ -33,9 +33,19 @@ const nextConfig: NextConfig = {
     'preview-chat-a8f062cc-dd5c-45a3-958a-290964789a0b.space-z.ai',
   ],
   async headers() {
+    // Strict security for everything except widget embed endpoint
+    const widgetHeaders = [
+      { key: 'X-DNS-Prefetch-Control', value: 'on' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    ];
     return [
       {
-        source: '/(.*)',
+        source: '/api/widget/:path*',
+        headers: widgetHeaders,
+      },
+      {
+        source: '/((?!api/widget).*)',
         headers: securityHeaders,
       },
     ];
