@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useAppStore } from '@/lib/store';
-import { SIDEBAR_SECTIONS, BOTTOM_SECTIONS, PLAN_DETAILS } from '@/lib/constants';
+import { SIDEBAR_SECTIONS, BOTTOM_SECTIONS, ADMIN_SECTIONS, PLAN_DETAILS } from '@/lib/constants';
 import { usePermission } from '@/hooks/use-permission';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle, Sparkles, LogOut, Moon, Sun, ChevronLeft, Zap,
+  ShieldCheck,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useTheme } from 'next-themes';
@@ -21,7 +22,7 @@ type Section = typeof SIDEBAR_SECTIONS[number]['id'] | typeof BOTTOM_SECTIONS[nu
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
-  CreditCard, Settings, HelpCircle,
+  CreditCard, Settings, HelpCircle, ShieldCheck,
 };
 
 const SECTION_GROUPS: Array<{ label?: string; items: readonly string[] }> = [
@@ -274,6 +275,18 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
             <NavItem key={section.id} section={section} isBottom />
           ))}
         </div>
+
+        {/* Admin-only section */}
+        {isAdmin && (
+          <>
+            <div className="border-t border-amber-500/20 my-3" />
+            <div className="space-y-0.5">
+              {ADMIN_SECTIONS.map((section) => (
+                <NavItem key={section.id} section={section} isBottom />
+              ))}
+            </div>
+          </>
+        )}
       </ScrollArea>
       </nav>
 

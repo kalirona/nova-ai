@@ -22,6 +22,7 @@ import {
   Workflow,
   Store,
   KeyRound,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 import type { Section } from '@/lib/types';
@@ -46,6 +47,7 @@ const SECTION_META: Record<string, { label: string; icon: LucideIcon }> = {
   workflows:       { label: 'Workflows',       icon: Workflow },
   marketplace:     { label: 'Marketplace',     icon: Store },
   'api-keys':      { label: 'API Keys',        icon: KeyRound },
+  'platform-admin': { label: 'Platform Admin',   icon: ShieldCheck },
 };
 
 // ---------------------------------------------------------------------------

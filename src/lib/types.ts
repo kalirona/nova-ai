@@ -13,6 +13,7 @@ export type Section =
   | 'billing'
   | 'settings'
   | 'support'
+  | 'platform-admin'
   | 'research'
   | 'videos'
   | 'workflows'

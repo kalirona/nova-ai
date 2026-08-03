@@ -18,6 +18,10 @@ export const BOTTOM_SECTIONS = [
   { id: 'support', label: 'Support', icon: 'HelpCircle' },
 ] as const;
 
+export const ADMIN_SECTIONS = [
+  { id: 'platform-admin', label: 'Platform Admin', icon: 'ShieldCheck' },
+] as const;
+
 export const ASSISTANT_TEMPLATES = [
   { label: 'Help me write', prompt: 'Help me write a professional and engaging ' },
   { label: "Explain like I'm 5", prompt: 'Explain the following concept in simple terms that a 5-year-old could understand: ' },
