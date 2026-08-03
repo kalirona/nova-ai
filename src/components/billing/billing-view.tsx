@@ -1,14 +1,13 @@
 'use client';
 import { authHeaders } from '@/hooks/use-auth-headers';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAppStore } from '@/lib/store';
 import { PLAN_DETAILS } from '@/lib/constants';
+import { CREDIT_PACKS } from '@/lib/payment/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -20,27 +19,22 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogFooter,
-  DialogDescription,
-} from '@/components/ui/dialog';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Check,
   Sparkles,
   Zap,
   CreditCard,
   Download,
-  Plus,
   Calendar,
   TrendingUp,
   MessageSquare,
   ImageIcon,
   FileText,
-  Search,
   Receipt,
   X,
   Shield,
@@ -49,6 +43,7 @@ import {
   CircleDollarSign,
   Bot,
   Loader2,
+  ShoppingCart,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -69,6 +64,35 @@ interface BillingUsage {
   agents: number;
 }
 
+interface BillingSubscription {
+  id: string;
+  plan: string;
+  status: string;
+  provider: string;
+  currentPeriodEnd: string | null;
+  cancelledAt?: string | null;
+  createdAt?: string;
+}
+
+interface BillingPayment {
+  id: string;
+  amount: number;
+  status: string;
+  description: string | null;
+  provider: string;
+  createdAt: string;
+}
+
+interface BillingInvoice {
+  id: string;
+  amount: number;
+  status: string;
+  plan: string;
+  date: string;
+  paymentId?: string;
+  description?: string | null;
+}
+
 interface BillingData {
   plan: string;
   credits: number;
@@ -79,33 +103,14 @@ interface BillingData {
     enterprise: BillingPlanInfo;
   };
   usage: BillingUsage;
+  subscription: BillingSubscription | null;
+  recentPayments: BillingPayment[];
+  invoices: BillingInvoice[];
+  creditPacks: Array<{ id: string; credits: number; price: number; label: string; popular: boolean }>;
+  billingAgreementStatus?: string | null;
 }
 
-// --- Mock billing history ---
-const BILLING_HISTORY = [
-  { id: 'bh-001', date: 'Jan 15, 2025', description: 'AI Credits Refill', amount: '+500 credits', status: 'Completed' as const },
-  { id: 'bh-002', date: 'Jan 1, 2025', description: 'Pro Plan — Monthly', amount: '-$29.00', status: 'Completed' as const },
-  { id: 'bh-003', date: 'Dec 15, 2024', description: 'AI Credits Refill', amount: '+200 credits', status: 'Completed' as const },
-  { id: 'bh-004', date: 'Dec 1, 2024', description: 'Pro Plan — Monthly', amount: '-$29.00', status: 'Completed' as const },
-  { id: 'bh-005', date: 'Nov 1, 2024', description: 'Pro Plan — Monthly', amount: '-$29.00', status: 'Completed' as const },
-  { id: 'bh-006', date: 'Oct 20, 2024', description: 'Extra Credit Pack', amount: '-$9.99', status: 'Pending' as const },
-];
-
-const USAGE_DATA_FALLBACK = [
-  { feature: 'Chat', credits: 2450, total: 5000, color: 'bg-bh', icon: MessageSquare },
-  { feature: 'Images', credits: 1200, total: 5000, color: 'bg-purple-500', icon: ImageIcon },
-  { feature: 'Documents', credits: 800, total: 5000, color: 'bg-amber-500', icon: FileText },
-  { feature: 'Agents', credits: 550, total: 5000, color: 'bg-rose-500', icon: Bot },
-];
-
-const INVOICES = [
-  { id: 'INV-2025-001', date: 'Jan 1, 2025', amount: '$29.00', status: 'paid', plan: 'Pro' },
-  { id: 'INV-2024-012', date: 'Dec 1, 2024', amount: '$29.00', status: 'paid', plan: 'Pro' },
-  { id: 'INV-2024-011', date: 'Nov 1, 2024', amount: '$29.00', status: 'paid', plan: 'Pro' },
-  { id: 'INV-2024-010', date: 'Oct 1, 2024', amount: '$29.00', status: 'paid', plan: 'Pro' },
-  { id: 'INV-2024-009', date: 'Sep 1, 2024', amount: '$0.00', status: 'paid', plan: 'Free' },
-  { id: 'INV-2024-008', date: 'Aug 1, 2024', amount: '$0.00', status: 'paid', plan: 'Free' },
-];
+type PlanKey = 'free' | 'pro' | 'business' | 'enterprise';
 
 const ALL_FEATURES = [
   { name: 'AI Credits', free: '100/mo', pro: '5,000/mo', business: '25,000/mo', enterprise: 'Unlimited' },
@@ -198,40 +203,86 @@ function CreditDonut({ credits, total }: { credits: number; total: number }) {
 export function BillingView() {
   const { workspace, user } = useAppStore();
   const currentPlan = workspace?.plan || 'free';
+
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
-  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
-  const [cardName, setCardName] = useState('');
+  const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
+  const [buyingPack, setBuyingPack] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   // API data state
   const [billingData, setBillingData] = useState<BillingData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingRedirect, setPendingRedirect] = useState<string | null>(null);
 
-  // Fetch billing data from API on mount
+  // Handle redirect via state + effect to satisfy lint immutability rule
   useEffect(() => {
-    const token = localStorage.getItem('bh_token');
+    if (pendingRedirect) {
+      window.location.href = pendingRedirect;
+    }
+  }, [pendingRedirect]);
+
+  // Fetch billing data from API (does not set loading - used for refresh)
+  const refreshBillingData = useCallback(() => {
     fetch('/api/billing', {
-      headers: token ? { authorization: `Bearer ${token}` } : {},
+      headers: authHeaders(),
     })
       .then((r) => r.json())
       .then((data) => {
         setBillingData(data);
-        setLoading(false);
       })
       .catch(() => {
-        setLoading(false);
+        // silently fail on refresh
       });
   }, []);
+
+  // Check billing URL params on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const billingStatus = params.get('billing');
+    if (billingStatus === 'success') {
+      toast.success('Payment completed successfully! Your plan has been updated.');
+    } else if (billingStatus === 'cancelled') {
+      toast.info('Payment was cancelled. No changes were made to your account.');
+    }
+    // Clean URL params
+    if (billingStatus) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('billing');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, []);
+
+  // Fetch billing data on mount
+  const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/billing', {
+      headers: authHeaders(),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) {
+          setBillingData(data);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [refreshKey]);
 
   // Derived data from API or fallback
   const apiCredits = billingData?.credits ?? user?.credits ?? 100;
   const apiPlan = billingData?.plan ?? currentPlan;
   const apiPlanDetails = billingData?.planDetails;
   const apiUsage = billingData?.usage;
+  const subscription = billingData?.subscription ?? null;
+  const payments = billingData?.recentPayments ?? [];
+  const invoices = billingData?.invoices ?? [];
+  const creditPacks = billingData?.creditPacks ?? CREDIT_PACKS;
 
-  // Build usage bars from API data or fallback
+  // Build usage bars from API data
   const usageBars = apiUsage
     ? [
         { feature: 'Chats', credits: apiUsage.chats, icon: MessageSquare },
@@ -239,7 +290,7 @@ export function BillingView() {
         { feature: 'Images', credits: apiUsage.images, icon: ImageIcon },
         { feature: 'Agents', credits: apiUsage.agents, icon: Bot },
       ]
-    : USAGE_DATA_FALLBACK;
+    : [];
 
   const maxUsage = Math.max(...usageBars.map((u) => u.credits), 1);
 
@@ -265,25 +316,100 @@ export function BillingView() {
     return billingCycle === 'annual' ? '/month (billed annually)' : periodStr;
   };
 
-  const formatCardNumber = (val: string) => {
-    const clean = val.replace(/\D/g, '').slice(0, 16);
-    return clean.replace(/(.{4})/g, '$1 ').trim();
+  // Handle plan upgrade
+  const handleUpgrade = async (planKey: string, cycle: 'monthly' | 'annual') => {
+    if (planKey === 'enterprise') {
+      toast.info('Contact sales@businesshub.ai for Enterprise plan');
+      return;
+    }
+
+    setUpgradingPlan(planKey);
+    try {
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ plan: planKey, billingCycle: cycle }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to initiate checkout');
+        setUpgradingPlan(null);
+        return;
+      }
+      // Redirect to PayPal approval URL
+      if (data.approvalUrl) {
+        setPendingRedirect(data.approvalUrl);
+      } else {
+        toast.error('No approval URL returned');
+        setUpgradingPlan(null);
+      }
+    } catch {
+      toast.error('Failed to initiate checkout. Please try again.');
+      setUpgradingPlan(null);
+    }
   };
 
-  const formatExpiry = (val: string) => {
-    const clean = val.replace(/\D/g, '').slice(0, 4);
-    if (clean.length >= 3) return clean.slice(0, 2) + '/' + clean.slice(2);
-    return clean;
+  // Handle credit pack purchase
+  const handleBuyCredits = async (packId: string) => {
+    setBuyingPack(packId);
+    try {
+      const res = await fetch('/api/billing/credits', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ packId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to initiate credit purchase');
+        setBuyingPack(null);
+        return;
+      }
+      if (data.approvalUrl) {
+        setPendingRedirect(data.approvalUrl);
+      } else {
+        toast.error('No approval URL returned');
+        setBuyingPack(null);
+      }
+    } catch {
+      toast.error('Failed to initiate credit purchase. Please try again.');
+      setBuyingPack(null);
+    }
   };
 
-  const handleSaveCard = () => {
-    toast.success('Payment method added successfully!');
-    setPaymentDialogOpen(false);
-    setCardNumber('');
-    setCardExpiry('');
-    setCardCvc('');
-    setCardName('');
+  // Handle subscription cancellation
+  const handleCancelSubscription = async () => {
+    setCancelling(true);
+    try {
+      const res = await fetch('/api/billing/manage', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ action: 'cancel' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to cancel subscription');
+        setCancelling(false);
+        return;
+      }
+      toast.success(data.message || 'Subscription cancelled successfully');
+      refreshBillingData();
+    } catch {
+      toast.error('Failed to cancel subscription. Please try again.');
+    }
+    setCancelling(false);
   };
+
+  // Format date helper
+  const formatDate = (dateStr: string) => {
+    try {
+      const d = new Date(dateStr);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const isSubscriptionActive = subscription && (subscription.status === 'active' || subscription.status === 'trialing');
 
   // --- Show loading skeleton ---
   if (loading) {
@@ -391,7 +517,7 @@ export function BillingView() {
                 <CardDescription>Activity across your workspace features.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {usageBars.map((item) => (
+                {usageBars.length > 0 ? usageBars.map((item) => (
                   <div key={item.feature} className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -411,22 +537,91 @@ export function BillingView() {
                       />
                     </div>
                   </div>
-                ))}
+                )) : (
+                  <p className="text-sm text-muted-foreground text-center py-4">No usage data available yet.</p>
+                )}
               </CardContent>
             </Card>
 
-            {/* Payment Method */}
+            {/* Buy More Credits Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ShoppingCart className="w-4 h-4 text-bh" />
+                  Buy More Credits
+                </CardTitle>
+                <CardDescription>Need more credits? Purchase a credit pack anytime.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {creditPacks.map((pack) => (
+                    <motion.div key={pack.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+                      <div className={`relative rounded-lg border p-4 flex flex-col items-center text-center h-full ${pack.popular ? 'border-bh/40 bh-glow' : 'border-border'}`}>
+                        {pack.popular && (
+                          <div className="absolute -top-2.5 left-1/2 -translate-x-1/2">
+                            <Badge className="bg-bh text-bh-foreground text-[9px] px-2 py-0">Popular</Badge>
+                          </div>
+                        )}
+                        <p className="text-xl font-bold mt-1">{pack.credits.toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground">credits</p>
+                        <p className="text-lg font-bold mt-2">${pack.price}</p>
+                        <Button
+                          size="sm"
+                          className={`w-full mt-3 bg-bh hover:bg-bh/90 text-bh-foreground text-xs ${pack.popular ? '' : ''}`}
+                          disabled={buyingPack === pack.id}
+                          onClick={() => handleBuyCredits(pack.id)}
+                        >
+                          {buyingPack === pack.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            'Buy'
+                          )}
+                        </Button>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Payment Method — PayPal */}
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center gap-3 bg-muted/30 rounded-lg p-3">
                   <CreditCard className="w-5 h-5 text-muted-foreground" />
                   <div className="flex-1">
-                    <p className="text-sm font-medium">Visa ending in 4242</p>
-                    <p className="text-xs text-muted-foreground">Expires 12/26</p>
+                    <p className="text-sm font-medium">
+                      {isSubscriptionActive ? 'PayPal Connected' : 'PayPal'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {isSubscriptionActive
+                        ? subscription.currentPeriodEnd
+                          ? `Active until ${formatDate(subscription.currentPeriodEnd)}`
+                          : 'Subscription active'
+                        : subscription?.status === 'cancelled'
+                          ? 'Subscription cancelled'
+                          : 'No active subscription'}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] bg-bh/5 text-bh border-bh/20">Default</Badge>
-                    <Button variant="ghost" size="sm" className="text-xs" onClick={() => toast.info('Update payment method coming soon!')}>Update</Button>
+                    {isSubscriptionActive ? (
+                      <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Active</Badge>
+                    ) : subscription ? (
+                      <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 border-amber-500/20">Cancelled</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[10px] bg-muted text-muted-foreground border-border">None</Badge>
+                    )}
+                    {isSubscriptionActive && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs text-destructive hover:text-destructive"
+                        disabled={cancelling}
+                        onClick={handleCancelSubscription}
+                      >
+                        {cancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Cancel'}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </CardContent>
@@ -450,23 +645,25 @@ export function BillingView() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {BILLING_HISTORY.map((item, idx) => (
+                    {payments.length > 0 ? payments.map((item, idx) => (
                       <TableRow key={item.id} className={idx % 2 === 1 ? 'bg-muted/30' : ''}>
-                        <TableCell className="text-sm text-muted-foreground">{item.date}</TableCell>
-                        <TableCell className="text-sm font-medium">{item.description}</TableCell>
-                        <TableCell className={`text-sm font-medium ${item.amount.startsWith('+') ? 'text-emerald-600' : 'text-foreground'}`}>
-                          {item.amount}
+                        <TableCell className="text-sm text-muted-foreground">{formatDate(item.createdAt)}</TableCell>
+                        <TableCell className="text-sm font-medium">{item.description || 'Payment'}</TableCell>
+                        <TableCell className="text-sm font-medium">
+                          ${item.amount.toFixed(2)}
                         </TableCell>
                         <TableCell>
                           <Badge
                             variant="outline"
                             className={`text-[10px] ${
-                              item.status === 'Completed'
+                              item.status === 'completed'
                                 ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                                : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                                : item.status === 'pending'
+                                  ? 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                                  : 'bg-red-500/10 text-red-600 border-red-500/20'
                             }`}
                           >
-                            {item.status}
+                            {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
@@ -475,7 +672,13 @@ export function BillingView() {
                           </Button>
                         </TableCell>
                       </TableRow>
-                    ))}
+                    )) : (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-sm text-muted-foreground py-8">
+                          No billing history yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
                   </TableBody>
                 </Table>
               </CardContent>
@@ -489,6 +692,7 @@ export function BillingView() {
                   {upgradePlans.map((key) => {
                     const planInfo = PLAN_DETAILS[key];
                     const features = planInfo.features.slice(0, 3);
+                    const isLoading = upgradingPlan === key;
                     return (
                       <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
                         <Card className="hover:shadow-md transition-all duration-200 h-full flex flex-col">
@@ -523,10 +727,17 @@ export function BillingView() {
                             </ul>
                             <Button
                               className="w-full mt-4 bg-bh hover:bg-bh/90 text-bh-foreground"
-                              onClick={() => toast.info(`Upgrade to ${planInfo.name} coming soon!`)}
+                              disabled={isLoading}
+                              onClick={() => handleUpgrade(key, billingCycle)}
                             >
-                              Upgrade
-                              <ChevronRight className="w-4 h-4 ml-1" />
+                              {isLoading ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <>
+                                  Upgrade
+                                  <ChevronRight className="w-4 h-4 ml-1" />
+                                </>
+                              )}
                             </Button>
                           </CardContent>
                         </Card>
@@ -550,19 +761,55 @@ export function BillingView() {
                   <div>
                     <p className="font-semibold">Current Plan: {PLAN_DETAILS[apiPlan as keyof typeof PLAN_DETAILS]?.name || 'Free'}</p>
                     <p className="text-sm text-muted-foreground">
-                      {apiCredits.toLocaleString()} credits remaining · Renews Jan 1, 2025
+                      {apiCredits.toLocaleString()} credits remaining{isSubscriptionActive && subscription.currentPeriodEnd ? ` · Renews ${formatDate(subscription.currentPeriodEnd)}` : ''}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right hidden sm:block">
                     <p className="text-xs text-muted-foreground">Monthly spend</p>
-                    <p className="font-semibold text-lg">${apiPlan === 'free' ? '0' : apiPlan === 'pro' ? '29' : apiPlan === 'business' ? '99' : 'Custom'}</p>
+                    <p className="font-semibold text-lg">${apiPlan === 'free' ? '0' : apiPlan === 'pro' ? '49' : apiPlan === 'business' ? '149' : 'Custom'}</p>
                   </div>
-                  <Button variant="outline" size="sm" className="gap-2" onClick={() => toast.info('Contact support to manage your subscription.')}>
-                    <CreditCard className="w-4 h-4" />
-                    Manage
-                  </Button>
+                  {isSubscriptionActive ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" className="gap-2">
+                          <CreditCard className="w-4 h-4" />
+                          Manage
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          disabled={cancelling}
+                          onClick={handleCancelSubscription}
+                        >
+                          {cancelling ? (
+                            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                          ) : (
+                            <X className="w-4 h-4 mr-2" />
+                          )}
+                          Cancel Subscription
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-2"
+                      onClick={() => {
+                        if (apiPlan === 'enterprise') {
+                          toast.info('Contact sales@businesshub.ai for Enterprise plan');
+                        } else {
+                          toast.info('Select a plan above to subscribe.');
+                        }
+                      }}
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      Subscribe
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -593,6 +840,8 @@ export function BillingView() {
               {(Object.entries(PLAN_DETAILS) as [keyof typeof PLAN_DETAILS, typeof PLAN_DETAILS.free][]).map(([key, plan], i) => {
                 const isCurrent = apiPlan === key;
                 const isPopular = key === 'pro';
+                const isEnterprise = key === 'enterprise';
+                const isLoading = upgradingPlan === key;
                 const planIcon = key === 'free' ? Zap : key === 'pro' ? Sparkles : key === 'business' ? Crown : Shield;
                 return (
                   <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
@@ -630,11 +879,28 @@ export function BillingView() {
                         <Button
                           variant={isCurrent ? 'outline' : isPopular ? 'default' : 'outline'}
                           className={`w-full mt-4 ${isPopular && !isCurrent ? 'bg-bh hover:bg-bh/90 text-bh-foreground' : ''}`}
-                          disabled={isCurrent}
-                          onClick={() => !isCurrent && toast.info(`Upgrade to ${plan.name} coming soon!`)}
+                          disabled={isCurrent || isLoading}
+                          onClick={() => {
+                            if (isCurrent) return;
+                            if (isEnterprise) {
+                              toast.info('Contact sales@businesshub.ai for Enterprise plan');
+                            } else {
+                              handleUpgrade(key, billingCycle);
+                            }
+                          }}
                         >
-                          {isCurrent ? 'Current Plan' : 'Upgrade'}
-                          {!isCurrent && <ChevronRight className="w-4 h-4 ml-1" />}
+                          {isLoading ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : isCurrent ? (
+                            'Current Plan'
+                          ) : isEnterprise ? (
+                            'Contact Sales'
+                          ) : (
+                            <>
+                              Upgrade
+                              <ChevronRight className="w-4 h-4 ml-1" />
+                            </>
+                          )}
                         </Button>
                       </CardContent>
                     </Card>
@@ -719,7 +985,11 @@ export function BillingView() {
                   <div className="h-2 bg-muted rounded-full overflow-hidden">
                     <div className="h-full bh-gradient rounded-full" style={{ width: `${totalCredits > 0 ? (usedCredits / totalCredits) * 100 : 0}%` }} />
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-2">Resets on Feb 1, 2025</p>
+                  <p className="text-[11px] text-muted-foreground mt-2">
+                    {isSubscriptionActive && subscription.currentPeriodEnd
+                      ? `Resets on ${formatDate(subscription.currentPeriodEnd)}`
+                      : 'Resets at billing cycle end'}
+                  </p>
                 </CardContent>
               </Card>
               <Card>
@@ -761,7 +1031,7 @@ export function BillingView() {
                 <CardDescription>Credits consumed per feature this billing period.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                {usageBars.map((item) => {
+                {usageBars.length > 0 ? usageBars.map((item) => {
                   const pct = maxUsage > 0 ? (item.credits / maxUsage) * 100 : 0;
                   return (
                     <div key={item.feature} className="space-y-2">
@@ -788,7 +1058,9 @@ export function BillingView() {
                       <p className="text-[11px] text-muted-foreground">{pct.toFixed(1)}% of total credits</p>
                     </div>
                   );
-                })}
+                }) : (
+                  <p className="text-sm text-muted-foreground text-center py-8">No usage data available yet.</p>
+                )}
                 <Separator className="my-4" />
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">Total Used</span>
@@ -800,96 +1072,89 @@ export function BillingView() {
 
           {/* ===== PAYMENT TAB ===== */}
           <TabsContent value="payment" className="space-y-6">
-            {/* Payment Methods */}
+            {/* Payment Provider — PayPal */}
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="text-base">Payment Methods</CardTitle>
-                    <CardDescription>Manage your cards and billing information.</CardDescription>
-                  </div>
-                  <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
-                    <DialogTrigger asChild>
-                      <Button size="sm" className="gap-2 bg-bh hover:bg-bh/90 text-bh-foreground">
-                        <Plus className="w-4 h-4" />
-                        Add Payment Method
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                      <DialogHeader>
-                        <DialogTitle>Add Payment Method</DialogTitle>
-                        <DialogDescription>Enter your card details below.</DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-4 mt-2">
-                        <div className="space-y-2">
-                          <Label>Card Number</Label>
-                          <div className="relative">
-                            <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                            <Input
-                              placeholder="4242 4242 4242 4242"
-                              value={cardNumber}
-                              onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
-                              className="pl-10"
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="space-y-2">
-                            <Label>Expiry Date</Label>
-                            <Input
-                              placeholder="MM/YY"
-                              value={cardExpiry}
-                              onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label>CVC</Label>
-                            <Input
-                              placeholder="123"
-                              value={cardCvc}
-                              onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Cardholder Name</Label>
-                          <Input
-                            placeholder="John Doe"
-                            value={cardName}
-                            onChange={(e) => setCardName(e.target.value)}
-                          />
-                        </div>
-                        <DialogFooter>
-                          <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button>
-                          <Button onClick={handleSaveCard} className="bg-bh hover:bg-bh/90 text-bh-foreground">
-                            Save Card
-                          </Button>
-                        </DialogFooter>
-                      </div>
-                    </DialogContent>
-                  </Dialog>
-                </div>
+                <CardTitle className="text-base">Payment Provider</CardTitle>
+                <CardDescription>Your subscription is managed through PayPal.</CardDescription>
               </CardHeader>
-              <CardContent>
-                {/* Default Card */}
-                <div className="rounded-lg border p-4 flex items-center justify-between group">
+              <CardContent className="space-y-4">
+                {/* PayPal Connection Status */}
+                <div className="rounded-lg border p-4 flex items-center justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-8 rounded-md bg-gradient-to-br from-gray-800 to-gray-600 flex items-center justify-center">
+                    <div className="w-12 h-8 rounded-md bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center">
                       <CreditCard className="w-5 h-5 text-white/80" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium">•••• •••• •••• 4242</p>
-                        <Badge variant="outline" className="text-[10px] bg-bh/5 text-bh border-bh/20">Default</Badge>
+                        <p className="text-sm font-medium">PayPal</p>
+                        {isSubscriptionActive ? (
+                          <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Connected</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] bg-muted text-muted-foreground border-border">Not Connected</Badge>
+                        )}
                       </div>
-                      <p className="text-xs text-muted-foreground">Expires 12/26 · Visa</p>
+                      <p className="text-xs text-muted-foreground">
+                        {isSubscriptionActive
+                          ? subscription.currentPeriodEnd
+                            ? `Active until ${formatDate(subscription.currentPeriodEnd)}`
+                            : 'Subscription active'
+                          : subscription?.status === 'cancelled'
+                            ? 'Subscription was cancelled'
+                            : 'No active subscription'}
+                      </p>
                     </div>
                   </div>
-                  <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Button variant="ghost" size="sm" className="text-xs">Edit</Button>
-                    <Button variant="ghost" size="sm" className="text-xs text-destructive">Remove</Button>
+                  <div className="flex gap-2">
+                    {isSubscriptionActive && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-xs text-destructive hover:text-destructive border-destructive/30 hover:border-destructive/50"
+                        disabled={cancelling}
+                        onClick={handleCancelSubscription}
+                      >
+                        {cancelling ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                            Cancelling…
+                          </>
+                        ) : (
+                          'Cancel Subscription'
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </div>
+
+                {/* Subscription Details */}
+                {subscription && (
+                  <div className="rounded-lg border p-4 space-y-3">
+                    <h4 className="text-sm font-semibold">Subscription Details</h4>
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Plan</p>
+                        <p className="font-medium capitalize">{subscription.plan}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Status</p>
+                        <p className="font-medium capitalize">{subscription.status}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Provider</p>
+                        <p className="font-medium capitalize">{subscription.provider}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Period End</p>
+                        <p className="font-medium">
+                          {subscription.currentPeriodEnd
+                            ? formatDate(subscription.currentPeriodEnd)
+                            : 'N/A'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -935,17 +1200,23 @@ export function BillingView() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {INVOICES.map((invoice) => (
+                    {invoices.length > 0 ? invoices.map((invoice) => (
                       <TableRow key={invoice.id}>
                         <TableCell className="font-medium text-sm">{invoice.id}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{invoice.date}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{formatDate(invoice.date)}</TableCell>
                         <TableCell>
                           <Badge variant="outline" className="text-[10px]">{invoice.plan}</Badge>
                         </TableCell>
-                        <TableCell className="text-sm font-medium">{invoice.amount}</TableCell>
+                        <TableCell className="text-sm font-medium">${invoice.amount.toFixed(2)}</TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
-                            {invoice.status}
+                          <Badge variant="outline" className={`text-[10px] ${
+                            invoice.status === 'paid' || invoice.status === 'completed'
+                              ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                              : invoice.status === 'pending'
+                                ? 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                                : 'bg-red-500/10 text-red-600 border-red-500/20'
+                          }`}>
+                            {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
@@ -954,7 +1225,13 @@ export function BillingView() {
                           </Button>
                         </TableCell>
                       </TableRow>
-                    ))}
+                    )) : (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-8">
+                          No invoices yet.
+                        </TableCell>
+                      </TableRow>
+                    )}
                   </TableBody>
                 </Table>
               </CardContent>

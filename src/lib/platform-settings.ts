@@ -41,6 +41,17 @@ export async function getPlatformSettings(keys: string[]): Promise<Record<string
   return map;
 }
 
+/** Check if maintenance mode is active (cached 30s) */
+export async function isMaintenanceMode(): Promise<boolean> {
+  const val = await getPlatformSetting('maintenance_mode');
+  return val === 'true';
+}
+
+/** Get the maintenance message */
+export async function getMaintenanceMessage(): Promise<string> {
+  return getPlatformSetting('maintenance_message');
+}
+
 /** Check if OpenRouter is configured as the AI provider */
 export async function isOpenRouterEnabled(): Promise<{
   enabled: boolean;

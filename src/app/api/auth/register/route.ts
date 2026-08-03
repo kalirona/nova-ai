@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { registerUser, checkRateLimit } from '@/lib/auth';
+import { getPlatformSetting } from '@/lib/platform-settings';
 
 const MAX_BODY_SIZE = 10_240; // 10 KB limit for register body
 
@@ -9,6 +10,15 @@ export async function POST(request: NextRequest) {
     const ct = request.headers.get('content-type');
     if (!ct || !ct.includes('application/json')) {
       return NextResponse.json({ error: 'Content-Type must be application/json' }, { status: 415 });
+    }
+
+    // Check if registration is enabled
+    const registrationEnabled = await getPlatformSetting('registration_enabled');
+    if (registrationEnabled === 'false') {
+      return NextResponse.json(
+        { error: 'Registration is currently disabled. Please contact the administrator.' },
+        { status: 403 }
+      );
     }
 
     // Rate limiting by IP

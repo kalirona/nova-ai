@@ -2237,3 +2237,33 @@ Stage Summary:
 - Provider abstraction (PaymentProvider interface) supports future Stripe addition
 - Test mode enables full flow without PayPal credentials — creates real DB records
 - All routes use existing auth (validateSession) and RBAC (requirePermission, logAuditEvent) patterns
+---
+Task ID: 4
+Agent: Billing Frontend Agent
+Task: Wire billing UI to real PayPal checkout flow
+
+Work Log:
+- Read worklog (first 30 lines) and all required source files
+- Read full billing-view.tsx (968 lines), API routes (GET billing, POST checkout/credits/manage), payment types, constants
+- Removed BILLING_HISTORY, INVOICES, USAGE_DATA_FALLBACK mock arrays — now uses real API data (payments, invoices, usage)
+- Updated BillingData interface to include subscription, recentPayments, invoices, creditPacks, billingAgreementStatus
+- Wired Overview tab upgrade buttons to POST /api/billing/checkout with { plan, billingCycle } → redirects to PayPal approvalUrl
+- Wired Plans tab plan cards to same checkout flow (with enterprise showing "Contact Sales" toast)
+- Added "Buy More Credits" section with 4 CREDIT_PACKS cards, each calling POST /api/billing/credits with { packId }
+- Replaced hardcoded "Visa ending in 4242" with PayPal connection status + subscription details
+- Removed "Add Payment Method" credit card dialog (PayPal-based, not card-based)
+- Added subscription details card (plan, status, provider, period end) on Payment tab
+- Added "Cancel Subscription" button via POST /api/billing/manage with { action: 'cancel' }
+- Added billing=success/cancelled URL param detection on mount with toast notifications + URL cleanup
+- Updated Plans tab Manage button: active subscription → dropdown with Cancel; no subscription → Subscribe button
+- Added loading states (Loader2 spinner) on all checkout/credit purchase/cancel buttons
+- Added DropdownMenu component for subscription management
+- Fixed lint issues: removed unused eslint-disable, restructured fetch to avoid setState-in-effect rule
+- Lint passes clean with zero errors
+
+Stage Summary:
+- Billing view now uses 100% real backend data — no mock/hardcoded data remains
+- Upgrade flow: click → API call → PayPal redirect
+- Credit purchase flow: click → API call → PayPal redirect
+- PayPal subscription management with cancel support
+- All existing styling, animations (Framer Motion), and layout preserved

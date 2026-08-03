@@ -72,6 +72,8 @@ export default function Home() {
     sidebarOpen,
     onboardingDone,
     mobileMenuOpen,
+    maintenanceMessage,
+    setMaintenanceMode,
     setUser,
     setWorkspace,
     setView,
@@ -97,6 +99,10 @@ export default function Home() {
           const role = (data.memberRole || 'member') as WorkspaceRole;
           setMemberRole(role);
           setPermissions(getPermissionSet(role));
+          // Maintenance mode: block non-admins
+          if (data.maintenanceMode && data.user.role !== 'owner' && data.user.role !== 'admin') {
+            setMaintenanceMode(data.maintenanceMessage || 'We\'ll be back soon!');
+          }
           setView('app');
         } else { setView('auth'); }
       })
@@ -222,6 +228,24 @@ export default function Home() {
 
       {/* Command palette - handles its own Cmd+K listener */}
       <CommandPalette />
+
+      {/* Maintenance mode overlay */}
+      {maintenanceMessage && view === 'app' && (
+        <div className="fixed inset-0 z-[100] bg-background/80 backdrop-blur-sm flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-card border rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 text-center"
+          >
+            <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-8 h-8 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+            </div>
+            <h2 className="text-lg font-bold mb-2">Under Maintenance</h2>
+            <p className="text-sm text-muted-foreground mb-6">{maintenanceMessage}</p>
+            <Button variant="outline" size="sm" onClick={() => setMaintenanceMode('')}>Dismiss</Button>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

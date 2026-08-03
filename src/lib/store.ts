@@ -23,6 +23,7 @@ interface AppState {
   onboardingDone: boolean;
   commandPaletteOpen: boolean;
   mobileMenuOpen: boolean;
+  maintenanceMessage: string;
 
   setView: (view: 'auth' | 'app') => void;
   setAuthView: (view: 'login' | 'register') => void;
@@ -44,6 +45,7 @@ interface AppState {
   setOnboardingDone: (done: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setMobileMenuOpen: (open: boolean) => void;
+  setMaintenanceMode: (msg: string) => void;
   reset: () => void;
 }
 
@@ -67,6 +69,7 @@ const initialState = {
   onboardingDone: false,
   commandPaletteOpen: false,
   mobileMenuOpen: false,
+  maintenanceMessage: '',
 };
 
 export const useAppStore = create<AppState>()(
@@ -93,6 +96,7 @@ export const useAppStore = create<AppState>()(
       setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
       setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
       setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
+      setMaintenanceMode: (maintenanceMessage) => set({ maintenanceMessage }),
       reset: () => set(initialState),
     }),
     {
