@@ -2069,3 +2069,64 @@ Stage Summary:
 - Fixed app-footer.tsx crash by adding all missing SECTION_META entries
 - Confirmed widget→dashboard data flow is fully functional
 - Conversations page now loads correctly, shows widget chat history
+---
+Task ID: 4-5
+Agent: Settings Enhancement Agent
+Task: Add AI Configuration card (all users) and Platform Administration card (owner/admin) to settings page
+
+Work Log:
+- Read existing settings-view.tsx (577 lines) to understand full structure and patterns
+- Read store.ts to verify user.role type (string, with 'owner'/'admin' values)
+- Added imports: motion (framer-motion), ShieldCheck, ExternalLink, Loader2, Cpu, Globe, Gauge, Paintbrush, Wrench from lucide-react
+- Added cardVariant animation config for subtle entry animations
+- Added state variables: aiProvider, aiConfigLoading, adminSettings, adminSettingsLoading, adminSaving, apiKeyInput, apiKeyDirty
+- Created AI Configuration card (visible to all users):
+  - Fetches current provider from GET /api/admin/settings on mount
+  - Non-admins gracefully fall back to 'Built-in AI (Default)' on 403
+  - Shows provider badge, link to openrouter.ai
+  - Admin/owner users get a dropdown to switch providers inline
+- Created Platform Administration card (visible only to owner/admin):
+  - Amber/gold accent styling (bg-amber-500/5 border-amber-500/20, amber text for title)
+  - 5 subsections with section headers and icons:
+    a. AI Provider: Select + conditional OpenRouter fields (API key with masking, site URL, site name)
+    b. Registration & Access: Toggle for registrations, credits per signup input
+    c. Rate Limiting: Chat and widget rate limit inputs
+    d. Platform Branding: Platform name and tagline inputs
+    e. Maintenance Mode: Toggle switch
+  - API key field shows masked value (•••• + last 4 chars), only sends new value if user types (apiKeyDirty tracking)
+  - Single Save button PUTs all settings to /api/admin/settings
+  - Loading spinner states for both initial load and save operation
+  - Toast notifications on success/failure
+- Removed unused eslint-disable directives
+- Lint passes clean (0 errors, 0 warnings)
+- Dev server compiles successfully
+
+Stage Summary:
+- Added AI Configuration card visible to all users with read-only provider display and admin edit capability
+- Added Platform Administration card (owner/admin only) with 5 fully functional setting subsections
+- Implemented proper API key masking (shows ••••, only sends new value on change)
+- All loading states, error handling, and toast notifications in place
+- Amber/gold accent distinguishes admin section visually
+- Framer-motion entry animations on new cards
+---
+Task ID: openrouter-admin-panel
+Agent: Main Agent + Sub-agent
+Task: Fix AI Agent chat, add OpenRouter API support, add Super Admin platform management
+
+Work Log:
+- **Bug Fix**: chatbots-view.tsx `chatWithAgent()` called `/api/ai/chat` (SSE stream) but tried `res.json()` — rewrote to properly read SSE stream with ReadableStream reader
+- **Schema**: Added `PlatformSetting` model (key/value with unique key) to prisma/schema.prisma, pushed to DB
+- **Backend API**: Created `/api/admin/settings` (GET/PUT) — owner/admin only, supports 12 setting keys, masks API key in GET response
+- **Platform Settings Lib**: Created `src/lib/platform-settings.ts` with in-memory cache (60s TTL), `getPlatformSetting()`, `isOpenRouterEnabled()` helpers
+- **AI Chat Route**: Rewrote `/api/ai/chat/route.ts` — added OpenRouter support (fetch to openrouter.ai API), expanded SUPPORTED_MODELS list (added claude-sonnet-4, gemini-2.5-flash/pro, llama-4-maverick), removed unused SSE transform code, uses platform settings for default model
+- **Widget Chat Route**: Updated `/api/widget/[id]/chat/route.ts` — same OpenRouter fallback when configured
+- **Settings UI**: Added two new cards to settings-view.tsx:
+  1. AI Configuration (visible to all users) — shows current provider, admin can switch
+  2. Platform Administration (owner/admin only) — AI Provider, Registration, Rate Limiting, Branding, Maintenance Mode
+- **Role Fix**: Admin panel uses `memberRole` (workspace role) instead of `user.role` (global) for access control
+
+Stage Summary:
+- AI Agent chat now works correctly (SSE stream properly read)
+- OpenRouter fully integrated — admin configures API key in Settings, both /api/ai/chat and widget chat use it
+- Super Admin panel with 5 configuration subsections in Settings
+- All changes verified in browser — no errors

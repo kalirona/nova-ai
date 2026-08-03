@@ -298,6 +298,14 @@ model AuditLog {
   @@index([createdAt])
 }
 
+model PlatformSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String   @default("")
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
 model WidgetConversation {
   id              String   @id @default(cuid())
   visitorId       String   // fingerprint from localStorage

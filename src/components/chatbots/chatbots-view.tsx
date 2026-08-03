@@ -164,8 +164,33 @@ export function ChatbotsView() {
           model: tryAgent.model,
         }),
       });
-      const data = await res.json();
-      setTryChatMessages((prev) => [...prev, { role: 'assistant', content: data.content || JSON.stringify(data) }]);
+      // Read SSE stream — accumulate content chunks
+      let fullContent = '';
+      if (res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+              try {
+                const parsed = JSON.parse(line.slice(6));
+                if (parsed.error) {
+                  fullContent = parsed.message || 'An error occurred';
+                  break;
+                }
+                if (parsed.content) fullContent += parsed.content;
+              } catch { /* skip malformed */ }
+            }
+          }
+        }
+      }
+      setTryChatMessages((prev) => [...prev, { role: 'assistant', content: fullContent || 'No response received.' }]);
     } catch {
       setTryChatMessages((prev) => [...prev, { role: 'assistant', content: 'Failed to get response.' }]);
     } finally { setTryChatting(false); }

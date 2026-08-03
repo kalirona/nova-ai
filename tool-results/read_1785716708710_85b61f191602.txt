@@ -1,0 +1,577 @@
+     1→'use client';
+     2→import { authHeaders } from '@/hooks/use-auth-headers';
+     3→
+     4→import { useEffect, useState, useCallback } from 'react';
+     5→import { useAppStore } from '@/lib/store';
+     6→import { Button } from '@/components/ui/button';
+     7→import { Input } from '@/components/ui/input';
+     8→import { Label } from '@/components/ui/label';
+     9→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+    10→import { Separator } from '@/components/ui/separator';
+    11→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    12→import { Badge } from '@/components/ui/badge';
+    13→import { toast } from 'sonner';
+    14→import { useTheme } from 'next-themes';
+    15→import {
+    16→  User, Palette, Shield, Bell, Camera, Download, Trash2,
+    17→  Keyboard, Languages, Save, Moon, Sun, AlertTriangle, Link2,
+    18→} from 'lucide-react';
+    19→import {
+    20→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    21→} from '@/components/ui/select';
+    22→import { Switch } from '@/components/ui/switch';
+    23→import {
+    24→  AlertDialog,
+    25→  AlertDialogAction,
+    26→  AlertDialogCancel,
+    27→  AlertDialogContent,
+    28→  AlertDialogDescription,
+    29→  AlertDialogFooter,
+    30→  AlertDialogHeader,
+    31→  AlertDialogTitle,
+    32→  AlertDialogTrigger,
+    33→} from '@/components/ui/alert-dialog';
+    34→
+    35→const LANGUAGES = [
+    36→  { value: 'en', label: 'English' },
+    37→  { value: 'es', label: 'Spanish' },
+    38→  { value: 'fr', label: 'French' },
+    39→  { value: 'de', label: 'German' },
+    40→  { value: 'ja', label: 'Japanese' },
+    41→  { value: 'zh', label: 'Chinese' },
+    42→];
+    43→
+    44→const KEYBOARD_SHORTCUTS = [
+    45→  { keys: '⌘K', description: 'Command Palette' },
+    46→  { keys: '⌘N', description: 'New Chat' },
+    47→  { keys: '⌘B', description: 'Toggle Sidebar' },
+    48→];
+    49→
+    50→export function SettingsView() {
+    51→  const { user, setUser, workspace, setView, setWorkspace } = useAppStore();
+    52→  const { theme, setTheme } = useTheme();
+    53→  const [name, setName] = useState(user?.name || '');
+    54→  const [saving, setSaving] = useState(false);
+    55→  const [notifications, setNotifications] = useState(true);
+    56→  const [autoSave, setAutoSave] = useState(true);
+    57→  const [language, setLanguage] = useState('en');
+    58→  const [deleting, setDeleting] = useState(false);
+    59→  const [exporting, setExporting] = useState(false);
+    60→  const [emailNotifs, setEmailNotifs] = useState(true);
+    61→  const [pushNotifs, setPushNotifs] = useState(false);
+    62→  const [weeklyDigest, setWeeklyDigest] = useState(false);
+    63→  const [marketingEmails, setMarketingEmails] = useState(false);
+    64→  const [resetting, setResetting] = useState(false);
+    65→
+    66→  // Profile completion calculation
+    67→  const profileCompletion = (() => {
+    68→    let score = 0;
+    69→    if (name.trim()) score += 25;
+    70→    if (user?.email) score += 25;
+    71→    if (user?.avatar) score += 25;
+    72→    if (workspace?.name) score += 25;
+    73→    return score;
+    74→  })();
+    75→
+    76→  const MAX_NAME_LENGTH = 50;
+    77→  const nameCharCount = name.length;
+    78→  const nameOverLimit = nameCharCount > MAX_NAME_LENGTH;
+    79→
+    80→  const save = useCallback(async () => {
+    81→    if (nameOverLimit) {
+    82→      toast.error('Display name exceeds 50 characters');
+    83→      return;
+    84→    }
+    85→    setSaving(true);
+    86→    try {
+    87→      const res = await fetch('/api/settings', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ name }) });
+    88→      if (res.ok) {
+    89→        const updated = await res.json();
+    90→        setUser({ ...user!, name: updated.name });
+    91→        toast.success('Profile updated!');
+    92→      }
+    93→    } catch { toast.error('Failed to save'); } finally { setSaving(false); }
+    94→  }, [name, nameOverLimit, user, setUser]);
+    95→
+    96→  // Auto-save when autoSave is on and name changes
+    97→  useEffect(() => {
+    98→    if (autoSave && user && name !== user.name && name.length > 0 && name.length <= MAX_NAME_LENGTH) {
+    99→      const timer = setTimeout(() => {
+   100→        save();
+   101→      }, 1500);
+   102→      return () => clearTimeout(timer);
+   103→    }
+   104→  }, [name, autoSave, user, save]);
+   105→
+   106→  const handleExportData = async () => {
+   107→    setExporting(true);
+   108→    try {
+   109→      const res = await fetch('/api/user/export', { headers: authHeaders() });
+   110→      if (res.ok) {
+   111→        const data = await res.json();
+   112→        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+   113→        const url = URL.createObjectURL(blob);
+   114→        const a = document.createElement('a');
+   115→        a.href = url;
+   116→        a.download = 'bh-data-export.json';
+   117→        document.body.appendChild(a);
+   118→        a.click();
+   119→        document.body.removeChild(a);
+   120→        URL.revokeObjectURL(url);
+   121→        toast.success('Data exported successfully!');
+   122→      } else {
+   123→        toast.error('Failed to export data');
+   124→      }
+   125→    } catch {
+   126→      toast.error('Failed to export data');
+   127→    } finally {
+   128→      setExporting(false);
+   129→    }
+   130→  };
+   131→
+   132→  const handleDeleteAccount = async () => {
+   133→    setDeleting(true);
+   134→    try {
+   135→      const res = await fetch('/api/user/delete', { method: 'DELETE', headers: authHeaders() });
+   136→      if (res.ok) {
+   137→        localStorage.removeItem('bh_token');
+   138→        setUser(null);
+   139→        setWorkspace(null);
+   140→        setView('auth');
+   141→        toast.success('Account deleted');
+   142→      } else {
+   143→        toast.error('Failed to delete account');
+   144→      }
+   145→    } catch {
+   146→      toast.error('Failed to delete account');
+   147→    } finally {
+   148→      setDeleting(false);
+   149→    }
+   150→  };
+   151→
+   152→  const handleAvatarUpload = () => {
+   153→    toast.info('Avatar upload coming soon!');
+   154→  };
+   155→
+   156→  return (
+   157→    <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   158→      <div className="max-w-2xl mx-auto space-y-6">
+   159→        <h2 className="text-xl font-bold">Settings</h2>
+   160→
+   161→        {/* Profile Completion Card */}
+   162→        <div className="border border-border/50 rounded-xl p-4 mb-6">
+   163→          <div className="flex items-center gap-4">
+   164→            <div className="relative w-16 h-16 shrink-0">
+   165→              <svg className="w-16 h-16" viewBox="0 0 36 36">
+   166→                <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3" className="text-muted" />
+   167→                <circle
+   168→                  cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3"
+   169→                  strokeDasharray="100 100"
+   170→                  strokeDashoffset={`${100 - profileCompletion}`}
+   171→                  className="text-bh"
+   172→                  transform="rotate(-90 18 18)"
+   173→                />
+   174→              </svg>
+   175→              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
+   176→            </div>
+   177→            <div>
+   178→              <p className="text-sm font-semibold">Profile Completion</p>
+   179→              <p className="text-sm font-semibold text-bh">{profileCompletion}%</p>
+   180→              <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
+   181→            </div>
+   182→          </div>
+   183→        </div>
+   184→
+   185→        {/* Profile Card */}
+   186→        <Card className="border-border/50">
+   187→          <CardHeader className="pb-4">
+   188→            <CardTitle className="text-sm flex items-center gap-2">
+   189→              <User className="w-4 h-4" />Profile
+   190→            </CardTitle>
+   191→          </CardHeader>
+   192→          <CardContent className="space-y-4">
+   193→            {/* Profile Completion Indicator */}
+   194→            <div className="flex items-center gap-4">
+   195→              <div className="relative w-16 h-16 shrink-0">
+   196→                <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+   197→                  <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/30" />
+   198→                  <circle
+   199→                    cx="32" cy="32" r="28" fill="none" strokeWidth="4" strokeLinecap="round"
+   200→                    stroke="var(--bh)"
+   201→                    strokeDasharray={`${2 * Math.PI * 28}`}
+   202→                    strokeDashoffset={`${2 * Math.PI * 28 * (1 - profileCompletion / 100)}`}
+   203→                    className="transition-all duration-500"
+   204→                  />
+   205→                </svg>
+   206→                <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
+   207→              </div>
+   208→              <div>
+   209→                <p className="text-sm font-medium">Profile Completion</p>
+   210→                <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
+   211→              </div>
+   212→            </div>
+   213→            <Separator />
+   214→            {/* Avatar with camera overlay */}
+   215→            <div className="flex items-center gap-4">
+   216→              <button
+   217→                onClick={handleAvatarUpload}
+   218→                className="relative group cursor-pointer"
+   219→                aria-label="Change avatar"
+   220→              >
+   221→                <Avatar className="w-16 h-16">
+   222→                  <AvatarFallback className="text-lg bg-bh/10 text-bh font-medium">
+   223→                    {user?.name?.slice(0, 2)?.toUpperCase() || 'U'}
+   224→                  </AvatarFallback>
+   225→                </Avatar>
+   226→                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+   227→                  <Camera className="w-5 h-5 text-white" />
+   228→                </div>
+   229→              </button>
+   230→              <div className="flex-1">
+   231→                <p className="font-medium">{user?.name}</p>
+   232→                <p className="text-sm text-muted-foreground">{user?.email}</p>
+   233→                <Badge variant="outline" className="text-[10px] mt-1 capitalize">{user?.role || 'member'}</Badge>
+   234→              </div>
+   235→            </div>
+   236→            <Separator />
+   237→
+   238→            {/* Display Name with character count */}
+   239→            <div className="space-y-2">
+   240→              <div className="flex items-center justify-between">
+   241→                <Label htmlFor="displayName">Display Name</Label>
+   242→                <span className={`text-[11px] ${nameOverLimit ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
+   243→                  {nameCharCount}/{MAX_NAME_LENGTH}
+   244→                </span>
+   245→              </div>
+   246→              <Input
+   247→                id="displayName"
+   248→                value={name}
+   249→                onChange={(e) => {
+   250→                  if (e.target.value.length <= MAX_NAME_LENGTH) {
+   251→                    setName(e.target.value);
+   252→                  }
+   253→                }}
+   254→                maxLength={MAX_NAME_LENGTH}
+   255→                className={nameOverLimit ? 'border-destructive focus-visible:ring-destructive' : ''}
+   256→              />
+   257→            </div>
+   258→
+   259→            {/* Email (disabled) */}
+   260→            <div className="space-y-2">
+   261→              <Label>Email</Label>
+   262→              <Input value={user?.email || ''} disabled />
+   263→            </div>
+   264→
+   265→            {/* Language Selector */}
+   266→            <div className="space-y-2">
+   267→              <Label className="flex items-center gap-1.5">
+   268→                <Languages className="w-3.5 h-3.5" />
+   269→                Language
+   270→              </Label>
+   271→              <Select value={language} onValueChange={setLanguage}>
+   272→                <SelectTrigger className="w-48">
+   273→                  <SelectValue />
+   274→                </SelectTrigger>
+   275→                <SelectContent>
+   276→                  {LANGUAGES.map((lang) => (
+   277→                    <SelectItem key={lang.value} value={lang.value}>
+   278→                      {lang.label}
+   279→                    </SelectItem>
+   280→                  ))}
+   281→                </SelectContent>
+   282→              </Select>
+   283→            </div>
+   284→
+   285→            {/* Auto-save toggle */}
+   286→            <div className="flex items-center justify-between py-2">
+   287→              <div>
+   288→                <p className="text-sm font-medium">Auto-save</p>
+   289→                <p className="text-xs text-muted-foreground">Automatically save changes as you type</p>
+   290→              </div>
+   291→              <Switch checked={autoSave} onCheckedChange={setAutoSave} />
+   292→            </div>
+   293→
+   294→            {/* Save button (hidden when auto-save is on) */}
+   295→            {!autoSave && (
+   296→              <Button onClick={save} disabled={saving || nameOverLimit} className="bg-bh hover:bg-bh/90 text-bh-foreground">
+   297→                {saving ? 'Saving...' : 'Save Changes'}
+   298→              </Button>
+   299→            )}
+   300→            {autoSave && (
+   301→              <p className="text-xs text-muted-foreground flex items-center gap-1">
+   302→                <Save className="w-3 h-3" />
+   303→                Changes are saved automatically
+   304→              </p>
+   305→            )}
+   306→          </CardContent>
+   307→        </Card>
+   308→
+   309→        {/* Appearance Card */}
+   310→        <Card className="border-border/50">
+   311→          <CardHeader className="pb-4">
+   312→            <CardTitle className="text-sm flex items-center gap-2">
+   313→              <Palette className="w-4 h-4" />Appearance
+   314→            </CardTitle>
+   315→          </CardHeader>
+   316→          <CardContent>
+   317→            <div className="space-y-2">
+   318→              <Label>Theme</Label>
+   319→              <Select value={theme} onValueChange={setTheme}>
+   320→                <SelectTrigger className="w-48">
+   321→                  <SelectValue />
+   322→                </SelectTrigger>
+   323→                <SelectContent>
+   324→                  <SelectItem value="light">Light</SelectItem>
+   325→                  <SelectItem value="dark">Dark</SelectItem>
+   326→                  <SelectItem value="system">System</SelectItem>
+   327→                </SelectContent>
+   328→              </Select>
+   329→            </div>
+   330→          </CardContent>
+   331→        </Card>
+   332→
+   333→        {/* Notification Preferences Card */}
+   334→        <Card className="border-border/50">
+   335→          <CardHeader className="pb-4">
+   336→            <CardTitle className="text-sm flex items-center gap-2">
+   337→              <Bell className="w-4 h-4" />Notification Preferences
+   338→            </CardTitle>
+   339→            <CardDescription className="text-xs">Choose how you want to be notified</CardDescription>
+   340→          </CardHeader>
+   341→          <CardContent className="space-y-4">
+   342→            <div className="flex items-center justify-between">
+   343→              <div>
+   344→                <p className="text-sm font-medium">Email Notifications</p>
+   345→                <p className="text-xs text-muted-foreground">Receive important updates via email</p>
+   346→              </div>
+   347→              <Switch checked={emailNotifs} onCheckedChange={setEmailNotifs} />
+   348→            </div>
+   349→            <div className="flex items-center justify-between">
+   350→              <div>
+   351→                <p className="text-sm font-medium">Push Notifications</p>
+   352→                <p className="text-xs text-muted-foreground">Get real-time browser notifications</p>
+   353→              </div>
+   354→              <Switch checked={pushNotifs} onCheckedChange={setPushNotifs} />
+   355→            </div>
+   356→            <div className="flex items-center justify-between">
+   357→              <div>
+   358→                <p className="text-sm font-medium">Weekly Digest</p>
+   359→                <p className="text-xs text-muted-foreground">Receive a weekly summary of your activity</p>
+   360→              </div>
+   361→              <Switch checked={weeklyDigest} onCheckedChange={setWeeklyDigest} />
+   362→            </div>
+   363→            <div className="flex items-center justify-between">
+   364→              <div>
+   365→                <p className="text-sm font-medium">Marketing Emails</p>
+   366→                <p className="text-xs text-muted-foreground">Stay updated on new features and offers</p>
+   367→              </div>
+   368→              <Switch checked={marketingEmails} onCheckedChange={setMarketingEmails} />
+   369→            </div>
+   370→          </CardContent>
+   371→        </Card>
+   372→
+   373→        {/* Keyboard Shortcuts Card */}
+   374→        <Card className="border-border/50">
+   375→          <CardHeader className="pb-4">
+   376→            <CardTitle className="text-sm flex items-center gap-2">
+   377→              <Keyboard className="w-4 h-4" />Keyboard Shortcuts
+   378→            </CardTitle>
+   379→            <CardDescription className="text-xs">Quick actions to navigate faster</CardDescription>
+   380→          </CardHeader>
+   381→          <CardContent>
+   382→            <div className="space-y-2">
+   383→              {KEYBOARD_SHORTCUTS.map((shortcut) => (
+   384→                <div key={shortcut.keys} className="flex items-center justify-between py-1.5">
+   385→                  <span className="text-sm text-muted-foreground">{shortcut.description}</span>
+   386→                  <kbd className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md border border-border bg-muted/50 text-[11px] font-mono font-medium text-foreground">
+   387→                    {shortcut.keys}
+   388→                  </kbd>
+   389→                </div>
+   390→              ))}
+   391→            </div>
+   392→          </CardContent>
+   393→        </Card>
+   394→
+   395→        {/* Workspace Card */}
+   396→        <Card className="border-border/50">
+   397→          <CardHeader className="pb-4">
+   398→            <CardTitle className="text-sm flex items-center gap-2">
+   399→              <Shield className="w-4 h-4" />Workspace
+   400→            </CardTitle>
+   401→          </CardHeader>
+   402→          <CardContent className="space-y-3">
+   403→            <div className="flex justify-between"><span className="text-sm">Workspace</span><span className="text-sm text-muted-foreground">{workspace?.name}</span></div>
+   404→            <div className="flex justify-between"><span className="text-sm">Plan</span><Badge variant="outline" className="capitalize">{workspace?.plan || 'free'}</Badge></div>
+   405→            <div className="flex justify-between"><span className="text-sm">Member since</span><span className="text-sm text-muted-foreground">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</span></div>
+   406→            <Separator />
+   407→            <div className="flex items-center justify-between pt-1">
+   408→              <span className="text-sm text-muted-foreground">Export all your data</span>
+   409→              <Button variant="outline" size="sm" className="text-xs" onClick={() => toast.success('Data export started. Check your email.')}>
+   410→                <Download className="w-3.5 h-3.5 mr-1.5" />
+   411→                Export All Data
+   412→              </Button>
+   413→            </div>
+   414→          </CardContent>
+   415→        </Card>
+   416→
+   417→        {/* Connected Accounts Card */}
+   418→        <Card className="border-border/50">
+   419→          <CardHeader className="pb-4">
+   420→            <CardTitle className="text-sm flex items-center gap-2">
+   421→              <Link2 className="w-4 h-4" />Connected Accounts
+   422→            </CardTitle>
+   423→            <CardDescription className="text-xs">Manage your third-party integrations</CardDescription>
+   424→          </CardHeader>
+   425→          <CardContent className="space-y-3">
+   426→            {/* Google */}
+   427→            <div className="flex items-center justify-between">
+   428→              <div className="flex items-center gap-3">
+   429→                <svg className="w-5 h-5" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+   430→                <span className="text-sm font-medium">Google</span>
+   431→              </div>
+   432→              <Button
+   433→                variant="outline" size="sm"
+   434→                onClick={() => toast.info('Coming soon!')}
+   435→                className="text-xs"
+   436→              >
+   437→                Connect
+   438→              </Button>
+   439→            </div>
+   440→            <Separator />
+   441→            {/* GitHub */}
+   442→            <div className="flex items-center justify-between">
+   443→              <div className="flex items-center gap-3">
+   444→                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+   445→                <span className="text-sm font-medium">GitHub</span>
+   446→              </div>
+   447→              <Button
+   448→                variant="outline" size="sm"
+   449→                onClick={() => toast.info('Coming soon!')}
+   450→                className="text-xs"
+   451→              >
+   452→                Connect
+   453→              </Button>
+   454→            </div>
+   455→            <Separator />
+   456→            {/* Slack */}
+   457→            <div className="flex items-center justify-between">
+   458→              <div className="flex items-center gap-3">
+   459→                <svg className="w-5 h-5" viewBox="0 0 24 24"><path fill="#E01E5A" d="M5.042 15.165a2.528 2.528 0 01-2.52 2.523A2.528 2.528 0 010 15.165a2.527 2.527 0 012.522-2.52h2.52v2.52zm1.271 0a2.527 2.527 0 012.521-2.52 2.527 2.527 0 012.521 2.52v6.313A2.528 2.528 0 018.834 24a2.528 2.528 0 01-2.521-2.522v-6.313z"/><path fill="#36C5F0" d="M8.834 5.042a2.528 2.528 0 01-2.521-2.52A2.528 2.528 0 018.834 0a2.528 2.528 0 012.521 2.522v2.52H8.834zm0 1.271a2.528 2.528 0 012.521 2.521 2.528 2.528 0 01-2.521 2.521H2.522A2.528 2.528 0 010 8.834a2.528 2.528 0 012.522-2.521h6.312z"/><path fill="#2EB67D" d="M18.956 8.834a2.528 2.528 0 012.522-2.521A2.528 2.528 0 0124 8.834a2.528 2.528 0 01-2.522 2.521h-2.522V8.834zm-1.27 0a2.528 2.528 0 01-2.522 2.521 2.528 2.528 0 01-2.522-2.521V2.522A2.528 2.528 0 0115.164 0a2.528 2.528 0 012.522 2.522v6.312z"/><path fill="#ECB22E" d="M15.164 18.956a2.528 2.528 0 012.522 2.522A2.528 2.528 0 0115.164 24a2.528 2.528 0 01-2.522-2.522v-2.522h2.522zm0-1.27a2.528 2.528 0 01-2.522-2.522 2.528 2.528 0 012.522-2.522h6.313A2.528 2.528 0 0124 15.164a2.528 2.528 0 01-2.523 2.522h-6.313z"/></svg>
+   460→                <span className="text-sm font-medium">Slack</span>
+   461→              </div>
+   462→              <Button
+   463→                variant="outline" size="sm"
+   464→                onClick={() => toast.info('Coming soon!')}
+   465→                className="text-xs"
+   466→              >
+   467→                Connect
+   468→              </Button>
+   469→            </div>
+   470→          </CardContent>
+   471→        </Card>
+   472→
+   473→        {/* Danger Zone Card */}
+   474→        <Card className="border-destructive/30 bg-destructive/[0.02]">
+   475→          <CardHeader className="pb-4">
+   476→            <CardTitle className="text-sm flex items-center gap-2 text-destructive">
+   477→              <AlertTriangle className="w-4 h-4" />Danger Zone
+   478→            </CardTitle>
+   479→            <CardDescription className="text-xs">
+   480→              Irreversible and destructive actions
+   481→            </CardDescription>
+   482→          </CardHeader>
+   483→          <CardContent className="space-y-4">
+   484→            {/* Export Data */}
+   485→            <div className="flex items-center justify-between">
+   486→              <div>
+   487→                <p className="text-sm font-medium">Export Data</p>
+   488→                <p className="text-xs text-muted-foreground">Download all your data as a JSON file</p>
+   489→              </div>
+   490→              <Button
+   491→                variant="outline"
+   492→                size="sm"
+   493→                className="text-xs"
+   494→                onClick={handleExportData}
+   495→                disabled={exporting}
+   496→              >
+   497→                {exporting ? (
+   498→                  <>
+   499→                    <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin mr-1.5" />
+   500→                    Exporting...
+   501→                  </>
+   502→                ) : (
+   503→                  <>
+   504→                    <Download className="w-3.5 h-3.5 mr-1.5" />
+   505→                    Export
+   506→                  </>
+   507→                )}
+   508→              </Button>
+   509→            </div>
+   510→
+   511→            <Separator className="bg-destructive/20" />
+   512→
+   513→            {/* Reset All Data */}
+   514→            <div className="flex items-center justify-between">
+   515→              <div>
+   516→                <p className="text-sm font-medium text-destructive">Reset All Data</p>
+   517→                <p className="text-xs text-muted-foreground">This will reset your account to its initial state.</p>
+   518→              </div>
+   519→              <Button
+   520→                variant="outline"
+   521→                size="sm"
+   522→                className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10"
+   523→                onClick={() => { toast.info('Coming soon!'); }}
+   524→                disabled={resetting}
+   525→              >
+   526→                Reset
+   527→              </Button>
+   528→            </div>
+   529→
+   530→            <Separator className="bg-destructive/20" />
+   531→
+   532→            {/* Delete Account */}
+   533→            <div className="flex items-center justify-between">
+   534→              <div>
+   535→                <p className="text-sm font-medium text-destructive">Delete Account</p>
+   536→                <p className="text-xs text-muted-foreground">Permanently delete your account and all data</p>
+   537→              </div>
+   538→              <AlertDialog>
+   539→                <AlertDialogTrigger asChild>
+   540→                  <Button
+   541→                    variant="destructive"
+   542→                    size="sm"
+   543→                    className="text-xs"
+   544→                    disabled={deleting}
+   545→                  >
+   546→                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+   547→                    Delete
+   548→                  </Button>
+   549→                </AlertDialogTrigger>
+   550→                <AlertDialogContent>
+   551→                  <AlertDialogHeader>
+   552→                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+   553→                    <AlertDialogDescription>
+   554→                      This action cannot be undone. This will permanently delete your account
+   555→                      and remove all your data from our servers — including projects, chats,
+   556→                      documents, images, and any other content you&apos;ve created.
+   557→                    </AlertDialogDescription>
+   558→                  </AlertDialogHeader>
+   559→                  <AlertDialogFooter>
+   560→                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+   561→                    <AlertDialogAction
+   562→                      onClick={handleDeleteAccount}
+   563→                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+   564→                    >
+   565→                      {deleting ? 'Deleting...' : 'Yes, delete my account'}
+   566→                    </AlertDialogAction>
+   567→                  </AlertDialogFooter>
+   568→                </AlertDialogContent>
+   569→              </AlertDialog>
+   570→            </div>
+   571→          </CardContent>
+   572→        </Card>
+   573→      </div>
+   574→    </div>
+   575→  );
+   576→}
+   577→

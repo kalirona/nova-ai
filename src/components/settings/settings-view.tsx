@@ -15,6 +15,7 @@ import { useTheme } from 'next-themes';
 import {
   User, Palette, Shield, Bell, Camera, Download, Trash2,
   Keyboard, Languages, Save, Moon, Sun, AlertTriangle, Link2,
+  ShieldCheck, ExternalLink, Loader2, Cpu, Globe, Gauge, Paintbrush, Wrench,
 } from 'lucide-react';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -31,6 +32,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { motion } from 'framer-motion';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -47,8 +49,13 @@ const KEYBOARD_SHORTCUTS = [
   { keys: '⌘B', description: 'Toggle Sidebar' },
 ];
 
+const cardVariant = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
+};
+
 export function SettingsView() {
-  const { user, setUser, workspace, setView, setWorkspace } = useAppStore();
+  const { user, setUser, workspace, setView, setWorkspace, memberRole } = useAppStore();
   const { theme, setTheme } = useTheme();
   const [name, setName] = useState(user?.name || '');
   const [saving, setSaving] = useState(false);
@@ -63,6 +70,18 @@ export function SettingsView() {
   const [marketingEmails, setMarketingEmails] = useState(false);
   const [resetting, setResetting] = useState(false);
 
+  // AI Configuration state (visible to all users)
+  const [aiProvider, setAiProvider] = useState<string>('zai_sdk');
+  const [aiConfigLoading, setAiConfigLoading] = useState(true);
+
+  // Admin settings state (visible to owner/admin only — uses workspace member role)
+  const isAdmin = memberRole === 'owner' || memberRole === 'admin';
+  const [adminSettings, setAdminSettings] = useState<Record<string, string>>({});
+  const [adminSettingsLoading, setAdminSettingsLoading] = useState(false);
+  const [adminSaving, setAdminSaving] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiKeyDirty, setApiKeyDirty] = useState(false);
+
   // Profile completion calculation
   const profileCompletion = (() => {
     let score = 0;
@@ -76,6 +95,59 @@ export function SettingsView() {
   const MAX_NAME_LENGTH = 50;
   const nameCharCount = name.length;
   const nameOverLimit = nameCharCount > MAX_NAME_LENGTH;
+
+  // Fetch AI provider config (visible to all)
+  useEffect(() => {
+    const fetchAiConfig = async () => {
+      setAiConfigLoading(true);
+      try {
+        const res = await fetch('/api/admin/settings', { headers: authHeaders() });
+        if (res.ok) {
+          const data = await res.json();
+          setAiProvider(data.ai_provider || 'zai_sdk');
+          if (isAdmin) {
+            setAdminSettings(data);
+            // Show masked API key if present
+            if (data.openrouter_api_key) {
+              setApiKeyInput(data.openrouter_api_key);
+            }
+          }
+        } else {
+          // Non-admins get 403, show default
+          setAiProvider('zai_sdk');
+        }
+      } catch {
+        setAiProvider('zai_sdk');
+      } finally {
+        setAiConfigLoading(false);
+      }
+    };
+    fetchAiConfig();
+  }, []);
+
+  // Fetch admin settings separately for admin users
+  useEffect(() => {
+    if (!isAdmin) return;
+    const fetchAdminSettings = async () => {
+      setAdminSettingsLoading(true);
+      try {
+        const res = await fetch('/api/admin/settings', { headers: authHeaders() });
+        if (res.ok) {
+          const data = await res.json();
+          setAdminSettings(data);
+          if (data.openrouter_api_key) {
+            setApiKeyInput(data.openrouter_api_key);
+          }
+          setApiKeyDirty(false);
+        }
+      } catch {
+        // silently fail
+      } finally {
+        setAdminSettingsLoading(false);
+      }
+    };
+    fetchAdminSettings();
+  }, [isAdmin]);
 
   const save = useCallback(async () => {
     if (nameOverLimit) {
@@ -102,6 +174,59 @@ export function SettingsView() {
       return () => clearTimeout(timer);
     }
   }, [name, autoSave, user, save]);
+
+  const saveAdminSettings = useCallback(async (settings: Record<string, string>) => {
+    setAdminSaving(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings),
+      });
+      if (res.ok) {
+        toast.success('Platform settings saved successfully');
+        // Refresh settings
+        const getRes = await fetch('/api/admin/settings', { headers: authHeaders() });
+        if (getRes.ok) {
+          const data = await getRes.json();
+          setAdminSettings(data);
+          setAiProvider(data.ai_provider || 'zai_sdk');
+          if (data.openrouter_api_key) {
+            setApiKeyInput(data.openrouter_api_key);
+          }
+          setApiKeyDirty(false);
+        }
+      } else {
+        toast.error('Failed to save platform settings');
+      }
+    } catch {
+      toast.error('Failed to save platform settings');
+    } finally {
+      setAdminSaving(false);
+    }
+  }, [authHeaders]);
+
+  const handleAdminFieldChange = (key: string, value: string) => {
+    setAdminSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleAdminToggle = (key: string) => {
+    setAdminSettings((prev) => ({
+      ...prev,
+      [key]: prev[key] === 'true' ? 'false' : 'true',
+    }));
+  };
+
+  const handleAdminSave = () => {
+    const payload: Record<string, string> = { ...adminSettings };
+    // Only send API key if user typed a new value (not the masked one)
+    if (apiKeyDirty && apiKeyInput) {
+      payload.openrouter_api_key = apiKeyInput;
+    } else {
+      delete payload.openrouter_api_key;
+    }
+    saveAdminSettings(payload);
+  };
 
   const handleExportData = async () => {
     setExporting(true);
@@ -469,6 +594,304 @@ export function SettingsView() {
             </div>
           </CardContent>
         </Card>
+
+        {/* AI Configuration Card — visible to ALL users */}
+        <motion.div variants={cardVariant} initial="hidden" animate="visible">
+          <Card className="border-border/50">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Shield className="w-4 h-4" />AI Configuration
+              </CardTitle>
+              <CardDescription className="text-xs">Current AI provider and configuration</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {aiConfigLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading AI configuration...
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">Current Provider</p>
+                      <p className="text-xs text-muted-foreground">
+                        {aiProvider === 'openrouter' ? 'OpenRouter' : 'Built-in AI (Default)'}
+                      </p>
+                    </div>
+                    <Badge variant={aiProvider === 'openrouter' ? 'default' : 'outline'} className="text-xs">
+                      {aiProvider === 'openrouter' ? 'OpenRouter' : 'Built-in AI'}
+                    </Badge>
+                  </div>
+
+                  {isAdmin ? (
+                    <>
+                      <Separator />
+                      <div className="space-y-2">
+                        <Label className="flex items-center gap-1.5">
+                          <Cpu className="w-3.5 h-3.5" />
+                          Switch Provider
+                        </Label>
+                        <Select
+                          value={adminSettings.ai_provider || 'zai_sdk'}
+                          onValueChange={(val) => handleAdminFieldChange('ai_provider', val)}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="zai_sdk">Built-in AI (ZAI SDK)</SelectItem>
+                            <SelectItem value="openrouter">OpenRouter</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </>
+                  ) : null}
+
+                  <Separator />
+                  <a
+                    href="https://openrouter.ai"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Learn more about OpenRouter and API keys
+                  </a>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        {/* Platform Administration Card — visible ONLY to owner/admin */}
+        {isAdmin && (
+          <motion.div variants={cardVariant} initial="hidden" animate="visible">
+            <Card className="border-amber-500/20 bg-amber-500/5">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-sm flex items-center gap-2 text-amber-700 dark:text-amber-400">
+                  <ShieldCheck className="w-4 h-4" />Platform Administration
+                </CardTitle>
+                <CardDescription className="text-xs">Manage platform-wide settings and configuration</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                {adminSettingsLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading platform settings...
+                  </div>
+                ) : (
+                  <>
+                    {/* a. AI Provider Section */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Cpu className="w-3.5 h-3.5" />
+                        AI Provider
+                      </h4>
+                      <div className="space-y-2">
+                        <Label>Provider</Label>
+                        <Select
+                          value={adminSettings.ai_provider || 'zai_sdk'}
+                          onValueChange={(val) => handleAdminFieldChange('ai_provider', val)}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="zai_sdk">Built-in AI (ZAI SDK)</SelectItem>
+                            <SelectItem value="openrouter">OpenRouter</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {(adminSettings.ai_provider || 'zai_sdk') === 'openrouter' && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="space-y-3 pl-0"
+                        >
+                          <div className="space-y-2">
+                            <Label htmlFor="openrouter_api_key">API Key</Label>
+                            <Input
+                              id="openrouter_api_key"
+                              type="password"
+                              placeholder="sk-or-..."
+                              value={apiKeyDirty ? apiKeyInput : ''}
+                              onChange={(e) => {
+                                setApiKeyInput(e.target.value);
+                                setApiKeyDirty(true);
+                              }}
+                            />
+                            {!apiKeyDirty && adminSettings.openrouter_api_key && (
+                              <p className="text-[11px] text-muted-foreground">
+                                Key configured: ••••{adminSettings.openrouter_api_key.slice(-4)}
+                              </p>
+                            )}
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="openrouter_site_url">Site URL</Label>
+                            <Input
+                              id="openrouter_site_url"
+                              placeholder="https://yourapp.com"
+                              value={adminSettings.openrouter_site_url || ''}
+                              onChange={(e) => handleAdminFieldChange('openrouter_site_url', e.target.value)}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="openrouter_site_name">Site Name</Label>
+                            <Input
+                              id="openrouter_site_name"
+                              placeholder="My App"
+                              value={adminSettings.openrouter_site_name || ''}
+                              onChange={(e) => handleAdminFieldChange('openrouter_site_name', e.target.value)}
+                            />
+                          </div>
+                        </motion.div>
+                      )}
+                    </div>
+
+                    <Separator />
+
+                    {/* b. Registration & Access Section */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5" />
+                        Registration & Access
+                      </h4>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium">Allow new registrations</p>
+                          <p className="text-xs text-muted-foreground">Let new users sign up for the platform</p>
+                        </div>
+                        <Switch
+                          checked={adminSettings.registration_enabled === 'true'}
+                          onCheckedChange={() => handleAdminToggle('registration_enabled')}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="credits_per_signup">Credits per signup</Label>
+                        <Input
+                          id="credits_per_signup"
+                          type="number"
+                          placeholder="100"
+                          value={adminSettings.credits_per_signup || ''}
+                          onChange={(e) => handleAdminFieldChange('credits_per_signup', e.target.value)}
+                          className="w-32"
+                        />
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* c. Rate Limiting Section */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Gauge className="w-3.5 h-3.5" />
+                        Rate Limiting
+                      </h4>
+                      <div className="space-y-2">
+                        <Label htmlFor="rate_limit_chat">Chat rate limit (per min)</Label>
+                        <Input
+                          id="rate_limit_chat"
+                          type="number"
+                          placeholder="20"
+                          value={adminSettings.rate_limit_chat || ''}
+                          onChange={(e) => handleAdminFieldChange('rate_limit_chat', e.target.value)}
+                          className="w-32"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="rate_limit_widget">Widget rate limit (per min)</Label>
+                        <Input
+                          id="rate_limit_widget"
+                          type="number"
+                          placeholder="30"
+                          value={adminSettings.rate_limit_widget || ''}
+                          onChange={(e) => handleAdminFieldChange('rate_limit_widget', e.target.value)}
+                          className="w-32"
+                        />
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* d. Platform Branding Section */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Paintbrush className="w-3.5 h-3.5" />
+                        Platform Branding
+                      </h4>
+                      <div className="space-y-2">
+                        <Label htmlFor="platform_name">Platform name</Label>
+                        <Input
+                          id="platform_name"
+                          placeholder="My Platform"
+                          value={adminSettings.platform_name || ''}
+                          onChange={(e) => handleAdminFieldChange('platform_name', e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="platform_tagline">Tagline</Label>
+                        <Input
+                          id="platform_tagline"
+                          placeholder="Your AI-powered workspace"
+                          value={adminSettings.platform_tagline || ''}
+                          onChange={(e) => handleAdminFieldChange('platform_tagline', e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* e. Maintenance Mode Section */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Wrench className="w-3.5 h-3.5" />
+                        Maintenance Mode
+                      </h4>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium">Enable maintenance mode</p>
+                          <p className="text-xs text-muted-foreground">
+                            Temporarily disable access for non-admin users
+                          </p>
+                        </div>
+                        <Switch
+                          checked={adminSettings.maintenance_mode === 'true'}
+                          onCheckedChange={() => handleAdminToggle('maintenance_mode')}
+                        />
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Save Button */}
+                    <div className="flex justify-end pt-1">
+                      <Button
+                        onClick={handleAdminSave}
+                        disabled={adminSaving}
+                        className="bg-amber-600 hover:bg-amber-700 text-white"
+                      >
+                        {adminSaving ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-4 h-4 mr-2" />
+                            Save Platform Settings
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
 
         {/* Danger Zone Card */}
         <Card className="border-destructive/30 bg-destructive/[0.02]">

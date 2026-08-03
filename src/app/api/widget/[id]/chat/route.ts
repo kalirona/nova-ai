@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { isOpenRouterEnabled } from '@/lib/platform-settings';
 
 // Simple in-memory rate limiter for widget endpoints
 const widgetRateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -184,17 +185,42 @@ export async function POST(
       });
     }
 
-    // Call AI SDK (non-streaming for reliability)
-    const zai = await getZAI();
-    const result = await zai.chat.completions.create({
-      model: agent.model || 'openai/gpt-4o-mini',
-      messages: allMessages,
-      stream: false,
-      thinking: { type: 'disabled' },
-    });
+    // Call AI provider (OpenRouter or ZAI SDK)
+    const openrouter = await isOpenRouterEnabled();
+    let content = '';
+    const modelToUse = agent.model || 'openai/gpt-4o-mini';
 
-    // Extract content from response
-    const content = result?.choices?.[0]?.message?.content || result?.choices?.[0]?.delta?.content || '';
+    try {
+      if (openrouter.enabled) {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${openrouter.apiKey}`,
+        };
+        if (openrouter.siteUrl) headers['HTTP-Referer'] = openrouter.siteUrl;
+        if (openrouter.siteName) headers['X-Title'] = openrouter.siteName;
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model: modelToUse, messages: allMessages, stream: false }),
+        });
+        if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
+        const data = await res.json();
+        content = data?.choices?.[0]?.message?.content || '';
+      } else {
+        const zai = await getZAI();
+        const result = await zai.chat.completions.create({
+          model: modelToUse,
+          messages: allMessages,
+          stream: false,
+          thinking: { type: 'disabled' },
+        });
+        content = result?.choices?.[0]?.message?.content || result?.choices?.[0]?.delta?.content || '';
+      }
+    } catch (aiErr) {
+      console.error('Widget AI error:', aiErr);
+      return NextResponse.json({ error: 'Failed to generate response' }, { status: 502 });
+    }
+
     if (!content) {
       return NextResponse.json({ error: 'No response generated' }, { status: 502 });
     }

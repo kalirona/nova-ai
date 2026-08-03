@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession, checkRateLimit } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { isOpenRouterEnabled, getPlatformSetting } from '@/lib/platform-settings';
 
 const SUPPORTED_MODELS = [
   'openai/gpt-4o-mini',
@@ -10,10 +11,14 @@ const SUPPORTED_MODELS = [
   'openai/gpt-4.1-nano',
   'anthropic/claude-3.5-sonnet',
   'anthropic/claude-3-haiku',
+  'anthropic/claude-sonnet-4',
   'google/gemini-2.0-flash',
+  'google/gemini-2.5-flash',
   'google/gemini-2.5-flash-preview',
+  'google/gemini-2.5-pro',
   'deepseek/deepseek-chat',
   'deepseek/deepseek-reasoner',
+  'meta-llama/llama-4-maverick',
 ] as const;
 
 type SupportedModel = (typeof SUPPORTED_MODELS)[number];
@@ -34,79 +39,6 @@ function isValidMessages(messages: unknown): messages is Array<{ role: string; c
         typeof m.content === 'string'
     )
   );
-}
-
-function createSSEStream(
-  readable: ReadableStream<Uint8Array>
-): ReadableStream<Uint8Array> {
-  const reader = readable.getReader();
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          // Send SSE done event
-          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-          controller.close();
-          return;
-        }
-
-        const chunk = decoder.decode(value, { stream: true });
-
-        // Try to parse as NDJSON (common SDK format)
-        const lines = chunk.split('\n').filter((l) => l.trim().length > 0);
-        for (const line of lines) {
-          try {
-            const parsed = JSON.parse(line);
-            // Handle various SDK response shapes
-            if (parsed.choices?.[0]?.delta?.content) {
-              // OpenAI-compatible format
-              const content = parsed.choices[0].delta.content;
-              if (content) {
-                const sseData = JSON.stringify({ content });
-                controller.enqueue(encoder.encode(`data: ${sseData}\n\n`));
-              }
-            } else if (parsed.content) {
-              // Simple content format
-              const sseData = JSON.stringify({ content: parsed.content });
-              controller.enqueue(encoder.encode(`data: ${sseData}\n\n`));
-            } else if (parsed.delta?.content) {
-              // Delta content format
-              const sseData = JSON.stringify({ content: parsed.delta.content });
-              controller.enqueue(encoder.encode(`data: ${sseData}\n\n`));
-            } else if (typeof parsed === 'string' && parsed.length > 0) {
-              // Raw string content
-              const sseData = JSON.stringify({ content: parsed });
-              controller.enqueue(encoder.encode(`data: ${sseData}\n\n`));
-            }
-            // Skip unrecognized shapes silently
-          } catch {
-            // Not JSON — might be raw text content, emit as-is
-            if (line.trim().length > 0) {
-              const sseData = JSON.stringify({ content: line });
-              controller.enqueue(encoder.encode(`data: ${sseData}\n\n`));
-            }
-          }
-        }
-      } catch (err) {
-        // Stream read error — send error event then close
-        const errorMsg = JSON.stringify({
-          error: true,
-          message: 'Stream read failed',
-        });
-        controller.enqueue(encoder.encode(`data: ${errorMsg}\n\n`));
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
-      }
-    },
-
-    cancel() {
-      reader.cancel();
-    },
-  });
 }
 
 function createErrorSSEStream(status: number, message: string): Response {
@@ -130,6 +62,53 @@ function createErrorSSEStream(status: number, message: string): Response {
   });
 }
 
+// ── OpenRouter call (OpenAI-compatible API) ──
+async function callOpenRouter(
+  model: string,
+  messages: Array<{ role: string; content: string }>,
+  apiKey: string,
+  siteUrl: string,
+  siteName: string,
+): Promise<string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${apiKey}`,
+  };
+  if (siteUrl) headers['HTTP-Referer'] = siteUrl;
+  if (siteName) headers['X-Title'] = siteName;
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ model, messages, stream: false }),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    console.error('OpenRouter API error:', res.status, errBody);
+    throw new Error(`OpenRouter returned ${res.status}`);
+  }
+
+  const data = await res.json();
+  return data?.choices?.[0]?.message?.content || '';
+}
+
+// ── ZAI SDK call (default) ──
+async function callZaiSdk(
+  model: string,
+  messages: Array<{ role: string; content: string }>,
+): Promise<string> {
+  const ZAI = (await import('z-ai-web-dev-sdk')).default;
+  const zai = await ZAI.create();
+  const result = await zai.chat.completions.create({
+    model,
+    messages,
+    stream: false,
+    thinking: { type: 'disabled' },
+  });
+  return result?.choices?.[0]?.message?.content || '';
+}
+
 export async function POST(request: NextRequest) {
   try {
     const token = request.headers.get('authorization')?.replace('Bearer ', '');
@@ -142,7 +121,7 @@ export async function POST(request: NextRequest) {
     const permCheck = requirePermission(session, 'message:create');
     if (!permCheck.allowed) return permCheck.response;
 
-    // Rate limit: 30 requests per minute per user
+    // Rate limit: 30 requests per minute per user (configurable by admin)
     const rateCheck = checkRateLimit(`chat:${session.user.id}`);
     if (!rateCheck.allowed) {
       return createErrorSSEStream(429, `Rate limit exceeded. Try again in ${rateCheck.retryAfter || 60}s.`);
@@ -158,13 +137,12 @@ export async function POST(request: NextRequest) {
     const { messages, model: requestedModel } = body;
 
     if (!isValidMessages(messages)) {
-      return createErrorSSEStream(
-        400,
-        'Invalid messages format — expected array of { role: string, content: string }'
-      );
+      return createErrorSSEStream(400, 'Invalid messages format — expected array of { role: string, content: string }');
     }
 
-    const model = requestedModel && isValidModel(requestedModel) ? requestedModel : 'openai/gpt-4o-mini';
+    const defaultModelStr = await getPlatformSetting('default_model');
+    const defaultModel = defaultModelStr && isValidModel(defaultModelStr) ? defaultModelStr : 'openai/gpt-4o-mini';
+    const model = requestedModel && isValidModel(requestedModel) ? requestedModel : defaultModel;
 
     // Atomic credit check + deduct (prevent race condition)
     const updatedUser = await db.user.updateMany({
@@ -184,24 +162,19 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Call the AI SDK
+    // Determine AI provider and call
     let content = '';
+    const openrouter = await isOpenRouterEnabled();
+
     try {
-      const ZAI = (await import('z-ai-web-dev-sdk')).default;
-      const zai = await ZAI.create();
-      const result = await zai.chat.completions.create({
-        model,
-        messages,
-        stream: false,
-        thinking: { type: 'disabled' },
-      });
-      content = result?.choices?.[0]?.message?.content || '';
-    } catch (sdkErr) {
-      console.error('z-ai-web-dev-sdk error:', sdkErr);
-      return createErrorSSEStream(
-        502,
-        'AI service unavailable — please try again later'
-      );
+      if (openrouter.enabled) {
+        content = await callOpenRouter(model, messages, openrouter.apiKey, openrouter.siteUrl, openrouter.siteName);
+      } else {
+        content = await callZaiSdk(model, messages);
+      }
+    } catch (aiErr) {
+      console.error('AI provider error:', aiErr);
+      return createErrorSSEStream(502, 'AI service unavailable — please try again later');
     }
 
     if (!content) {
@@ -228,9 +201,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('AI Chat error:', error);
-    return createErrorSSEStream(
-      500,
-      'Failed to generate response'
-    );
+    return createErrorSSEStream(500, 'Failed to generate response');
   }
 }
