@@ -38,11 +38,13 @@ const ALLOWED_KEYS = [
   'email_from_email',
   // Security
   'security_session_ttl',
+  'security_password_min_length',
   'security_require_email_verification',
   // Maintenance
   'maintenance_mode',
   'maintenance_message',
   // Storage
+  'storage_max_file_size',
   'storage_allowed_types',
   'storage_quota_free',
   'storage_quota_pro',

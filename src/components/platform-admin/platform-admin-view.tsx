@@ -23,6 +23,9 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
 import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import {
   Cpu, Globe, Gauge, Paintbrush, Wrench, Mail, ShieldCheck, Users, Database,
   HardDrive, Activity, Save, Loader2, Search, ChevronLeft, ChevronRight, Trash2,
   Edit2, Eye, Download, RefreshCw, AlertTriangle, Clock, Server, MemoryStick,
@@ -180,6 +183,10 @@ export function PlatformAdminView() {
   const [smtpPassDirty, setSmtpPassDirty] = useState(false);
   const [smtpPassInput, setSmtpPassInput] = useState('');
 
+  // Confirmation dialogs
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [purgeConfirmDays, setPurgeConfirmDays] = useState<number | null>(null);
+
   // Fetch settings
   const fetchSettings = useCallback(async () => {
     setSettingsLoading(true);
@@ -260,19 +267,22 @@ export function PlatformAdminView() {
   const saveSettings = async () => {
     setSettingsSaving(true);
     try {
-      const payload: PlatformSettings = { ...settings };
-      // Use actual typed value for dirty sensitive fields, otherwise drop them
-      if (apiKeyDirty) {
-        if (apiKeyInput.trim()) payload.openrouter_api_key = apiKeyInput.trim();
-        else delete payload.openrouter_api_key;
-      } else {
-        delete payload.openrouter_api_key;
+      // Only send dirty fields — avoids overwriting changes made by other admins
+      const payload: PlatformSettings = {};
+      for (const key of dirtyFields) {
+        if (key === 'openrouter_api_key') {
+          if (apiKeyDirty && apiKeyInput.trim()) payload[key] = apiKeyInput.trim();
+        } else if (key === 'email_smtp_pass') {
+          if (smtpPassDirty && smtpPassInput.trim()) payload[key] = smtpPassInput.trim();
+        } else {
+          payload[key] = settings[key] ?? '';
+        }
       }
-      if (smtpPassDirty) {
-        if (smtpPassInput.trim()) payload.email_smtp_pass = smtpPassInput.trim();
-        else delete payload.email_smtp_pass;
-      } else {
-        delete payload.email_smtp_pass;
+
+      if (Object.keys(payload).length === 0) {
+        toast.info('No changes to save');
+        setSettingsSaving(false);
+        return;
       }
 
       const res = await fetch('/api/admin/settings', {
@@ -553,7 +563,7 @@ export function PlatformAdminView() {
   // ---------------------------------------------------------------------------
 
   const renderUsers = () => {
-    const totalPages = Math.ceil(usersTotal / 15);
+    const totalPages = Math.max(1, Math.ceil(usersTotal / 15));
     return (
       <div className="space-y-4">
         {/* Filters */}
@@ -624,7 +634,7 @@ export function PlatformAdminView() {
                           <Button variant="ghost" size="icon" className="w-7 h-7" onClick={() => { setEditUserDialog(u); setEditRole(u.role); setEditCredits(String(u.credits)); }}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="w-7 h-7 text-destructive hover:text-destructive" onClick={() => handleDeleteUser(u.id)}>
+                          <Button variant="ghost" size="icon" className="w-7 h-7 text-destructive hover:text-destructive" onClick={() => setDeleteConfirmId(u.id)}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </div>
@@ -681,6 +691,27 @@ export function PlatformAdminView() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* Delete User Confirmation */}
+        <AlertDialog open={!!deleteConfirmId} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete User</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently delete this user and all their data (chats, documents, images, agents, etc.). This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => { if (deleteConfirmId) { handleDeleteUser(deleteConfirmId); setDeleteConfirmId(null); } }}
+              >
+                Delete User
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     );
   };
@@ -962,12 +993,12 @@ export function PlatformAdminView() {
   // ---------------------------------------------------------------------------
 
   const renderAuditLogs = () => {
-    const totalPages = Math.ceil(auditTotal / 20);
+    const totalPages = Math.max(1, Math.ceil(auditTotal / 20));
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <p className="text-xs text-muted-foreground">{auditTotal} total log entries</p>
-          <Button variant="outline" size="sm" className="text-xs" onClick={() => handlePurgeLogs(90)}>
+          <Button variant="outline" size="sm" className="text-xs" onClick={() => setPurgeConfirmDays(90)}>
             <Trash2 className="w-3 h-3 mr-1.5" />Purge Logs Older Than 90 Days
           </Button>
         </div>
@@ -1022,6 +1053,27 @@ export function PlatformAdminView() {
             <Button variant="outline" size="icon" className="w-7 h-7" disabled={auditPage >= totalPages} onClick={() => setAuditPage((p) => p + 1)}><ChevronRight className="w-3.5 h-3.5" /></Button>
           </div>
         )}
+
+        {/* Purge Logs Confirmation */}
+        <AlertDialog open={purgeConfirmDays !== null} onOpenChange={(open) => { if (!open) setPurgeConfirmDays(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Purge Audit Logs</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently delete all audit log entries older than {purgeConfirmDays} days. This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => { if (purgeConfirmDays !== null) { handlePurgeLogs(purgeConfirmDays); setPurgeConfirmDays(null); } }}
+              >
+                Purge Logs
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     );
   };
@@ -1031,6 +1083,15 @@ export function PlatformAdminView() {
   // ---------------------------------------------------------------------------
 
   const renderTabContent = () => {
+    // Settings-dependent tabs need settings to be loaded first
+    const needsSettings = ['ai-provider', 'registration', 'rate-limiting', 'branding', 'email', 'security', 'maintenance', 'storage'];
+    if (needsSettings.includes(activeTab) && settingsLoading) {
+      return (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      );
+    }
     switch (activeTab) {
       case 'overview': return renderOverview();
       case 'ai-provider': return renderAIProvider();

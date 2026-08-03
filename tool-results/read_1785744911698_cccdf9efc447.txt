@@ -1,0 +1,510 @@
+     1→   610→                          <div className="min-w-0">
+     2→   611→                            <p className="text-xs font-medium truncate">{u.name || 'No name'}</p>
+     3→   612→                            <p className="text-[10px] text-muted-foreground truncate">{u.email}</p>
+     4→   613→                          </div>
+     5→   614→                        </div>
+     6→   615→                      </TableCell>
+     7→   616→                      <TableCell><Badge variant="outline" className="text-[10px] capitalize">{u.role}</Badge></TableCell>
+     8→   617→                      <TableCell className="text-xs font-mono">{u.credits.toLocaleString()}</TableCell>
+     9→   618→                      <TableCell className="text-[10px] text-muted-foreground">
+    10→   619→                        {u._count.chats} chats, {u._count.agents} agents
+    11→   620→                      </TableCell>
+    12→   621→                      <TableCell className="text-[10px] text-muted-foreground">{new Date(u.createdAt).toLocaleDateString()}</TableCell>
+    13→   622→                      <TableCell className="text-right">
+    14→   623→                        <div className="flex items-center justify-end gap-1">
+    15→   624→                          <Button variant="ghost" size="icon" className="w-7 h-7" onClick={() => { setEditUserDialog(u); setEditRole(u.role); setEditCredits(String(u.credits)); }}>
+    16→   625→                            <Edit2 className="w-3.5 h-3.5" />
+    17→   626→                          </Button>
+    18→   627→                          <Button variant="ghost" size="icon" className="w-7 h-7 text-destructive hover:text-destructive" onClick={() => handleDeleteUser(u.id)}>
+    19→   628→                            <Trash2 className="w-3.5 h-3.5" />
+    20→   629→                          </Button>
+    21→   630→                        </div>
+    22→   631→                      </TableCell>
+    23→   632→                    </TableRow>
+    24→   633→                  ))}
+    25→   634→                </TableBody>
+    26→   635→              </Table>
+    27→   636→            </div>
+    28→   637→          </CardContent>
+    29→   638→        </Card>
+    30→   639→
+    31→   640→        {/* Pagination */}
+    32→   641→        {totalPages > 1 && (
+    33→   642→          <div className="flex items-center justify-between">
+    34→   643→            <p className="text-[11px] text-muted-foreground">{usersTotal} total users</p>
+    35→   644→            <div className="flex items-center gap-1">
+    36→   645→              <Button variant="outline" size="icon" className="w-7 h-7" disabled={usersPage <= 1} onClick={() => setUsersPage((p) => p - 1)}><ChevronLeft className="w-3.5 h-3.5" /></Button>
+    37→   646→              <span className="text-xs px-2">{usersPage} / {totalPages}</span>
+    38→   647→              <Button variant="outline" size="icon" className="w-7 h-7" disabled={usersPage >= totalPages} onClick={() => setUsersPage((p) => p + 1)}><ChevronRight className="w-3.5 h-3.5" /></Button>
+    39→   648→            </div>
+    40→   649→          </div>
+    41→   650→        )}
+    42→   651→
+    43→   652→        {/* Edit User Dialog */}
+    44→   653→        <Dialog open={!!editUserDialog} onOpenChange={() => setEditUserDialog(null)}>
+    45→   654→          <DialogContent>
+    46→   655→            <DialogHeader>
+    47→   656→              <DialogTitle>Edit User</DialogTitle>
+    48→   657→              <DialogDescription>{editUserDialog?.email}</DialogDescription>
+    49→   658→            </DialogHeader>
+    50→   659→            <div className="space-y-4 py-2">
+    51→   660→              <div className="space-y-2">
+    52→   661→                <Label>Role</Label>
+    53→   662→                <Select value={editRole} onValueChange={setEditRole}>
+    54→   663→                  <SelectTrigger><SelectValue /></SelectTrigger>
+    55→   664→                  <SelectContent>
+    56→   665→                    <SelectItem value="owner">Owner</SelectItem>
+    57→   666→                    <SelectItem value="admin">Admin</SelectItem>
+    58→   667→                    <SelectItem value="manager">Manager</SelectItem>
+    59→   668→                    <SelectItem value="member">Member</SelectItem>
+    60→   669→                    <SelectItem value="guest">Guest</SelectItem>
+    61→   670→                  </SelectContent>
+    62→   671→                </Select>
+    63→   672→              </div>
+    64→   673→              <div className="space-y-2">
+    65→   674→                <Label>Credits</Label>
+    66→   675→                <Input type="number" value={editCredits} onChange={(e) => setEditCredits(e.target.value)} />
+    67→   676→              </div>
+    68→   677→            </div>
+    69→   678→            <DialogFooter>
+    70→   679→              <Button variant="outline" onClick={() => setEditUserDialog(null)}>Cancel</Button>
+    71→   680→              <Button onClick={handleUpdateUser}>Save Changes</Button>
+    72→   681→            </DialogFooter>
+    73→   682→          </DialogContent>
+    74→   683→        </Dialog>
+    75→   684→      </div>
+    76→   685→    );
+    77→   686→  };
+    78→   687→
+    79→   688→  // ---------------------------------------------------------------------------
+    80→   689→  // Render: Registration Tab
+    81→   690→  // ---------------------------------------------------------------------------
+    82→   691→
+    83→   692→  const renderRegistration = () => (
+    84→   693→    <div className="space-y-6">
+    85→   694→      <motion.div variants={cardVariant} initial="hidden" animate="visible">
+    86→   695→        <Card className="border-border/50">
+    87→   696→          <CardHeader className="pb-4">
+    88→   697→            <CardTitle className="text-sm flex items-center gap-2"><Globe className="w-4 h-4" />Registration Settings</CardTitle>
+    89→   698→            <CardDescription className="text-xs">Control who can join the platform and initial setup</CardDescription>
+    90→   699→          </CardHeader>
+    91→   700→          <CardContent className="space-y-4">
+    92→   701→            <div className="flex items-center justify-between">
+    93→   702→              <div><p className="text-sm font-medium">Allow new registrations</p><p className="text-xs text-muted-foreground">Let new users sign up for the platform</p></div>
+    94→   703→              <Switch checked={settings.registration_enabled !== 'false'} onCheckedChange={() => handleToggle('registration_enabled')} />
+    95→   704→            </div>
+    96→   705→            <Separator />
+    97→   706→            <div className="space-y-2 max-w-xs">
+    98→   707→              <Label htmlFor="credits_signup">Credits per new signup</Label>
+    99→   708→              <Input id="credits_signup" type="number" placeholder="100" value={settings.credits_per_signup || ''} onChange={(e) => handleFieldChange('credits_per_signup', e.target.value)} />
+   100→   709→              <p className="text-[11px] text-muted-foreground">Credits given to each new user on registration</p>
+   101→   710→            </div>
+   102→   711→          </CardContent>
+   103→   712→        </Card>
+   104→   713→      </motion.div>
+   105→   714→    </div>
+   106→   715→  );
+   107→   716→
+   108→   717→  // ---------------------------------------------------------------------------
+   109→   718→  // Render: Rate Limiting Tab
+   110→   719→  // ---------------------------------------------------------------------------
+   111→   720→
+   112→   721→  const renderRateLimiting = () => (
+   113→   722→    <div className="space-y-6">
+   114→   723→      <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   115→   724→        <Card className="border-border/50">
+   116→   725→          <CardHeader className="pb-4">
+   117→   726→            <CardTitle className="text-sm flex items-center gap-2"><Gauge className="w-4 h-4" />Rate Limiting</CardTitle>
+   118→   727→            <CardDescription className="text-xs">Control request rates to prevent abuse and manage costs</CardDescription>
+   119→   728→          </CardHeader>
+   120→   729→          <CardContent className="space-y-4">
+   121→   730→            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl">
+   122→   731→              <div className="space-y-2">
+   123→   732→                <Label htmlFor="rl_chat">Chat (per min)</Label>
+   124→   733→                <Input id="rl_chat" type="number" placeholder="20" value={settings.rate_limit_chat || ''} onChange={(e) => handleFieldChange('rate_limit_chat', e.target.value)} />
+   125→   734→              </div>
+   126→   735→              <div className="space-y-2">
+   127→   736→                <Label htmlFor="rl_widget">Widget (per min)</Label>
+   128→   737→                <Input id="rl_widget" type="number" placeholder="30" value={settings.rate_limit_widget || ''} onChange={(e) => handleFieldChange('rate_limit_widget', e.target.value)} />
+   129→   738→              </div>
+   130→   739→              <div className="space-y-2">
+   131→   740→                <Label htmlFor="rl_api">API (per min)</Label>
+   132→   741→                <Input id="rl_api" type="number" placeholder="60" value={settings.rate_limit_api || ''} onChange={(e) => handleFieldChange('rate_limit_api', e.target.value)} />
+   133→   742→              </div>
+   134→   743→            </div>
+   135→   744→            <p className="text-[11px] text-muted-foreground">Set to 0 to disable rate limiting for that endpoint (not recommended).</p>
+   136→   745→          </CardContent>
+   137→   746→        </Card>
+   138→   747→      </motion.div>
+   139→   748→    </div>
+   140→   749→  );
+   141→   750→
+   142→   751→  // ---------------------------------------------------------------------------
+   143→   752→  // Render: Branding Tab
+   144→   753→  // ---------------------------------------------------------------------------
+   145→   754→
+   146→   755→  const renderBranding = () => (
+   147→   756→    <div className="space-y-6">
+   148→   757→      <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   149→   758→        <Card className="border-border/50">
+   150→   759→          <CardHeader className="pb-4">
+   151→   760→            <CardTitle className="text-sm flex items-center gap-2"><Paintbrush className="w-4 h-4" />Platform Branding</CardTitle>
+   152→   761→            <CardDescription className="text-xs">Customize the look and feel of your platform</CardDescription>
+   153→   762→          </CardHeader>
+   154→   763→          <CardContent className="space-y-4">
+   155→   764→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+   156→   765→              <div className="space-y-2">
+   157→   766→                <Label htmlFor="brand_name">Platform Name</Label>
+   158→   767→                <Input id="brand_name" placeholder="BusinessHub AI" value={settings.platform_name || ''} onChange={(e) => handleFieldChange('platform_name', e.target.value)} />
+   159→   768→              </div>
+   160→   769→              <div className="space-y-2">
+   161→   770→                <Label htmlFor="brand_tagline">Tagline</Label>
+   162→   771→                <Input id="brand_tagline" placeholder="Build, Manage & Grow with AI" value={settings.platform_tagline || ''} onChange={(e) => handleFieldChange('platform_tagline', e.target.value)} />
+   163→   772→              </div>
+   164→   773→            </div>
+   165→   774→            <div className="space-y-2 max-w-lg">
+   166→   775→              <Label htmlFor="brand_logo">Logo URL</Label>
+   167→   776→              <Input id="brand_logo" placeholder="https://example.com/logo.png" value={settings.platform_logo || ''} onChange={(e) => handleFieldChange('platform_logo', e.target.value)} />
+   168→   777→              <p className="text-[11px] text-muted-foreground">URL to a logo image (PNG, SVG). Leave empty for default.</p>
+   169→   778→            </div>
+   170→   779→          </CardContent>
+   171→   780→        </Card>
+   172→   781→      </motion.div>
+   173→   782→    </div>
+   174→   783→  );
+   175→   784→
+   176→   785→  // ---------------------------------------------------------------------------
+   177→   786→  // Render: Email Tab
+   178→   787→  // ---------------------------------------------------------------------------
+   179→   788→
+   180→   789→  const renderEmail = () => (
+   181→   790→    <div className="space-y-6">
+   182→   791→      <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   183→   792→        <Card className="border-border/50">
+   184→   793→          <CardHeader className="pb-4">
+   185→   794→            <CardTitle className="text-sm flex items-center gap-2"><Mail className="w-4 h-4" />Email Configuration</CardTitle>
+   186→   795→            <CardDescription className="text-xs">Configure SMTP for transactional emails</CardDescription>
+   187→   796→          </CardHeader>
+   188→   797→          <CardContent className="space-y-4">
+   189→   798→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+   190→   799→              <div className="space-y-2">
+   191→   800→                <Label htmlFor="smtp_host">SMTP Host</Label>
+   192→   801→                <Input id="smtp_host" placeholder="smtp.gmail.com" value={settings.email_smtp_host || ''} onChange={(e) => handleFieldChange('email_smtp_host', e.target.value)} />
+   193→   802→              </div>
+   194→   803→              <div className="space-y-2">
+   195→   804→                <Label htmlFor="smtp_port">SMTP Port</Label>
+   196→   805→                <Input id="smtp_port" type="number" placeholder="587" value={settings.email_smtp_port || ''} onChange={(e) => handleFieldChange('email_smtp_port', e.target.value)} />
+   197→   806→              </div>
+   198→   807→              <div className="space-y-2">
+   199→   808→                <Label htmlFor="smtp_user">SMTP Username</Label>
+   200→   809→                <Input id="smtp_user" placeholder="user@gmail.com" value={settings.email_smtp_user || ''} onChange={(e) => handleFieldChange('email_smtp_user', e.target.value)} />
+   201→   810→              </div>
+   202→   811→              <div className="space-y-2">
+   203→   812→                <Label htmlFor="smtp_pass">SMTP Password</Label>
+   204→   813→                <Input id="smtp_pass" type="password" placeholder="••••••••"
+   205→   814→                  value={smtpPassDirty ? smtpPassInput : ''}
+   206→   815→                  onChange={(e) => { setSmtpPassInput(e.target.value); setSmtpPassDirty(true); }}
+   207→   816→                />
+   208→   817→                {!smtpPassDirty && settings.email_smtp_pass && (
+   209→   818→                  <p className="text-[11px] text-muted-foreground">Configured: {settings.email_smtp_pass}</p>
+   210→   819→                )}
+   211→   820→              </div>
+   212→   821→            </div>
+   213→   822→            <Separator />
+   214→   823→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+   215→   824→              <div className="space-y-2">
+   216→   825→                <Label htmlFor="from_name">From Display Name</Label>
+   217→   826→                <Input id="from_name" placeholder="BusinessHub AI" value={settings.email_from_name || ''} onChange={(e) => handleFieldChange('email_from_name', e.target.value)} />
+   218→   827→              </div>
+   219→   828→              <div className="space-y-2">
+   220→   829→                <Label htmlFor="from_email">From Email Address</Label>
+   221→   830→                <Input id="from_email" placeholder="noreply@yourapp.com" value={settings.email_from_email || ''} onChange={(e) => handleFieldChange('email_from_email', e.target.value)} />
+   222→   831→              </div>
+   223→   832→            </div>
+   224→   833→          </CardContent>
+   225→   834→        </Card>
+   226→   835→      </motion.div>
+   227→   836→    </div>
+   228→   837→  );
+   229→   838→
+   230→   839→  // ---------------------------------------------------------------------------
+   231→   840→  // Render: Security Tab
+   232→   841→  // ---------------------------------------------------------------------------
+   233→   842→
+   234→   843→  const renderSecurity = () => (
+   235→   844→    <div className="space-y-6">
+   236→   845→      <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   237→   846→        <Card className="border-border/50">
+   238→   847→          <CardHeader className="pb-4">
+   239→   848→            <CardTitle className="text-sm flex items-center gap-2"><ShieldCheck className="w-4 h-4" />Security Settings</CardTitle>
+   240→   849→            <CardDescription className="text-xs">Configure session management and password policies</CardDescription>
+   241→   850→          </CardHeader>
+   242→   851→          <CardContent className="space-y-4">
+   243→   852→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+   244→   853→              <div className="space-y-2">
+   245→   854→                <Label htmlFor="session_ttl">Session Duration (minutes)</Label>
+   246→   855→                <Input id="session_ttl" type="number" placeholder="1440" value={settings.security_session_ttl || ''} onChange={(e) => handleFieldChange('security_session_ttl', e.target.value)} />
+   247→   856→                <p className="text-[11px] text-muted-foreground">Default: 1440 (24 hours). Set 0 for session-only.</p>
+   248→   857→              </div>
+   249→   858→              <div className="space-y-2">
+   250→   859→                <Label htmlFor="min_pwd_len">Min Password Length</Label>
+   251→   860→                <Input id="min_pwd_len" type="number" placeholder="8" value={settings.security_password_min_length || ''} onChange={(e) => handleFieldChange('security_password_min_length', e.target.value)} />
+   252→   861→              </div>
+   253→   862→            </div>
+   254→   863→            <Separator />
+   255→   864→            <div className="flex items-center justify-between">
+   256→   865→              <div><p className="text-sm font-medium">Require Email Verification</p><p className="text-xs text-muted-foreground">Users must verify their email before accessing the platform</p></div>
+   257→   866→              <Switch checked={settings.security_require_email_verification === 'true'} onCheckedChange={() => handleToggle('security_require_email_verification')} />
+   258→   867→            </div>
+   259→   868→          </CardContent>
+   260→   869→        </Card>
+   261→   870→      </motion.div>
+   262→   871→    </div>
+   263→   872→  );
+   264→   873→
+   265→   874→  // ---------------------------------------------------------------------------
+   266→   875→  // Render: Maintenance Tab
+   267→   876→  // ---------------------------------------------------------------------------
+   268→   877→
+   269→   878→  const renderMaintenance = () => {
+   270→   879→    const isMaintenance = settings.maintenance_mode === 'true';
+   271→   880→    return (
+   272→   881→      <div className="space-y-6">
+   273→   882→        <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   274→   883→          <Card className={isMaintenance ? 'border-amber-500/40 bg-amber-500/5' : 'border-border/50'}>
+   275→   884→            <CardHeader className="pb-4">
+   276→   885→              <CardTitle className={`text-sm flex items-center gap-2 ${isMaintenance ? 'text-amber-600 dark:text-amber-400' : ''}`}><Wrench className="w-4 h-4" />Maintenance Mode</CardTitle>
+   277→   886→              <CardDescription className="text-xs">Temporarily disable access for non-admin users</CardDescription>
+   278→   887→            </CardHeader>
+   279→   888→            <CardContent className="space-y-4">
+   280→   889→              <div className="flex items-center justify-between">
+   281→   890→                <div className="flex items-center gap-3">
+   282→   891→                  {isMaintenance ? <AlertTriangle className="w-5 h-5 text-amber-500" /> : <CheckCircle2 className="w-5 h-5 text-emerald-500" />}
+   283→   892→                  <div>
+   284→   893→                    <p className="text-sm font-medium">Maintenance Mode</p>
+   285→   894→                    <p className="text-xs text-muted-foreground">
+   286→   895→                      {isMaintenance ? 'Platform is currently in maintenance mode' : 'Platform is operating normally'}
+   287→   896→                    </p>
+   288→   897→                  </div>
+   289→   898→                </div>
+   290→   899→                <Switch checked={isMaintenance} onCheckedChange={() => handleToggle('maintenance_mode')} />
+   291→   900→              </div>
+   292→   901→              <Separator />
+   293→   902→              <div className="space-y-2 max-w-lg">
+   294→   903→                <Label htmlFor="maint_msg">Maintenance Message</Label>
+   295→   904→                <Input id="maint_msg" placeholder="We are performing scheduled maintenance. Please check back shortly." value={settings.maintenance_message || ''} onChange={(e) => handleFieldChange('maintenance_message', e.target.value)} />
+   296→   905→                <p className="text-[11px] text-muted-foreground">Message displayed to non-admin users during maintenance</p>
+   297→   906→              </div>
+   298→   907→            </CardContent>
+   299→   908→          </Card>
+   300→   909→        </motion.div>
+   301→   910→      </div>
+   302→   911→    );
+   303→   912→  };
+   304→   913→
+   305→   914→  // ---------------------------------------------------------------------------
+   306→   915→  // Render: Storage Tab
+   307→   916→  // ---------------------------------------------------------------------------
+   308→   917→
+   309→   918→  const renderStorage = () => (
+   310→   919→    <div className="space-y-6">
+   311→   920→      <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   312→   921→        <Card className="border-border/50">
+   313→   922→          <CardHeader className="pb-4">
+   314→   923→            <CardTitle className="text-sm flex items-center gap-2"><HardDrive className="w-4 h-4" />Storage Settings</CardTitle>
+   315→   924→            <CardDescription className="text-xs">Configure file upload limits and storage quotas per plan</CardDescription>
+   316→   925→          </CardHeader>
+   317→   926→          <CardContent className="space-y-4">
+   318→   927→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+   319→   928→              <div className="space-y-2">
+   320→   929→                <Label htmlFor="max_file_size">Max File Size (MB)</Label>
+   321→   930→                <Input id="max_file_size" type="number" placeholder="25" value={settings.storage_max_file_size || ''} onChange={(e) => handleFieldChange('storage_max_file_size', e.target.value)} />
+   322→   931→              </div>
+   323→   932→              <div className="space-y-2">
+   324→   933→                <Label htmlFor="allowed_types">Allowed File Types</Label>
+   325→   934→                <Input id="allowed_types" placeholder="pdf,txt,md,csv,json,png,jpg" value={settings.storage_allowed_types || ''} onChange={(e) => handleFieldChange('storage_allowed_types', e.target.value)} />
+   326→   935→                <p className="text-[11px] text-muted-foreground">Comma-separated file extensions</p>
+   327→   936→              </div>
+   328→   937→            </div>
+   329→   938→            <Separator />
+   330→   939→            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Storage Quotas per Plan (MB)</h4>
+   331→   940→            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl">
+   332→   941→              <div className="space-y-2">
+   333→   942→                <Label htmlFor="quota_free">Free Plan</Label>
+   334→   943→                <Input id="quota_free" type="number" placeholder="1024" value={settings.storage_quota_free || ''} onChange={(e) => handleFieldChange('storage_quota_free', e.target.value)} />
+   335→   944→              </div>
+   336→   945→              <div className="space-y-2">
+   337→   946→                <Label htmlFor="quota_pro">Pro Plan</Label>
+   338→   947→                <Input id="quota_pro" type="number" placeholder="51200" value={settings.storage_quota_pro || ''} onChange={(e) => handleFieldChange('storage_quota_pro', e.target.value)} />
+   339→   948→              </div>
+   340→   949→              <div className="space-y-2">
+   341→   950→                <Label htmlFor="quota_business">Business Plan</Label>
+   342→   951→                <Input id="quota_business" type="number" placeholder="512000" value={settings.storage_quota_business || ''} onChange={(e) => handleFieldChange('storage_quota_business', e.target.value)} />
+   343→   952→              </div>
+   344→   953→            </div>
+   345→   954→          </CardContent>
+   346→   955→        </Card>
+   347→   956→      </motion.div>
+   348→   957→    </div>
+   349→   958→  );
+   350→   959→
+   351→   960→  // ---------------------------------------------------------------------------
+   352→   961→  // Render: Audit Logs Tab
+   353→   962→  // ---------------------------------------------------------------------------
+   354→   963→
+   355→   964→  const renderAuditLogs = () => {
+   356→   965→    const totalPages = Math.ceil(auditTotal / 20);
+   357→   966→    return (
+   358→   967→      <div className="space-y-4">
+   359→   968→        <div className="flex items-center justify-between">
+   360→   969→          <p className="text-xs text-muted-foreground">{auditTotal} total log entries</p>
+   361→   970→          <Button variant="outline" size="sm" className="text-xs" onClick={() => handlePurgeLogs(90)}>
+   362→   971→            <Trash2 className="w-3 h-3 mr-1.5" />Purge Logs Older Than 90 Days
+   363→   972→          </Button>
+   364→   973→        </div>
+   365→   974→
+   366→   975→        <Card className="border-border/50">
+   367→   976→          <CardContent className="p-0">
+   368→   977→            <div className="overflow-x-auto">
+   369→   978→              <Table>
+   370→   979→                <TableHeader>
+   371→   980→                  <TableRow>
+   372→   981→                    <TableHead className="text-[11px]">Time</TableHead>
+   373→   982→                    <TableHead className="text-[11px]">User ID</TableHead>
+   374→   983→                    <TableHead className="text-[11px]">Action</TableHead>
+   375→   984→                    <TableHead className="text-[11px]">Resource</TableHead>
+   376→   985→                    <TableHead className="text-[11px]">Status</TableHead>
+   377→   986→                    <TableHead className="text-[11px]">IP</TableHead>
+   378→   987→                  </TableRow>
+   379→   988→                </TableHeader>
+   380→   989→                <TableBody>
+   381→   990→                  {auditLoading ? (
+   382→   991→                    <TableRow><TableCell colSpan={6} className="py-12 text-center"><Loader2 className="w-5 h-5 animate-spin mx-auto text-muted-foreground" /></TableCell></TableRow>
+   383→   992→                  ) : auditLogs.length === 0 ? (
+   384→   993→                    <TableRow><TableCell colSpan={6} className="py-12 text-center text-xs text-muted-foreground">No audit logs yet</TableCell></TableRow>
+   385→   994→                  ) : auditLogs.map((log) => (
+   386→   995→                    <TableRow key={log.id}>
+   387→   996→                      <TableCell className="text-[10px] text-muted-foreground whitespace-nowrap">
+   388→   997→                        {new Date(log.createdAt).toLocaleString()}
+   389→   998→                      </TableCell>
+   390→   999→                      <TableCell className="text-[10px] font-mono max-w-[80px] truncate">{log.userId.slice(0, 8)}...</TableCell>
+   391→  1000→                      <TableCell><Badge variant="outline" className="text-[10px] font-mono">{log.action}</Badge></TableCell>
+   392→  1001→                      <TableCell className="text-[10px]">{log.resource}{log.resourceId ? `:${log.resourceId.slice(0, 8)}` : ''}</TableCell>
+   393→  1002→                      <TableCell>
+   394→  1003→                        {log.status === 'success' ? (
+   395→  1004→                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+   396→  1005→                        ) : (
+   397→  1006→                          <XCircle className="w-3.5 h-3.5 text-rose-500" />
+   398→  1007→                        )}
+   399→  1008→                      </TableCell>
+   400→  1009→                      <TableCell className="text-[10px] font-mono text-muted-foreground">{log.ip || '-'}</TableCell>
+   401→  1010→                    </TableRow>
+   402→  1011→                  ))}
+   403→  1012→                </TableBody>
+   404→  1013→              </Table>
+   405→  1014→            </div>
+   406→  1015→          </CardContent>
+   407→  1016→        </Card>
+   408→  1017→
+   409→  1018→        {totalPages > 1 && (
+   410→  1019→          <div className="flex items-center justify-end gap-1">
+   411→  1020→            <Button variant="outline" size="icon" className="w-7 h-7" disabled={auditPage <= 1} onClick={() => setAuditPage((p) => p - 1)}><ChevronLeft className="w-3.5 h-3.5" /></Button>
+   412→  1021→            <span className="text-xs px-2">{auditPage} / {totalPages}</span>
+   413→  1022→            <Button variant="outline" size="icon" className="w-7 h-7" disabled={auditPage >= totalPages} onClick={() => setAuditPage((p) => p + 1)}><ChevronRight className="w-3.5 h-3.5" /></Button>
+   414→  1023→          </div>
+   415→  1024→        )}
+   416→  1025→      </div>
+   417→  1026→    );
+   418→  1027→  };
+   419→  1028→
+   420→  1029→  // ---------------------------------------------------------------------------
+   421→  1030→  // Tab content router
+   422→  1031→  // ---------------------------------------------------------------------------
+   423→  1032→
+   424→  1033→  const renderTabContent = () => {
+   425→  1034→    switch (activeTab) {
+   426→  1035→      case 'overview': return renderOverview();
+   427→  1036→      case 'ai-provider': return renderAIProvider();
+   428→  1037→      case 'users': return renderUsers();
+   429→  1038→      case 'registration': return renderRegistration();
+   430→  1039→      case 'rate-limiting': return renderRateLimiting();
+   431→  1040→      case 'branding': return renderBranding();
+   432→  1041→      case 'email': return renderEmail();
+   433→  1042→      case 'security': return renderSecurity();
+   434→  1043→      case 'maintenance': return renderMaintenance();
+   435→  1044→      case 'storage': return renderStorage();
+   436→  1045→      case 'audit-logs': return renderAuditLogs();
+   437→  1046→      default: return null;
+   438→  1047→    }
+   439→  1048→  };
+   440→  1049→
+   441→  1050→  // ---------------------------------------------------------------------------
+   442→  1051→  // Main Render
+   443→  1052→  // ---------------------------------------------------------------------------
+   444→  1053→
+   445→  1054→  return (
+   446→  1055→    <div className="flex-1 min-h-0 overflow-y-auto">
+   447→  1056→      <div className="flex flex-col h-full">
+   448→  1057→        {/* Header */}
+   449→  1058→        <div className="shrink-0 border-b border-border/50 px-6 py-4 bg-background">
+   450→  1059→          <div className="flex items-center justify-between mb-4">
+   451→  1060→            <div className="flex items-center gap-3">
+   452→  1061→              <div className="p-2 rounded-lg bg-amber-500/10">
+   453→  1062→                <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+   454→  1063→              </div>
+   455→  1064→              <div>
+   456→  1065→                <h2 className="text-lg font-bold">Platform Administration</h2>
+   457→  1066→                <p className="text-xs text-muted-foreground">Manage platform settings, users, and system configuration</p>
+   458→  1067→              </div>
+   459→  1068→            </div>
+   460→  1069→            {dirtyFields.size > 0 && (
+   461→  1070→              <Button onClick={saveSettings} disabled={settingsSaving} className="bg-amber-600 hover:bg-amber-700 text-white">
+   462→  1071→                {settingsSaving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Changes ({dirtyFields.size})</>}
+   463→  1072→              </Button>
+   464→  1073→            )}
+   465→  1074→          </div>
+   466→  1075→
+   467→  1076→          {/* Tabs */}
+   468→  1077→          <div className="flex gap-1 overflow-x-auto pb-0 -mb-px scrollbar-none">
+   469→  1078→            {TABS.map((tab) => {
+   470→  1079→              const TabIcon = tab.icon;
+   471→  1080→              const isActive = activeTab === tab.id;
+   472→  1081→              return (
+   473→  1082→                <button
+   474→  1083→                  key={tab.id}
+   475→  1084→                  onClick={() => setActiveTab(tab.id)}
+   476→  1085→                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg border-b-2 transition-colors whitespace-nowrap
+   477→  1086→                    ${isActive
+   478→  1087→                      ? 'border-amber-500 text-amber-600 dark:text-amber-400 bg-amber-500/5'
+   479→  1088→                      : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
+   480→  1089→                    }`}
+   481→  1090→                >
+   482→  1091→                  <TabIcon className="w-3.5 h-3.5" />
+   483→  1092→                  {tab.label}
+   484→  1093→                </button>
+   485→  1094→              );
+   486→  1095→            })}
+   487→  1096→          </div>
+   488→  1097→        </div>
+   489→  1098→
+   490→  1099→        {/* Tab content */}
+   491→  1100→        <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   492→  1101→          <div className="max-w-4xl mx-auto">
+   493→  1102→            <AnimatePresence mode="wait">
+   494→  1103→              <motion.div
+   495→  1104→                key={activeTab}
+   496→  1105→                initial={{ opacity: 0, y: 4 }}
+   497→  1106→                animate={{ opacity: 1, y: 0 }}
+   498→  1107→                exit={{ opacity: 0, y: -4 }}
+   499→  1108→                transition={{ duration: 0.15 }}
+   500→  1109→              >
+   501→  1110→                {renderTabContent()}
+   502→  1111→              </motion.div>
+   503→  1112→            </AnimatePresence>
+   504→  1113→          </div>
+   505→  1114→        </div>
+   506→  1115→      </div>
+   507→  1116→    </div>
+   508→  1117→  );
+   509→  1118→}
+   510→  1119→
