@@ -2130,3 +2130,31 @@ Stage Summary:
 - OpenRouter fully integrated — admin configures API key in Settings, both /api/ai/chat and widget chat use it
 - Super Admin panel with 5 configuration subsections in Settings
 - All changes verified in browser — no errors
+---
+Task ID: platform-admin-wiring
+Agent: Main Agent
+Task: Wire PlatformAdminView into page.tsx, remove old admin card from settings, fix sidebar bug
+
+Work Log:
+- Reviewed current project state: PlatformAdminView component already existed (comprehensive 11-tab admin panel)
+- Backend APIs already existed: /api/admin/settings, /api/admin/users, /api/admin/audit-logs, /api/admin/stats
+- AI Chat route already had OpenRouter integration via isOpenRouterEnabled()
+- Added dynamic import for PlatformAdminView in page.tsx
+- Added case 'platform-admin' to renderSection switch in page.tsx
+- Removed entire Platform Administration card (lines 667-803) from settings-view.tsx
+- Removed admin state variables: adminSettings, adminSettingsLoading, adminSaving, apiKeyInput, apiKeyDirty
+- Removed admin handlers: saveAdminSettings, handleAdminFieldChange, handleAdminToggle, handleAdminSave
+- Removed second admin-specific useEffect
+- Cleaned up unused imports: ShieldCheck, Globe, Gauge, Paintbrush, Wrench
+- Added ArrowRight import for navigation button
+- Replaced old AI Configuration card with read-only version + "Open Platform Administration" button for admins
+- Fixed critical bug: isAdmin was undefined in app-sidebar.tsx (added memberRole destructure + isAdmin calculation)
+- Verified with agent-browser: all 11 tabs load, sidebar item visible, settings page clean
+
+Stage Summary:
+- Platform Admin is now a fully separate sidebar section with its own comprehensive page
+- Settings page shows read-only AI info + link to Platform Admin for admins
+- All admin settings management is in the dedicated PlatformAdminView component
+- Backend APIs fully support the admin panel (settings CRUD, user management, audit logs, system stats)
+- OpenRouter integration is already working in the AI chat route
+- Lint passes clean, dev server running, browser verification passed

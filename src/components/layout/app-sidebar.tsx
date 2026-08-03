@@ -61,10 +61,11 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
-  const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace, currentThreads, businesses } = useAppStore();
+  const { currentSection, setCurrentSection, user, workspace, sidebarOpen, toggleSidebar, setView, setUser, setWorkspace, currentThreads, businesses, memberRole } = useAppStore();
   const { theme, setTheme } = useTheme();
   const can = usePermission();
   const canBilling = can('billing:read');
+  const isAdmin = memberRole === 'owner' || memberRole === 'admin';
 
   // Conversation count for badge
   const [convCount, setConvCount] = useState<number | null>(null);

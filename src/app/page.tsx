@@ -35,6 +35,7 @@ const VideoView = dynamic(() => import('@/components/video/video-view'), { ssr: 
 const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view'), { ssr: false });
 const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view'), { ssr: false });
 const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
+const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })), { ssr: false });
 
 // ---------------------------------------------------------------------------
 // New layout components - dynamic import with graceful fallback on failure
@@ -153,6 +154,7 @@ export default function Home() {
       case 'workflows': return <WorkflowsView />;
       case 'marketplace': return <MarketplaceView />;
       case 'api-keys': return <ApiKeysView />;
+      case 'platform-admin': return <PlatformAdminView />;
       default: return <DashboardView />;
     }
   };
