@@ -61,8 +61,12 @@ export async function registerUser(email: string, password: string, name?: strin
   const cleanName = sanitize(name || email.split('@')[0]) || 'User';
   const cleanEmail = email.toLowerCase().trim();
 
+  // First user becomes platform owner
+  const userCount = await db.user.count();
+  const isFirstUser = userCount === 0;
+
   const user = await db.user.create({
-    data: { email: cleanEmail, passwordHash, name: cleanName },
+    data: { email: cleanEmail, passwordHash, name: cleanName, role: isFirstUser ? 'owner' : 'member' },
   });
 
   // Create default workspace

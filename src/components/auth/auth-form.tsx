@@ -311,6 +311,28 @@ export function AuthForm() {
                     </span>
                   </div>
 
+                  {/* Demo hint */}
+                  <div className="mb-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail('demo@businesshub.ai');
+                        setPassword('Demo123!');
+                        setName('Demo User');
+                        if (authView === 'login') setAuthView('register');
+                      }}
+                      className="w-full flex items-center justify-center gap-2 text-xs text-muted-foreground hover:text-bh bg-muted/30 hover:bg-bh/5 border border-dashed border-muted-foreground/20 hover:border-bh/30 rounded-lg px-3 py-2.5 transition-colors"
+                      disabled={loading}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Quick demo: Auto-fill demo account</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                    <p className="text-[10px] text-muted-foreground/60 text-center mt-1.5">
+                      First registered user becomes platform owner (admin)
+                    </p>
+                  </div>
+
                   <form onSubmit={handleSubmit} className="space-y-4 relative">
                     {/* Loading shimmer overlay */}
                     {loading && (
