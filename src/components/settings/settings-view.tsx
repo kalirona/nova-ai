@@ -595,7 +595,7 @@ export function SettingsView() {
           </CardContent>
         </Card>
 
-        {/* AI Configuration Card — visible to ALL users */}
+        {/* Link to Platform Admin (for admin/owner) */}
         <motion.div variants={cardVariant} initial="hidden" animate="visible">
           <Card className="border-border/50">
             <CardHeader className="pb-4">
