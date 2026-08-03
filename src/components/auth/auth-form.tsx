@@ -311,25 +311,51 @@ export function AuthForm() {
                     </span>
                   </div>
 
-                  {/* Demo hint */}
-                  <div className="mb-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmail('demo@businesshub.ai');
-                        setPassword('Demo123!');
-                        setName('Demo User');
-                        if (authView === 'login') setAuthView('register');
-                      }}
-                      className="w-full flex items-center justify-center gap-2 text-xs text-muted-foreground hover:text-bh bg-muted/30 hover:bg-bh/5 border border-dashed border-muted-foreground/20 hover:border-bh/30 rounded-lg px-3 py-2.5 transition-colors"
-                      disabled={loading}
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>Quick demo: Auto-fill demo account</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                    <p className="text-[10px] text-muted-foreground/60 text-center mt-1.5">
-                      First registered user becomes platform owner (admin)
+                  {/* Demo accounts */}
+                  <div className="mb-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-muted-foreground/70 uppercase tracking-wider font-medium">Demo Accounts</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await fetch('/api/seed', { method: 'POST' });
+                            const data = await res.json();
+                            if (data.success) toast.success(`${data.accounts.length} demo accounts ready`);
+                            else toast.error('Seed failed');
+                          } catch { toast.error('Connection error'); }
+                        }}
+                        className="text-[10px] text-bh hover:text-bh/80 font-medium transition-colors"
+                      >
+                        Seed all accounts
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[
+                        { role: 'Owner', email: 'owner@demo.ai', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
+                        { role: 'Admin', email: 'admin@demo.ai', color: 'bg-sky-500/10 text-sky-600 border-sky-500/20' },
+                        { role: 'Manager', email: 'manager@demo.ai', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
+                        { role: 'Member', email: 'member@demo.ai', color: 'bg-violet-500/10 text-violet-600 border-violet-500/20' },
+                        { role: 'Guest', email: 'guest@demo.ai', color: 'bg-zinc-500/10 text-zinc-500 border-zinc-500/20' },
+                      ].map((acct) => (
+                        <button
+                          key={acct.role}
+                          type="button"
+                          onClick={() => {
+                            setEmail(acct.email);
+                            setPassword('Demo123!');
+                            if (authView === 'register') setAuthView('login');
+                          }}
+                          className={`flex flex-col items-center gap-0.5 rounded-lg border px-1 py-1.5 text-[10px] font-medium transition-all hover:scale-105 active:scale-95 ${acct.color}`}
+                          disabled={loading}
+                        >
+                          <span>{acct.role}</span>
+                          <span className="text-[8px] opacity-60 truncate w-full text-center">@demo.ai</span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[9px] text-muted-foreground/50 text-center">
+                      Password: Demo123! — Click a role above to auto-fill
                     </p>
                   </div>
 
