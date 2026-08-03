@@ -2158,3 +2158,27 @@ Stage Summary:
 - Backend APIs fully support the admin panel (settings CRUD, user management, audit logs, system stats)
 - OpenRouter integration is already working in the AI chat route
 - Lint passes clean, dev server running, browser verification passed
+---
+Task ID: platform-admin-bugfix
+Agent: Main Agent
+Task: Fix platform settings save failure and audit for other bugs
+
+Work Log:
+- Checked dev.log: found PUT /api/admin/settings returning 400
+- Root cause: API ALLOWED_KEYS only had 12 keys, but PlatformAdminView sends 27 keys
+- Fixed: Expanded ALLOWED_KEYS to include all 27 setting keys (rate_limit_api, platform_logo, email_smtp_*, security_*, maintenance_message, storage_*)
+- Found bug: API key and SMTP password were never written to settings object — typed values stayed in separate *Input state
+- Fixed: saveSettings now uses apiKeyInput/smtpPassInput when dirty, otherwise deletes the key
+- Found bug: email_smtp_pass was not masked in GET response
+- Fixed: Added masking for email_smtp_pass in GET and skip-masked check in PUT
+- Found bug: Role mismatch — sidebar/PlatformAdminView checked workspace memberRole but API checks platform user.role
+- Fixed: Changed sidebar, PlatformAdminView, and SettingsView to use user.role instead of memberRole
+- Improved error feedback: saveSettings now shows actual API error message
+- Verified save works: PUT returns 200, success toast appears, value persists after reload
+
+Stage Summary:
+- **Bug 1 (Critical)**: ALLOWED_KEYS mismatch — FIXED. Settings now save successfully.
+- **Bug 2 (Critical)**: Sensitive fields not written — FIXED. API key and SMTP password now properly saved.
+- **Bug 3 (Medium)**: Role check mismatch — FIXED. Platform admin now correctly uses platform-level user.role.
+- **Bug 4 (Low)**: email_smtp_pass not masked — FIXED.
+- **Known gap**: registration_enabled and maintenance_mode settings exist but aren't enforced in their respective API routes (feature, not bug)

@@ -12,18 +12,41 @@ function requireAdmin(session: { user: { role: string } }) {
 
 // Keys the admin is allowed to manage
 const ALLOWED_KEYS = [
-  'ai_provider',            // 'zai_sdk' | 'openrouter'
-  'openrouter_api_key',     // OpenRouter API key
-  'openrouter_site_url',    // Optional: for rankings on openrouter.ai
-  'openrouter_site_name',   // Optional: for rankings on openrouter.ai
-  'default_model',          // Default AI model for new agents
-  'credits_per_signup',     // Credits given to new users
-  'registration_enabled',   // Allow new registrations (true/false)
-  'maintenance_mode',       // Put platform in maintenance (true/false)
-  'platform_name',          // Custom platform name
-  'platform_tagline',       // Custom tagline
-  'rate_limit_chat',        // Chat rate limit per minute
-  'rate_limit_widget',      // Widget rate limit per minute
+  // AI Provider
+  'ai_provider',
+  'openrouter_api_key',
+  'openrouter_site_url',
+  'openrouter_site_name',
+  'default_model',
+  // Registration & Users
+  'credits_per_signup',
+  'registration_enabled',
+  // Rate Limiting
+  'rate_limit_chat',
+  'rate_limit_widget',
+  'rate_limit_api',
+  // Branding
+  'platform_name',
+  'platform_tagline',
+  'platform_logo',
+  // Email / SMTP
+  'email_smtp_host',
+  'email_smtp_port',
+  'email_smtp_user',
+  'email_smtp_pass',
+  'email_from_name',
+  'email_from_email',
+  // Security
+  'security_session_ttl',
+  'security_require_email_verification',
+  // Maintenance
+  'maintenance_mode',
+  'maintenance_message',
+  // Storage
+  'storage_allowed_types',
+  'storage_quota_free',
+  'storage_quota_pro',
+  'storage_quota_business',
 ] as const;
 
 type SettingKey = (typeof ALLOWED_KEYS)[number];
@@ -46,6 +69,8 @@ export async function GET(request: NextRequest) {
     for (const s of settings) {
       // Mask sensitive keys for GET response
       if (s.key === 'openrouter_api_key') {
+        map[s.key] = s.value ? '••••••••' + s.value.slice(-4) : '';
+      } else if (s.key === 'email_smtp_pass') {
         map[s.key] = s.value ? '••••••••' + s.value.slice(-4) : '';
       } else {
         map[s.key] = s.value;
@@ -72,8 +97,8 @@ export async function PUT(request: NextRequest) {
 
     for (const [key, value] of Object.entries(body)) {
       if (!isValidKey(key)) continue;
-      // For API key: if value is masked, don't update
-      if (key === 'openrouter_api_key' && typeof value === 'string' && value.includes('••••')) continue;
+      // For sensitive keys: if value is masked, don't update
+      if ((key === 'openrouter_api_key' || key === 'email_smtp_pass') && typeof value === 'string' && value.includes('••••')) continue;
       updates.push({ key, value: String(value ?? '') });
     }
 

@@ -65,7 +65,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const { theme, setTheme } = useTheme();
   const can = usePermission();
   const canBilling = can('billing:read');
-  const isAdmin = memberRole === 'owner' || memberRole === 'admin';
+  const isPlatformAdmin = user?.role === 'owner' || user?.role === 'admin';
 
   // Conversation count for badge
   const [convCount, setConvCount] = useState<number | null>(null);
@@ -278,7 +278,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         </div>
 
         {/* Admin-only section */}
-        {isAdmin && (
+        {isPlatformAdmin && (
           <>
             <div className="border-t border-amber-500/20 my-3" />
             <div className="space-y-0.5">

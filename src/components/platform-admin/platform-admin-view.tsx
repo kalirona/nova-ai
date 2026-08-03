@@ -141,8 +141,8 @@ function SectionHeader({ icon: Icon, title, description }: {
 // ---------------------------------------------------------------------------
 
 export function PlatformAdminView() {
-  const { memberRole } = useAppStore();
-  const isAdmin = memberRole === 'owner' || memberRole === 'admin';
+  const { user } = useAppStore();
+  const isPlatformAdmin = user?.role === 'owner' || user?.role === 'admin';
 
   // Tab state
   const [activeTab, setActiveTab] = useState<TabId>('overview');
@@ -261,9 +261,19 @@ export function PlatformAdminView() {
     setSettingsSaving(true);
     try {
       const payload: PlatformSettings = { ...settings };
-      // Don't send masked sensitive values
-      if (!apiKeyDirty) delete payload.openrouter_api_key;
-      if (!smtpPassDirty) delete payload.email_smtp_pass;
+      // Use actual typed value for dirty sensitive fields, otherwise drop them
+      if (apiKeyDirty) {
+        if (apiKeyInput.trim()) payload.openrouter_api_key = apiKeyInput.trim();
+        else delete payload.openrouter_api_key;
+      } else {
+        delete payload.openrouter_api_key;
+      }
+      if (smtpPassDirty) {
+        if (smtpPassInput.trim()) payload.email_smtp_pass = smtpPassInput.trim();
+        else delete payload.email_smtp_pass;
+      } else {
+        delete payload.email_smtp_pass;
+      }
 
       const res = await fetch('/api/admin/settings', {
         method: 'PUT', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
@@ -271,9 +281,12 @@ export function PlatformAdminView() {
       });
       if (res.ok) {
         toast.success('Platform settings saved');
+        setApiKeyDirty(false);
+        setSmtpPassDirty(false);
         await fetchSettings();
       } else {
-        toast.error('Failed to save settings');
+        const errData = await res.json().catch(() => null);
+        toast.error(errData?.error || `Failed to save settings (${res.status})`);
       }
     } catch { toast.error('Failed to save settings'); }
     finally { setSettingsSaving(false); }
@@ -331,7 +344,7 @@ export function PlatformAdminView() {
   };
 
   // Not admin — show access denied
-  if (!isAdmin) {
+  if (!isPlatformAdmin) {
     return (
       <div className="flex-1 min-h-0 overflow-y-auto p-6">
         <div className="max-w-lg mx-auto text-center py-20 space-y-4">

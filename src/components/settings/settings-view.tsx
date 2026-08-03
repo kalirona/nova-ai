@@ -74,7 +74,7 @@ export function SettingsView() {
   const [aiProvider, setAiProvider] = useState<string>('zai_sdk');
   const [aiConfigLoading, setAiConfigLoading] = useState(true);
 
-  const isAdmin = memberRole === 'owner' || memberRole === 'admin';
+  const isPlatformAdmin = user?.role === 'owner' || user?.role === 'admin';
 
   // Profile completion calculation
   const profileCompletion = (() => {
@@ -545,7 +545,7 @@ export function SettingsView() {
                     Learn more about OpenRouter and API keys
                   </a>
 
-                  {isAdmin && (
+                  {isPlatformAdmin && (
                     <>
                       <Separator />
                       <Button
