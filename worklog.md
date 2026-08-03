@@ -2213,3 +2213,27 @@ Stage Summary:
 - Destructive actions require confirmation
 - Loading states prevent editing empty fields
 - Dirty-field-only saves prevent race conditions with concurrent admins
+---
+Task ID: 2
+Agent: Payment Backend Agent
+Task: Build payment provider abstraction + PayPal implementation + all billing API routes
+
+Work Log:
+- Created /src/lib/payment/types.ts — PlanKey, SubscriptionStatus, PaymentStatus types; CheckoutResult, CreditPackResult, WebhookEvent, PaymentProvider interfaces; PLAN_PRICES, PLAN_CREDITS, CREDIT_PACKS constants
+- Created /src/lib/payment/paypal.ts — PayPalProvider class with dual test/real mode; test mode auto-activates when PAYPAL_CLIENT_ID env var is missing; real mode implements PayPal REST API v2 (OAuth token caching, subscription creation via /v1/billing/subscriptions, order creation via /v2/checkout/orders, webhook signature verification); test mode creates real DB records and returns simulated approval URLs
+- Created /src/lib/payment/index.ts — barrel export for provider and all types
+- Created /src/app/api/billing/checkout/route.ts — POST endpoint with auth + RBAC (billing:update), validates plan/billingCycle, blocks free/enterprise/current-plan, creates PayPal checkout session
+- Created /src/app/api/billing/checkout/success/route.ts — GET endpoint handles PayPal return; test mode directly activates subscription (upsert Subscription, update Workspace plan, add credits, create Activity); real mode captures PayPal order then activates; idempotent handling for already-completed payments; redirects to /?billing=success
+- Created /src/app/api/billing/checkout/cancel/route.ts — GET endpoint redirects to /?billing=cancelled
+- Created /src/app/api/billing/webhook/route.ts — POST endpoint verifies webhook signature, handles PAYMENT.SALE.COMPLETED (credit purchases), BILLING.SUBSCRIPTION.ACTIVATED/CANCELLED/EXPIRED events; gracefully handles unknown events; returns 200 always to prevent PayPal retries
+- Created /src/app/api/billing/credits/route.ts — POST endpoint with auth + RBAC, validates packId against CREDIT_PACKS, creates PayPal credit purchase session
+- Created /src/app/api/billing/manage/route.ts — POST endpoint for subscription management (cancel action); owner-only restriction via hasMinimumRole; cancels via provider then updates DB; subscription stays active until currentPeriodEnd
+- Updated /src/app/api/billing/route.ts — Enhanced GET endpoint with real data: subscription info from Subscription model, recent payments from Payment model (last 20), derived invoices from completed payments, PayPal billing agreement status, credit packs, and updated planDetails with correct pricing/credits from constants
+- Ran db:push (schema already in sync) and lint (zero errors)
+
+Stage Summary:
+- Complete payment backend with PayPal (test mode + real mode ready)
+- 6 new API routes + 1 updated route
+- Provider abstraction (PaymentProvider interface) supports future Stripe addition
+- Test mode enables full flow without PayPal credentials — creates real DB records
+- All routes use existing auth (validateSession) and RBAC (requirePermission, logAuditEvent) patterns

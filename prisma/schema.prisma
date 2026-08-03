@@ -29,6 +29,7 @@ model User {
   apiKeys       ApiKey[]
   workflows     Workflow[]
   auditLogs     AuditLog[]
+  payments      Payment[]
 }
 
 model Workspace {
@@ -40,10 +41,12 @@ model Workspace {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  members     WorkspaceMember[]
-  projects    Project[]
-  invitations Invitation[]
-  workflows   Workflow[]
+  members       WorkspaceMember[]
+  projects      Project[]
+  invitations   Invitation[]
+  workflows     Workflow[]
+  subscription  Subscription?
+  payments      Payment[]
 }
 
 model WorkspaceMember {
@@ -295,6 +298,53 @@ model AuditLog {
   @@index([userId])
   @@index([workspaceId])
   @@index([action])
+  @@index([createdAt])
+}
+
+model Subscription {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  plan              String    // free, pro, business, enterprise
+  status            String    @default("active") // active, cancelled, past_due, trialing
+  provider          String    @default("paypal") // paypal, stripe
+  providerSubId     String?   @unique // PayPal subscription ID or Stripe subscription ID
+  providerCustId    String?   // PayPal customer ID or Stripe customer ID
+  currentPeriodEnd  DateTime?
+  trialEndsAt       DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  payments          Payment[]
+
+  @@unique([workspaceId])
+  @@index([providerSubId])
+  @@index([status])
+}
+
+model Payment {
+  id              String    @id @default(cuid())
+  subscriptionId  String?
+  workspaceId     String
+  userId          String
+  amount          Float
+  currency        String    @default("USD")
+  status          String    @default("pending") // pending, completed, failed, refunded
+  provider        String    @default("paypal")
+  providerPayId   String?   @unique // PayPal order/payment ID
+  description     String?
+  metadata        String?   @unique // JSON — stores full provider response
+  createdAt       DateTime  @default(now())
+
+  subscription     Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace        Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([status])
   @@index([createdAt])
 }
 
