@@ -2038,3 +2038,34 @@ Stage Summary:
 - All API endpoints are auth-protected with permission checks
 - Lint passes clean, no TypeScript errors
 
+---
+Task ID: footer-crash-fix
+Agent: Main Agent
+Task: Fix app-footer.tsx crash when clicking Conversations section
+
+Work Log:
+- User reported: "upon click conversations error - Cannot read properties of undefined (reading 'icon')" at app-footer.tsx line 86
+- Investigated the SECTION_META record in app-footer.tsx — it was typed as Record<Section, ...> but only had 10 of 16 Section type values
+- Missing entries: conversations, research, videos, workflows, marketplace, api-keys
+- Added all missing entries with appropriate Lucide icons (Inbox, FlaskConical, Video, Workflow, Store, KeyRound)
+- Changed type from Record<Section, ...> to Record<string, ...> to prevent future crashes
+- Added defensive fallback: `SECTION_META[currentSection] || { label: currentSection, icon: LayoutDashboard }`
+- Verified fix: lint passes clean, browser test confirms Conversations page loads without errors
+
+Investigation into "widget messages not appearing in dashboard":
+- Traced full data flow: Widget → /api/widget/[id]/chat → WidgetConversation + WidgetMessage tables → /api/conversations → ConversationsView
+- ALL parts of the flow are correctly implemented:
+  1. Widget chat route persists user & assistant messages to DB ✅
+  2. /api/conversations/count endpoint queries active conversations ✅
+  3. /api/conversations endpoint returns paginated list with last message ✅
+  4. /api/conversations/[convId] endpoint returns full message history ✅
+  5. ConversationsView component renders list + detail with 15s polling ✅
+  6. page.tsx renders ConversationsView for currentSection='conversations' ✅
+- Confirmed 3 widget conversations with 8 messages exist in the database
+- ROOT CAUSE: The footer crash was preventing the page from rendering when clicking "Conversations". The user could never see the conversations because the app crashed before the view loaded.
+- The "widget messages not appearing" issue is RESOLVED by the footer fix.
+
+Stage Summary:
+- Fixed app-footer.tsx crash by adding all missing SECTION_META entries
+- Confirmed widget→dashboard data flow is fully functional
+- Conversations page now loads correctly, shows widget chat history

@@ -16,6 +16,12 @@ import {
   Settings,
   HelpCircle,
   Clock,
+  Inbox,
+  FlaskConical,
+  Video,
+  Workflow,
+  Store,
+  KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import type { Section } from '@/lib/types';
@@ -23,17 +29,23 @@ import type { Section } from '@/lib/types';
 // ---------------------------------------------------------------------------
 // Section metadata: label + icon
 // ---------------------------------------------------------------------------
-const SECTION_META: Record<Section, { label: string; icon: LucideIcon }> = {
-  dashboard:    { label: 'Dashboard',    icon: LayoutDashboard },
-  assistant:    { label: 'AI Assistant',  icon: Bot },
-  businesses:   { label: 'Businesses',   icon: Building2Icon },
-  pages:        { label: 'Websites',     icon: Globe },
-  knowledge:    { label: 'Knowledge Base', icon: BookOpen },
-  media:        { label: 'Media Library', icon: ImageIcon },
-  chatbots:     { label: 'AI Chatbots',  icon: MessageSquareCode },
-  billing:      { label: 'Billing',      icon: CreditCard },
-  settings:     { label: 'Settings',     icon: Settings },
-  support:      { label: 'Support',      icon: HelpCircle },
+const SECTION_META: Record<string, { label: string; icon: LucideIcon }> = {
+  dashboard:       { label: 'Dashboard',       icon: LayoutDashboard },
+  conversations:   { label: 'Conversations',   icon: Inbox },
+  assistant:       { label: 'AI Employee',     icon: Bot },
+  businesses:      { label: 'Businesses',      icon: Building2Icon },
+  pages:           { label: 'Websites',        icon: Globe },
+  knowledge:       { label: 'Knowledge Base',  icon: BookOpen },
+  media:           { label: 'Media Library',   icon: ImageIcon },
+  chatbots:        { label: 'AI Chatbots',     icon: MessageSquareCode },
+  billing:         { label: 'Billing',         icon: CreditCard },
+  settings:        { label: 'Settings',        icon: Settings },
+  support:         { label: 'Support',         icon: HelpCircle },
+  research:        { label: 'Research',        icon: FlaskConical },
+  videos:          { label: 'Videos',          icon: Video },
+  workflows:       { label: 'Workflows',       icon: Workflow },
+  marketplace:     { label: 'Marketplace',     icon: Store },
+  'api-keys':      { label: 'API Keys',        icon: KeyRound },
 };
 
 // ---------------------------------------------------------------------------
@@ -82,7 +94,7 @@ export function AppFooter() {
   const plan = workspace?.plan ?? 'Free';
   const workspaceName = workspace?.name ?? 'Personal Workspace';
   const businessCount = businesses.length;
-  const meta = SECTION_META[currentSection];
+  const meta = SECTION_META[currentSection] || { label: currentSection, icon: LayoutDashboard };
   const SectionIcon = meta.icon;
 
   return (
