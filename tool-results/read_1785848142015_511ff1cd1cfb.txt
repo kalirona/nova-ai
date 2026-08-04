@@ -1,0 +1,731 @@
+   168→  // Profile completion calculation
+   169→  const profileCompletion = (() => {
+   170→    let score = 0;
+   171→    if (name.trim()) score += 25;
+   172→    if (user?.email) score += 25;
+   173→    if (user?.avatar) score += 25;
+   174→    if (workspace?.name) score += 25;
+   175→    return score;
+   176→  })();
+   177→
+   178→  const MAX_NAME_LENGTH = 50;
+   179→  const nameCharCount = name.length;
+   180→  const nameOverLimit = nameCharCount > MAX_NAME_LENGTH;
+   181→
+   182→  // Fetch AI provider config (visible to all)
+   183→  useEffect(() => {
+   184→    const fetchAiConfig = async () => {
+   185→      setAiConfigLoading(true);
+   186→      try {
+   187→        const res = await fetch('/api/admin/settings', { headers: authHeaders() });
+   188→        if (res.ok) {
+   189→          const data = await res.json();
+   190→          setAiProvider(data.ai_provider || 'zai_sdk');
+   191→        } else {
+   192→          setAiProvider('zai_sdk');
+   193→        }
+   194→      } catch {
+   195→        setAiProvider('zai_sdk');
+   196→      } finally {
+   197→        setAiConfigLoading(false);
+   198→      }
+   199→    };
+   200→    fetchAiConfig();
+   201→  }, []);
+   202→
+   203→  const save = useCallback(async () => {
+   204→    if (nameOverLimit) {
+   205→      toast.error('Display name exceeds 50 characters');
+   206→      return;
+   207→    }
+   208→    setSaving(true);
+   209→    try {
+   210→      const res = await fetch('/api/settings', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ name }) });
+   211→      if (res.ok) {
+   212→        const updated = await res.json();
+   213→        setUser({ ...user!, name: updated.name });
+   214→        toast.success('Profile updated!');
+   215→      }
+   216→    } catch { toast.error('Failed to save'); } finally { setSaving(false); }
+   217→  }, [name, nameOverLimit, user, setUser]);
+   218→
+   219→  // Auto-save when autoSave is on and name changes
+   220→  useEffect(() => {
+   221→    if (autoSave && user && name !== user.name && name.length > 0 && name.length <= MAX_NAME_LENGTH) {
+   222→      const timer = setTimeout(() => {
+   223→        save();
+   224→      }, 1500);
+   225→      return () => clearTimeout(timer);
+   226→    }
+   227→  }, [name, autoSave, user, save]);
+   228→
+   229→  const handleExportData = async () => {
+   230→    setExporting(true);
+   231→    try {
+   232→      const res = await fetch('/api/user/export', { headers: authHeaders() });
+   233→      if (res.ok) {
+   234→        const data = await res.json();
+   235→        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+   236→        const url = URL.createObjectURL(blob);
+   237→        const a = document.createElement('a');
+   238→        a.href = url;
+   239→        a.download = 'bh-data-export.json';
+   240→        document.body.appendChild(a);
+   241→        a.click();
+   242→        document.body.removeChild(a);
+   243→        URL.revokeObjectURL(url);
+   244→        toast.success('Data exported successfully!');
+   245→      } else {
+   246→        toast.error('Failed to export data');
+   247→      }
+   248→    } catch {
+   249→      toast.error('Failed to export data');
+   250→    } finally {
+   251→      setExporting(false);
+   252→    }
+   253→  };
+   254→
+   255→  const handleDeleteAccount = async () => {
+   256→    setDeleting(true);
+   257→    try {
+   258→      const res = await fetch('/api/user/delete', { method: 'DELETE', headers: authHeaders() });
+   259→      if (res.ok) {
+   260→        localStorage.removeItem('bh_token');
+   261→        setUser(null);
+   262→        setWorkspace(null);
+   263→        setView('auth');
+   264→        toast.success('Account deleted');
+   265→      } else {
+   266→        toast.error('Failed to delete account');
+   267→      }
+   268→    } catch {
+   269→      toast.error('Failed to delete account');
+   270→    } finally {
+   271→      setDeleting(false);
+   272→    }
+   273→  };
+   274→
+   275→  const handleAvatarUpload = () => {
+   276→    toast.info('Avatar upload coming soon!');
+   277→  };
+   278→
+   279→  return (
+   280→    <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   281→      <div className="max-w-2xl mx-auto space-y-6">
+   282→        <h2 className="text-xl font-bold">Settings</h2>
+   283→
+   284→        {/* Team Card */}
+   285→        <Card className="border-border/50">
+   286→          <CardHeader className="pb-4">
+   287→            <CardTitle className="text-sm flex items-center gap-2">
+   288→              <Users className="w-4 h-4" />Team
+   289→            </CardTitle>
+   290→            <CardDescription className="text-xs">Manage workspace members and invitations</CardDescription>
+   291→          </CardHeader>
+   292→          <CardContent className="space-y-6">
+   293→            {/* Invite Member Form */}
+   294→            {canManageTeam && (
+   295→              <div className="space-y-3">
+   296→                <p className="text-sm font-medium">Invite a Member</p>
+   297→                <div className="flex flex-col sm:flex-row gap-2">
+   298→                  <Input
+   299→                    type="email"
+   300→                    placeholder="email@example.com"
+   301→                    value={inviteEmail}
+   302→                    onChange={(e) => setInviteEmail(e.target.value)}
+   303→                    onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
+   304→                    className="flex-1"
+   305→                  />
+   306→                  <Select value={inviteRole} onValueChange={setInviteRole}>
+   307→                    <SelectTrigger className="w-full sm:w-36">
+   308→                      <SelectValue />
+   309→                    </SelectTrigger>
+   310→                    <SelectContent>
+   311→                      <SelectItem value="member">Member</SelectItem>
+   312→                      <SelectItem value="guest">Guest</SelectItem>
+   313→                      {(memberRole === 'owner' || memberRole === 'admin') && (
+   314→                        <SelectItem value="manager">Manager</SelectItem>
+   315→                      )}
+   316→                    </SelectContent>
+   317→                  </Select>
+   318→                  <Button
+   319→                    onClick={handleInvite}
+   320→                    disabled={inviting || !inviteEmail.trim()}
+   321→                    className="bg-bh hover:bg-bh/90 text-bh-foreground whitespace-nowrap"
+   322→                    size="sm"
+   323→                  >
+   324→                    {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4 mr-1.5" />}
+   325→                    {inviting ? 'Sending...' : 'Send Invite'}
+   326→                  </Button>
+   327→                </div>
+   328→              </div>
+   329→            )}
+   330→
+   331→            <Separator />
+   332→
+   333→            {/* Current Members */}
+   334→            <div className="space-y-3">
+   335→              <p className="text-sm font-medium">Current Members ({members.length})</p>
+   336→              {membersLoading ? (
+   337→                <div className="flex items-center gap-2 text-sm text-muted-foreground py-4 justify-center">
+   338→                  <Loader2 className="w-4 h-4 animate-spin" /> Loading members...
+   339→                </div>
+   340→              ) : members.length === 0 ? (
+   341→                <p className="text-sm text-muted-foreground py-2">No members found</p>
+   342→              ) : (
+   343→                <div className="space-y-2 max-h-72 overflow-y-auto">
+   344→                  {members.map((m) => {
+   345→                    const isSelf = m.user.id === user?.id;
+   346→                    const canRemove = (canRevoke || canManageTeam) && !isSelf && m.role !== 'owner';
+   347→                    const initials = (m.user.name || m.user.email).slice(0, 2).toUpperCase();
+   348→                    return (
+   349→                      <div key={m.id} className="flex items-center gap-3 py-2 px-3 rounded-lg hover:bg-muted/50 transition-colors">
+   350→                        <Avatar className="w-8 h-8">
+   351→                          <AvatarFallback className="text-xs bg-bh/10 text-bh font-medium">{initials}</AvatarFallback>
+   352→                        </Avatar>
+   353→                        <div className="flex-1 min-w-0">
+   354→                          <p className="text-sm font-medium truncate">{m.user.name || 'Unnamed User'}{isSelf && <span className="text-muted-foreground font-normal"> (you)</span>}</p>
+   355→                          <p className="text-xs text-muted-foreground truncate">{m.user.email}</p>
+   356→                        </div>
+   357→                        <Badge variant="outline" className="text-[10px] capitalize shrink-0">{m.role}</Badge>
+   358→                        {canRemove && (
+   359→                          <Button
+   360→                            variant="ghost"
+   361→                            size="sm"
+   362→                            className="text-muted-foreground hover:text-destructive h-7 w-7 p-0 shrink-0"
+   363→                            onClick={() => handleRemoveMember(m.id, m.user.name || m.user.email)}
+   364→                            disabled={removingMember === m.id}
+   365→                          >
+   366→                            {removingMember === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+   367→                          </Button>
+   368→                        )}
+   369→                      </div>
+   370→                    );
+   371→                  })}
+   372→                </div>
+   373→              )}
+   374→            </div>
+   375→
+   376→            {/* Pending Invites */}
+   377→            {(canManageTeam) && (
+   378→              <>
+   379→                <Separator />
+   380→                <div className="space-y-3">
+   381→                  <p className="text-sm font-medium">Pending Invitations ({invites.length})</p>
+   382→                  {invites.length === 0 ? (
+   383→                    <p className="text-sm text-muted-foreground py-2">No pending invitations</p>
+   384→                  ) : (
+   385→                    <div className="space-y-2 max-h-48 overflow-y-auto">
+   386→                      {invites.map((inv) => (
+   387→                        <div key={inv.id} className="flex items-center gap-3 py-2 px-3 rounded-lg hover:bg-muted/50 transition-colors">
+   388→                          <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
+   389→                            <Mail className="w-4 h-4 text-muted-foreground" />
+   390→                          </div>
+   391→                          <div className="flex-1 min-w-0">
+   392→                            <p className="text-sm font-medium truncate">{inv.email}</p>
+   393→                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+   394→                              <Clock className="w-3 h-3" />
+   395→                              <span>Expires {new Date(inv.expiresAt).toLocaleDateString()}</span>
+   396→                            </div>
+   397→                          </div>
+   398→                          <Badge variant="outline" className="text-[10px] capitalize shrink-0">{inv.role}</Badge>
+   399→                          {canRevoke && (
+   400→                            <Button
+   401→                              variant="ghost"
+   402→                              size="sm"
+   403→                              className="text-muted-foreground hover:text-destructive h-7 w-7 p-0 shrink-0"
+   404→                              onClick={() => handleRevokeInvite(inv.id, inv.email)}
+   405→                              disabled={revokingInvite === inv.id}
+   406→                            >
+   407→                              {revokingInvite === inv.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+   408→                            </Button>
+   409→                          )}
+   410→                        </div>
+   411→                      ))}
+   412→                    </div>
+   413→                  )}
+   414→                </div>
+   415→              </>
+   416→            )}
+   417→          </CardContent>
+   418→        </Card>
+   419→
+   420→        {/* Profile Completion Card */}
+   421→        <div className="border border-border/50 rounded-xl p-4 mb-6">
+   422→          <div className="flex items-center gap-4">
+   423→            <div className="relative w-16 h-16 shrink-0">
+   424→              <svg className="w-16 h-16" viewBox="0 0 36 36">
+   425→                <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3" className="text-muted" />
+   426→                <circle
+   427→                  cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3"
+   428→                  strokeDasharray="100 100"
+   429→                  strokeDashoffset={`${100 - profileCompletion}`}
+   430→                  className="text-bh"
+   431→                  transform="rotate(-90 18 18)"
+   432→                />
+   433→              </svg>
+   434→              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
+   435→            </div>
+   436→            <div>
+   437→              <p className="text-sm font-semibold">Profile Completion</p>
+   438→              <p className="text-sm font-semibold text-bh">{profileCompletion}%</p>
+   439→              <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
+   440→            </div>
+   441→          </div>
+   442→        </div>
+   443→
+   444→        {/* Profile Card */}
+   445→        <Card className="border-border/50">
+   446→          <CardHeader className="pb-4">
+   447→            <CardTitle className="text-sm flex items-center gap-2">
+   448→              <User className="w-4 h-4" />Profile
+   449→            </CardTitle>
+   450→          </CardHeader>
+   451→          <CardContent className="space-y-4">
+   452→            {/* Profile Completion Indicator */}
+   453→            <div className="flex items-center gap-4">
+   454→              <div className="relative w-16 h-16 shrink-0">
+   455→                <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+   456→                  <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/30" />
+   457→                  <circle
+   458→                    cx="32" cy="32" r="28" fill="none" strokeWidth="4" strokeLinecap="round"
+   459→                    stroke="var(--bh)"
+   460→                    strokeDasharray={`${2 * Math.PI * 28}`}
+   461→                    strokeDashoffset={`${2 * Math.PI * 28 * (1 - profileCompletion / 100)}`}
+   462→                    className="transition-all duration-500"
+   463→                  />
+   464→                </svg>
+   465→                <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
+   466→              </div>
+   467→              <div>
+   468→                <p className="text-sm font-medium">Profile Completion</p>
+   469→                <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
+   470→              </div>
+   471→            </div>
+   472→            <Separator />
+   473→            {/* Avatar with camera overlay */}
+   474→            <div className="flex items-center gap-4">
+   475→              <button
+   476→                onClick={handleAvatarUpload}
+   477→                className="relative group cursor-pointer"
+   478→                aria-label="Change avatar"
+   479→              >
+   480→                <Avatar className="w-16 h-16">
+   481→                  <AvatarFallback className="text-lg bg-bh/10 text-bh font-medium">
+   482→                    {user?.name?.slice(0, 2)?.toUpperCase() || 'U'}
+   483→                  </AvatarFallback>
+   484→                </Avatar>
+   485→                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+   486→                  <Camera className="w-5 h-5 text-white" />
+   487→                </div>
+   488→              </button>
+   489→              <div className="flex-1">
+   490→                <p className="font-medium">{user?.name}</p>
+   491→                <p className="text-sm text-muted-foreground">{user?.email}</p>
+   492→                <Badge variant="outline" className="text-[10px] mt-1 capitalize">{user?.role || 'member'}</Badge>
+   493→              </div>
+   494→            </div>
+   495→            <Separator />
+   496→
+   497→            {/* Display Name with character count */}
+   498→            <div className="space-y-2">
+   499→              <div className="flex items-center justify-between">
+   500→                <Label htmlFor="displayName">Display Name</Label>
+   501→                <span className={`text-[11px] ${nameOverLimit ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
+   502→                  {nameCharCount}/{MAX_NAME_LENGTH}
+   503→                </span>
+   504→              </div>
+   505→              <Input
+   506→                id="displayName"
+   507→                value={name}
+   508→                onChange={(e) => {
+   509→                  if (e.target.value.length <= MAX_NAME_LENGTH) {
+   510→                    setName(e.target.value);
+   511→                  }
+   512→                }}
+   513→                maxLength={MAX_NAME_LENGTH}
+   514→                className={nameOverLimit ? 'border-destructive focus-visible:ring-destructive' : ''}
+   515→              />
+   516→            </div>
+   517→
+   518→            {/* Email (disabled) */}
+   519→            <div className="space-y-2">
+   520→              <Label>Email</Label>
+   521→              <Input value={user?.email || ''} disabled />
+   522→            </div>
+   523→
+   524→            {/* Language Selector */}
+   525→            <div className="space-y-2">
+   526→              <Label className="flex items-center gap-1.5">
+   527→                <Languages className="w-3.5 h-3.5" />
+   528→                Language
+   529→              </Label>
+   530→              <Select value={language} onValueChange={setLanguage}>
+   531→                <SelectTrigger className="w-48">
+   532→                  <SelectValue />
+   533→                </SelectTrigger>
+   534→                <SelectContent>
+   535→                  {LANGUAGES.map((lang) => (
+   536→                    <SelectItem key={lang.value} value={lang.value}>
+   537→                      {lang.label}
+   538→                    </SelectItem>
+   539→                  ))}
+   540→                </SelectContent>
+   541→              </Select>
+   542→            </div>
+   543→
+   544→            {/* Auto-save toggle */}
+   545→            <div className="flex items-center justify-between py-2">
+   546→              <div>
+   547→                <p className="text-sm font-medium">Auto-save</p>
+   548→                <p className="text-xs text-muted-foreground">Automatically save changes as you type</p>
+   549→              </div>
+   550→              <Switch checked={autoSave} onCheckedChange={setAutoSave} />
+   551→            </div>
+   552→
+   553→            {/* Save button (hidden when auto-save is on) */}
+   554→            {!autoSave && (
+   555→              <Button onClick={save} disabled={saving || nameOverLimit} className="bg-bh hover:bg-bh/90 text-bh-foreground">
+   556→                {saving ? 'Saving...' : 'Save Changes'}
+   557→              </Button>
+   558→            )}
+   559→            {autoSave && (
+   560→              <p className="text-xs text-muted-foreground flex items-center gap-1">
+   561→                <Save className="w-3 h-3" />
+   562→                Changes are saved automatically
+   563→              </p>
+   564→            )}
+   565→          </CardContent>
+   566→        </Card>
+   567→
+   568→        {/* Appearance Card */}
+   569→        <Card className="border-border/50">
+   570→          <CardHeader className="pb-4">
+   571→            <CardTitle className="text-sm flex items-center gap-2">
+   572→              <Palette className="w-4 h-4" />Appearance
+   573→            </CardTitle>
+   574→          </CardHeader>
+   575→          <CardContent>
+   576→            <div className="space-y-2">
+   577→              <Label>Theme</Label>
+   578→              <Select value={theme} onValueChange={setTheme}>
+   579→                <SelectTrigger className="w-48">
+   580→                  <SelectValue />
+   581→                </SelectTrigger>
+   582→                <SelectContent>
+   583→                  <SelectItem value="light">Light</SelectItem>
+   584→                  <SelectItem value="dark">Dark</SelectItem>
+   585→                  <SelectItem value="system">System</SelectItem>
+   586→                </SelectContent>
+   587→              </Select>
+   588→            </div>
+   589→          </CardContent>
+   590→        </Card>
+   591→
+   592→        {/* Notification Preferences Card */}
+   593→        <Card className="border-border/50">
+   594→          <CardHeader className="pb-4">
+   595→            <CardTitle className="text-sm flex items-center gap-2">
+   596→              <Bell className="w-4 h-4" />Notification Preferences
+   597→            </CardTitle>
+   598→            <CardDescription className="text-xs">Choose how you want to be notified</CardDescription>
+   599→          </CardHeader>
+   600→          <CardContent className="space-y-4">
+   601→            <div className="flex items-center justify-between">
+   602→              <div>
+   603→                <p className="text-sm font-medium">Email Notifications</p>
+   604→                <p className="text-xs text-muted-foreground">Receive important updates via email</p>
+   605→              </div>
+   606→              <Switch checked={emailNotifs} onCheckedChange={setEmailNotifs} />
+   607→            </div>
+   608→            <div className="flex items-center justify-between">
+   609→              <div>
+   610→                <p className="text-sm font-medium">Push Notifications</p>
+   611→                <p className="text-xs text-muted-foreground">Get real-time browser notifications</p>
+   612→              </div>
+   613→              <Switch checked={pushNotifs} onCheckedChange={setPushNotifs} />
+   614→            </div>
+   615→            <div className="flex items-center justify-between">
+   616→              <div>
+   617→                <p className="text-sm font-medium">Weekly Digest</p>
+   618→                <p className="text-xs text-muted-foreground">Receive a weekly summary of your activity</p>
+   619→              </div>
+   620→              <Switch checked={weeklyDigest} onCheckedChange={setWeeklyDigest} />
+   621→            </div>
+   622→            <div className="flex items-center justify-between">
+   623→              <div>
+   624→                <p className="text-sm font-medium">Marketing Emails</p>
+   625→                <p className="text-xs text-muted-foreground">Stay updated on new features and offers</p>
+   626→              </div>
+   627→              <Switch checked={marketingEmails} onCheckedChange={setMarketingEmails} />
+   628→            </div>
+   629→          </CardContent>
+   630→        </Card>
+   631→
+   632→        {/* Keyboard Shortcuts Card */}
+   633→        <Card className="border-border/50">
+   634→          <CardHeader className="pb-4">
+   635→            <CardTitle className="text-sm flex items-center gap-2">
+   636→              <Keyboard className="w-4 h-4" />Keyboard Shortcuts
+   637→            </CardTitle>
+   638→            <CardDescription className="text-xs">Quick actions to navigate faster</CardDescription>
+   639→          </CardHeader>
+   640→          <CardContent>
+   641→            <div className="space-y-2">
+   642→              {KEYBOARD_SHORTCUTS.map((shortcut) => (
+   643→                <div key={shortcut.keys} className="flex items-center justify-between py-1.5">
+   644→                  <span className="text-sm text-muted-foreground">{shortcut.description}</span>
+   645→                  <kbd className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md border border-border bg-muted/50 text-[11px] font-mono font-medium text-foreground">
+   646→                    {shortcut.keys}
+   647→                  </kbd>
+   648→                </div>
+   649→              ))}
+   650→            </div>
+   651→          </CardContent>
+   652→        </Card>
+   653→
+   654→        {/* Workspace Card */}
+   655→        <Card className="border-border/50">
+   656→          <CardHeader className="pb-4">
+   657→            <CardTitle className="text-sm flex items-center gap-2">
+   658→              <Shield className="w-4 h-4" />Workspace
+   659→            </CardTitle>
+   660→          </CardHeader>
+   661→          <CardContent className="space-y-3">
+   662→            <div className="flex justify-between"><span className="text-sm">Workspace</span><span className="text-sm text-muted-foreground">{workspace?.name}</span></div>
+   663→            <div className="flex justify-between"><span className="text-sm">Plan</span><Badge variant="outline" className="capitalize">{workspace?.plan || 'free'}</Badge></div>
+   664→            <div className="flex justify-between"><span className="text-sm">Member since</span><span className="text-sm text-muted-foreground">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</span></div>
+   665→            <Separator />
+   666→            <div className="flex items-center justify-between pt-1">
+   667→              <span className="text-sm text-muted-foreground">Export all your data</span>
+   668→              <Button variant="outline" size="sm" className="text-xs" onClick={() => toast.success('Data export started. Check your email.')}>
+   669→                <Download className="w-3.5 h-3.5 mr-1.5" />
+   670→                Export All Data
+   671→              </Button>
+   672→            </div>
+   673→          </CardContent>
+   674→        </Card>
+   675→
+   676→        {/* Connected Accounts Card */}
+   677→        <Card className="border-border/50">
+   678→          <CardHeader className="pb-4">
+   679→            <CardTitle className="text-sm flex items-center gap-2">
+   680→              <Link2 className="w-4 h-4" />Connected Accounts
+   681→            </CardTitle>
+   682→            <CardDescription className="text-xs">Manage your third-party integrations</CardDescription>
+   683→          </CardHeader>
+   684→          <CardContent className="space-y-3">
+   685→            {/* Google */}
+   686→            <div className="flex items-center justify-between">
+   687→              <div className="flex items-center gap-3">
+   688→                <svg className="w-5 h-5" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+   689→                <span className="text-sm font-medium">Google</span>
+   690→              </div>
+   691→              <Button
+   692→                variant="outline" size="sm"
+   693→                onClick={() => toast.info('Coming soon!')}
+   694→                className="text-xs"
+   695→              >
+   696→                Connect
+   697→              </Button>
+   698→            </div>
+   699→            <Separator />
+   700→            {/* GitHub */}
+   701→            <div className="flex items-center justify-between">
+   702→              <div className="flex items-center gap-3">
+   703→                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+   704→                <span className="text-sm font-medium">GitHub</span>
+   705→              </div>
+   706→              <Button
+   707→                variant="outline" size="sm"
+   708→                onClick={() => toast.info('Coming soon!')}
+   709→                className="text-xs"
+   710→              >
+   711→                Connect
+   712→              </Button>
+   713→            </div>
+   714→            <Separator />
+   715→            {/* Slack */}
+   716→            <div className="flex items-center justify-between">
+   717→              <div className="flex items-center gap-3">
+   718→                <svg className="w-5 h-5" viewBox="0 0 24 24"><path fill="#E01E5A" d="M5.042 15.165a2.528 2.528 0 01-2.52 2.523A2.528 2.528 0 010 15.165a2.527 2.527 0 012.522-2.52h2.52v2.52zm1.271 0a2.527 2.527 0 012.521-2.52 2.527 2.527 0 012.521 2.52v6.313A2.528 2.528 0 018.834 24a2.528 2.528 0 01-2.521-2.522v-6.313z"/><path fill="#36C5F0" d="M8.834 5.042a2.528 2.528 0 01-2.521-2.52A2.528 2.528 0 018.834 0a2.528 2.528 0 012.521 2.522v2.52H8.834zm0 1.271a2.528 2.528 0 012.521 2.521 2.528 2.528 0 01-2.521 2.521H2.522A2.528 2.528 0 010 8.834a2.528 2.528 0 012.522-2.521h6.312z"/><path fill="#2EB67D" d="M18.956 8.834a2.528 2.528 0 012.522-2.521A2.528 2.528 0 0124 8.834a2.528 2.528 0 01-2.522 2.521h-2.522V8.834zm-1.27 0a2.528 2.528 0 01-2.522 2.521 2.528 2.528 0 01-2.522-2.521V2.522A2.528 2.528 0 0115.164 0a2.528 2.528 0 012.522 2.522v6.312z"/><path fill="#ECB22E" d="M15.164 18.956a2.528 2.528 0 012.522 2.522A2.528 2.528 0 0115.164 24a2.528 2.528 0 01-2.522-2.522v-2.522h2.522zm0-1.27a2.528 2.528 0 01-2.522-2.522 2.528 2.528 0 012.522-2.522h6.313A2.528 2.528 0 0124 15.164a2.528 2.528 0 01-2.523 2.522h-6.313z"/></svg>
+   719→                <span className="text-sm font-medium">Slack</span>
+   720→              </div>
+   721→              <Button
+   722→                variant="outline" size="sm"
+   723→                onClick={() => toast.info('Coming soon!')}
+   724→                className="text-xs"
+   725→              >
+   726→                Connect
+   727→              </Button>
+   728→            </div>
+   729→          </CardContent>
+   730→        </Card>
+   731→
+   732→        {/* AI Configuration (read-only info for all, admin link to Platform Admin) */}
+   733→        <motion.div variants={cardVariant} initial="hidden" animate="visible">
+   734→          <Card className="border-border/50">
+   735→            <CardHeader className="pb-4">
+   736→              <CardTitle className="text-sm flex items-center gap-2">
+   737→                <Cpu className="w-4 h-4" />AI Configuration
+   738→              </CardTitle>
+   739→              <CardDescription className="text-xs">Current AI provider and configuration</CardDescription>
+   740→            </CardHeader>
+   741→            <CardContent className="space-y-4">
+   742→              {aiConfigLoading ? (
+   743→                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+   744→                  <Loader2 className="w-4 h-4 animate-spin" />
+   745→                  Loading AI configuration...
+   746→                </div>
+   747→              ) : (
+   748→                <>
+   749→                  <div className="flex items-center justify-between">
+   750→                    <div className="space-y-1">
+   751→                      <p className="text-sm font-medium">Current Provider</p>
+   752→                      <p className="text-xs text-muted-foreground">
+   753→                        {aiProvider === 'openrouter' ? 'OpenRouter' : 'Built-in AI (Default)'}
+   754→                      </p>
+   755→                    </div>
+   756→                    <Badge variant={aiProvider === 'openrouter' ? 'default' : 'outline'} className="text-xs">
+   757→                      {aiProvider === 'openrouter' ? 'OpenRouter' : 'Built-in AI'}
+   758→                    </Badge>
+   759→                  </div>
+   760→
+   761→                  <Separator />
+   762→
+   763→                  <a
+   764→                    href="https://openrouter.ai"
+   765→                    target="_blank"
+   766→                    rel="noopener noreferrer"
+   767→                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+   768→                  >
+   769→                    <ExternalLink className="w-3 h-3" />
+   770→                    Learn more about OpenRouter and API keys
+   771→                  </a>
+   772→
+   773→                  {isPlatformAdmin && (
+   774→                    <>
+   775→                      <Separator />
+   776→                      <Button
+   777→                        variant="outline"
+   778→                        size="sm"
+   779→                        className="w-full text-xs"
+   780→                        onClick={() => useAppStore.getState().setCurrentSection('platform-admin')}
+   781→                      >
+   782→                        <Shield className="w-3.5 h-3.5 mr-1.5" />
+   783→                        Open Platform Administration
+   784→                        <ArrowRight className="w-3.5 h-3.5 ml-auto" />
+   785→                      </Button>
+   786→                    </>
+   787→                  )}
+   788→                </>
+   789→              )}
+   790→            </CardContent>
+   791→          </Card>
+   792→        </motion.div>
+   793→
+   794→        {/* Danger Zone Card */}
+   795→        <Card className="border-destructive/30 bg-destructive/[0.02]">
+   796→          <CardHeader className="pb-4">
+   797→            <CardTitle className="text-sm flex items-center gap-2 text-destructive">
+   798→              <AlertTriangle className="w-4 h-4" />Danger Zone
+   799→            </CardTitle>
+   800→            <CardDescription className="text-xs">
+   801→              Irreversible and destructive actions
+   802→            </CardDescription>
+   803→          </CardHeader>
+   804→          <CardContent className="space-y-4">
+   805→            {/* Export Data */}
+   806→            <div className="flex items-center justify-between">
+   807→              <div>
+   808→                <p className="text-sm font-medium">Export Data</p>
+   809→                <p className="text-xs text-muted-foreground">Download all your data as a JSON file</p>
+   810→              </div>
+   811→              <Button
+   812→                variant="outline"
+   813→                size="sm"
+   814→                className="text-xs"
+   815→                onClick={handleExportData}
+   816→                disabled={exporting}
+   817→              >
+   818→                {exporting ? (
+   819→                  <>
+   820→                    <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin mr-1.5" />
+   821→                    Exporting...
+   822→                  </>
+   823→                ) : (
+   824→                  <>
+   825→                    <Download className="w-3.5 h-3.5 mr-1.5" />
+   826→                    Export
+   827→                  </>
+   828→                )}
+   829→              </Button>
+   830→            </div>
+   831→
+   832→            <Separator className="bg-destructive/20" />
+   833→
+   834→            {/* Reset All Data */}
+   835→            <div className="flex items-center justify-between">
+   836→              <div>
+   837→                <p className="text-sm font-medium text-destructive">Reset All Data</p>
+   838→                <p className="text-xs text-muted-foreground">This will reset your account to its initial state.</p>
+   839→              </div>
+   840→              <Button
+   841→                variant="outline"
+   842→                size="sm"
+   843→                className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10"
+   844→                onClick={() => { toast.info('Coming soon!'); }}
+   845→                disabled={resetting}
+   846→              >
+   847→                Reset
+   848→              </Button>
+   849→            </div>
+   850→
+   851→            <Separator className="bg-destructive/20" />
+   852→
+   853→            {/* Delete Account */}
+   854→            <div className="flex items-center justify-between">
+   855→              <div>
+   856→                <p className="text-sm font-medium text-destructive">Delete Account</p>
+   857→                <p className="text-xs text-muted-foreground">Permanently delete your account and all data</p>
+   858→              </div>
+   859→              <AlertDialog>
+   860→                <AlertDialogTrigger asChild>
+   861→                  <Button
+   862→                    variant="destructive"
+   863→                    size="sm"
+   864→                    className="text-xs"
+   865→                    disabled={deleting}
+   866→                  >
+   867→                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+   868→                    Delete
+   869→                  </Button>
+   870→                </AlertDialogTrigger>
+   871→                <AlertDialogContent>
+   872→                  <AlertDialogHeader>
+   873→                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+   874→                    <AlertDialogDescription>
+   875→                      This action cannot be undone. This will permanently delete your account
+   876→                      and remove all your data from our servers — including projects, chats,
+   877→                      documents, images, and any other content you&apos;ve created.
+   878→                    </AlertDialogDescription>
+   879→                  </AlertDialogHeader>
+   880→                  <AlertDialogFooter>
+   881→                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+   882→                    <AlertDialogAction
+   883→                      onClick={handleDeleteAccount}
+   884→                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+   885→                    >
+   886→                      {deleting ? 'Deleting...' : 'Yes, delete my account'}
+   887→                    </AlertDialogAction>
+   888→                  </AlertDialogFooter>
+   889→                </AlertDialogContent>
+   890→              </AlertDialog>
+   891→            </div>
+   892→          </CardContent>
+   893→        </Card>
+   894→      </div>
+   895→    </div>
+   896→  );
+   897→}
+   898→

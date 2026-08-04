@@ -2719,3 +2719,40 @@ Stage Summary:
 - Dark mode confirmed working (was already implemented)
 - Files modified: types.ts, page.tsx, app-header.tsx, app-footer.tsx, app-sidebar.tsx, command-palette.tsx, onboarding-tour.tsx
 - Files created: research-view.tsx, video-view.tsx, activity-view.tsx
+---
+Task ID: bugfix-preview-issues
+Agent: Main Agent
+Task: Fix bugs and preview issues identified via code audit
+
+Work Log:
+- Audited all 21 dynamically imported view components in page.tsx
+- Verified all export names match import patterns (all 21 correct)
+- Discovered 11 TypeScript errors across 5 component files via sub-agent code audit
+- Fixed CRITICAL: PAGE_TEMPLATES icon strings ('Layout', 'Info', etc.) used as JSX components in pages-view.tsx
+- Fixed: PAGE_TEMPLATES missing 'label' property (code used .label, templates had .name)
+- Fixed: PAGE_TEMPLATES missing 'color' property (added per-template accent colors)
+- Fixed: settings-view.tsx user?.avatar → user?.image (wrong property name)
+- Fixed: framer-motion 'ease' type strictness in activity-view.tsx and video-view.tsx
+- Ran ESLint — zero errors
+- Verified dev server compiles and serves pages without errors
+
+Bugs Fixed:
+1. CRITICAL - pages-view.tsx: PAGE_TEMPLATES.icon was a string, rendered as React component → crash. Fixed by changing constants.ts to import actual Lucide icon components.
+2. CRITICAL - pages-view.tsx: templateInfo?.label always undefined (templates use 'name'). Fixed all 4 references.
+3. MODERATE - settings-view.tsx: user?.avatar doesn't exist on User type, should be user?.image. Profile completion score capped at 75%.
+4. LOW - framer-motion ease type strictness in activity-view.tsx and video-view.tsx. Added 'as const' assertion.
+
+Files Modified:
+- src/lib/constants.ts: Changed PAGE_TEMPLATES icon from strings to Lucide component references, added color property, moved import to top
+- src/components/pages/pages-view.tsx: Changed templateInfo?.label → .name, added docLabel variable
+- src/components/settings/settings-view.tsx: Changed user?.avatar → user?.image
+- src/components/activity/activity-view.tsx: Added 'as const' to ease value
+- src/components/video/video-view.tsx: Added 'as const' to ease value
+
+Stage Summary:
+- 1 critical runtime crash fixed (string-as-component in Pages section)
+- 1 logic bug fixed (profile completion score)
+- 2 TypeScript strict mode issues fixed
+- All 21 dynamic imports verified correct
+- ESLint: zero errors
+- Dev server: compiles and serves without errors

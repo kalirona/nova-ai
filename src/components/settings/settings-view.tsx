@@ -170,7 +170,7 @@ export function SettingsView() {
     let score = 0;
     if (name.trim()) score += 25;
     if (user?.email) score += 25;
-    if (user?.avatar) score += 25;
+    if (user?.image) score += 25;
     if (workspace?.name) score += 25;
     return score;
   })();

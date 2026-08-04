@@ -1,3 +1,5 @@
+import { Layout, Info, Phone, CreditCard, PenLine, HelpCircle } from 'lucide-react';
+
 export const APP_NAME = 'BusinessHub AI';
 export const APP_TAGLINE = 'Build, Manage & Grow Your Business with AI';
 
@@ -115,12 +117,12 @@ export const CHATBOT_TEMPLATES = [
 export const AGENT_TEMPLATES = CHATBOT_TEMPLATES;
 
 export const PAGE_TEMPLATES = [
-  { id: 'landing-page', name: 'Landing Page', description: 'High-converting landing page with hero, features, and CTA', type: 'landing', icon: 'Layout', content: '# Welcome to Your Business\n\nDescribe your business value proposition here...\n\n## Key Features\n\n- Feature one\n- Feature two\n- Feature three\n\n## Call to Action\n\nStart your journey today.' },
-  { id: 'about-page', name: 'About Page', description: 'Tell your business story and mission', type: 'about', icon: 'Info', content: '# About Us\n\n**Our Mission**\n\nDescribe your company mission here...\n\n## Our Story\n\nShare your founding story and journey.\n\n## Our Team\n\nIntroduce your team members.' },
-  { id: 'contact-page', name: 'Contact Page', description: 'Contact information and form', type: 'contact', icon: 'Phone', content: '# Contact Us\n\nWe\'d love to hear from you.\n\n## Get in Touch\n\n- **Email:** hello@yourbusiness.com\n- **Phone:** (555) 123-4567\n- **Address:** 123 Business St, City, State' },
-  { id: 'pricing-page', name: 'Pricing Page', description: 'Display your pricing plans', type: 'pricing', icon: 'CreditCard', content: '# Pricing\n\nChoose the plan that works for you.\n\n## Starter - Free\n- 1 Business\n- 5 Pages\n\n## Business - $49/mo\n- Unlimited Pages\n- AI Chatbots\n\n## Enterprise - Custom\n- Everything unlimited\n- Dedicated support' },
-  { id: 'blog-post', name: 'Blog Post', description: 'Engaging blog article with structure', type: 'blog', icon: 'PenLine', content: '# [Post Title]\n\nWrite an engaging introduction here...\n\n## Key Points\n\n- Point one\n- Point two\n- Point three\n\n## Conclusion\n\nWrap up with a strong closing thought and call to action.' },
-  { id: 'faq-page', name: 'FAQ Page', description: 'Frequently asked questions page', type: 'faq', icon: 'HelpCircle', content: '# Frequently Asked Questions\n\n## General\n\n**Q: What is your product?**\nA: Describe your product here.\n\n**Q: How do I get started?**\nA: Sign up and follow the onboarding guide.' },
+  { id: 'landing-page', name: 'Landing Page', description: 'High-converting landing page with hero, features, and CTA', type: 'landing', icon: Layout, color: 'text-emerald-500', content: '# Welcome to Your Business\n\nDescribe your business value proposition here...\n\n## Key Features\n\n- Feature one\n- Feature two\n- Feature three\n\n## Call to Action\n\nStart your journey today.' },
+  { id: 'about-page', name: 'About Page', description: 'Tell your business story and mission', type: 'about', icon: Info, color: 'text-blue-500', content: '# About Us\n\n**Our Mission**\n\nDescribe your company mission here...\n\n## Our Story\n\nShare your founding story and journey.\n\n## Our Team\n\nIntroduce your team members.' },
+  { id: 'contact-page', name: 'Contact Page', description: 'Contact information and form', type: 'contact', icon: Phone, color: 'text-amber-500', content: '# Contact Us\n\nWe\'d love to hear from you.\n\n## Get in Touch\n\n- **Email:** hello@yourbusiness.com\n- **Phone:** (555) 123-4567\n- **Address:** 123 Business St, City, State' },
+  { id: 'pricing-page', name: 'Pricing Page', description: 'Display your pricing plans', type: 'pricing', icon: CreditCard, color: 'text-purple-500', content: '# Pricing\n\nChoose the plan that works for you.\n\n## Starter - Free\n- 1 Business\n- 5 Pages\n\n## Business - $49/mo\n- Unlimited Pages\n- AI Chatbots\n\n## Enterprise - Custom\n- Everything unlimited\n- Dedicated support' },
+  { id: 'blog-post', name: 'Blog Post', description: 'Engaging blog article with structure', type: 'blog', icon: PenLine, color: 'text-orange-500', content: '# [Post Title]\n\nWrite an engaging introduction here...\n\n## Key Points\n\n- Point one\n- Point two\n- Point three\n\n## Conclusion\n\nWrap up with a strong closing thought and call to action.' },
+  { id: 'faq-page', name: 'FAQ Page', description: 'Frequently asked questions page', type: 'faq', icon: HelpCircle, color: 'text-cyan-500', content: '# Frequently Asked Questions\n\n## General\n\n**Q: What is your product?**\nA: Describe your product here.\n\n**Q: How do I get started?**\nA: Sign up and follow the onboarding guide.' },
 ];
 
 /** @deprecated Use PAGE_TEMPLATES instead. */

@@ -714,7 +714,7 @@ const newItemVariants = {
   initial: { opacity: 0, y: -20, scale: 0.95, backgroundColor: 'rgba(16, 185, 129, 0.1)' },
   animate: {
     opacity: 1, y: 0, scale: 1, backgroundColor: 'transparent',
-    transition: { duration: 0.6, ease: 'easeOut' },
+    transition: { duration: 0.6, ease: 'easeOut' as const },
   },
 };
 

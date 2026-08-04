@@ -346,12 +346,12 @@ export function PagesView() {
       setSelectedDoc(doc);
 
       const templateInfo = PAGE_TEMPLATES.find(t => t.id === type);
-      const userPrompt = prompt || `Write a professional ${templateInfo?.label || type} titled "${title}". ${templateInfo?.description || ''}`;
+      const userPrompt = prompt || `Write a professional ${templateInfo?.name || type} titled "${title}". ${templateInfo?.description || ''}`;
       const aiRes = await fetch('/api/ai/chat', {
         method: 'POST', headers: authHeaders(),
         body: JSON.stringify({
           messages: [
-            { role: 'system', content: `You are a professional writer. Write a ${templateInfo?.label || type}. Use proper formatting with headers, bullet points, and structure. Output in markdown.` },
+            { role: 'system', content: `You are a professional writer. Write a ${templateInfo?.name || type}. Use proper formatting with headers, bullet points, and structure. Output in markdown.` },
             { role: 'user', content: userPrompt },
           ],
           model: 'openai/gpt-4o-mini',
@@ -722,7 +722,7 @@ export function PagesView() {
                           >
                             <div className="flex items-center gap-2">
                               <template.icon className={`w-4 h-4 ${isSelected ? 'text-bh' : template.color}`} />
-                              <span className={`text-xs font-medium ${isSelected ? 'text-bh' : ''}`}>{template.label}</span>
+                              <span className={`text-xs font-medium ${isSelected ? 'text-bh' : ''}`}>{template.name}</span>
                             </div>
                             <p className="text-[10px] text-muted-foreground line-clamp-2 leading-relaxed">{template.description}</p>
                             {isSelected && (
@@ -808,6 +808,7 @@ export function PagesView() {
               const templateInfo = PAGE_TEMPLATES.find(t => t.id === doc.type);
               const DocIcon = templateInfo?.icon || FileText;
               const docColor = templateInfo?.color || 'text-bh';
+              const docLabel = templateInfo?.name || doc.type;
               return (
                 <motion.div key={doc.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
                   <Card className="border-border/50 hover:border-border transition-colors cursor-pointer group" onClick={() => setSelectedDoc(doc)}>
@@ -838,7 +839,7 @@ export function PagesView() {
                       <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-[10px] gap-1">
                           <DocIcon className={`w-3 h-3 ${docColor}`} />
-                          {templateInfo?.label || doc.type}
+                          {docLabel}
                         </Badge>
                         {doc.content && (
                           <span className="text-[11px] text-muted-foreground">{countWords(doc.content)} words</span>
