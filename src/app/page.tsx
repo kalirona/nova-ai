@@ -15,32 +15,44 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Menu } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
+// Error fallback for dynamic imports
+// ---------------------------------------------------------------------------
+function SectionErrorFallback() {
+  return (
+    <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+      This section failed to load. Try switching to another section.
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Section views - keep exact import patterns (named-export vs default)
+// All have .catch() to prevent one broken view from crashing the whole app
 // ---------------------------------------------------------------------------
-const DashboardView = dynamic(() => import('@/components/dashboard/dashboard-view').then(m => ({ default: m.DashboardView })), { ssr: false });
-const ConversationsView = dynamic(() => import('@/components/conversations/conversations-view').then(m => ({ default: m.ConversationsView })), { ssr: false });
-const AssistantView = dynamic(() => import('@/components/assistant/assistant-view').then(m => ({ default: m.AssistantView })), { ssr: false });
-const BusinessesView = dynamic(() => import('@/components/businesses/businesses-view').then(m => ({ default: m.BusinessesView })), { ssr: false });
-const PagesView = dynamic(() => import('@/components/pages/pages-view').then(m => ({ default: m.PagesView })), { ssr: false });
-const KnowledgeView = dynamic(() => import('@/components/knowledge/knowledge-view').then(m => ({ default: m.KnowledgeView })), { ssr: false });
-const MediaView = dynamic(() => import('@/components/media/media-view').then(m => ({ default: m.MediaView })), { ssr: false });
-const ChatbotsView = dynamic(() => import('@/components/chatbots/chatbots-view').then(m => ({ default: m.ChatbotsView })), { ssr: false });
-const BillingView = dynamic(() => import('@/components/billing/billing-view').then(m => ({ default: m.BillingView })), { ssr: false });
-const SettingsView = dynamic(() => import('@/components/settings/settings-view').then(m => ({ default: m.SettingsView })), { ssr: false });
-const SupportView = dynamic(() => import('@/components/support/support-view').then(m => ({ default: m.SupportView })), { ssr: false });
+const DashboardView = dynamic(() => import('@/components/dashboard/dashboard-view').then(m => ({ default: m.DashboardView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const ConversationsView = dynamic(() => import('@/components/conversations/conversations-view').then(m => ({ default: m.ConversationsView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const AssistantView = dynamic(() => import('@/components/assistant/assistant-view').then(m => ({ default: m.AssistantView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const BusinessesView = dynamic(() => import('@/components/businesses/businesses-view').then(m => ({ default: m.BusinessesView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const PagesView = dynamic(() => import('@/components/pages/pages-view').then(m => ({ default: m.PagesView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const KnowledgeView = dynamic(() => import('@/components/knowledge/knowledge-view').then(m => ({ default: m.KnowledgeView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const MediaView = dynamic(() => import('@/components/media/media-view').then(m => ({ default: m.MediaView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const ChatbotsView = dynamic(() => import('@/components/chatbots/chatbots-view').then(m => ({ default: m.ChatbotsView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const BillingView = dynamic(() => import('@/components/billing/billing-view').then(m => ({ default: m.BillingView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const SettingsView = dynamic(() => import('@/components/settings/settings-view').then(m => ({ default: m.SettingsView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const SupportView = dynamic(() => import('@/components/support/support-view').then(m => ({ default: m.SupportView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 
-// Hidden module views (kept but not in sidebar)
-const ResearchView = dynamic(() => import('@/components/research/research-view').then(m => ({ default: m.ResearchView })), { ssr: false });
-const VideoView = dynamic(() => import('@/components/video/video-view').then(m => ({ default: m.VideoView })), { ssr: false });
-const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view'), { ssr: false });
-const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view').then(m => ({ default: m.MarketplaceView })), { ssr: false });
-const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
-const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })), { ssr: false });
-const ActivityView = dynamic(() => import('@/components/activity/activity-view').then(m => ({ default: m.ActivityView })), { ssr: false });
-const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })), { ssr: false });
+// Hidden module views
+const ResearchView = dynamic(() => import('@/components/research/research-view').then(m => ({ default: m.ResearchView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const VideoView = dynamic(() => import('@/components/video/video-view').then(m => ({ default: m.VideoView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view').catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view').then(m => ({ default: m.MarketplaceView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const ActivityView = dynamic(() => import('@/components/activity/activity-view').then(m => ({ default: m.ActivityView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 
 // ---------------------------------------------------------------------------
-// New layout components - dynamic import with graceful fallback on failure
+// Layout components - graceful fallback on failure
 // ---------------------------------------------------------------------------
 function FallbackNull() {
   return null;
