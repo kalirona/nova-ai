@@ -2267,3 +2267,155 @@ Stage Summary:
 - Credit purchase flow: click → API call → PayPal redirect
 - PayPal subscription management with cancel support
 - All existing styling, animations (Framer Motion), and layout preserved
+
+---
+Task ID: 2a
+Agent: Support Center Agent
+Task: Build real Help & Support Center
+
+Work Log:
+- Read existing support-view.tsx (ComingSoon placeholder) and constants.ts (FAQ_ITEMS with 4 categories, 12 Q&A items)
+- Verified available shadcn/ui components: Accordion, Select, Card, Input, Textarea, Button, Label, Badge
+- Checked auth-headers hook for API call pattern
+- Replaced ComingSoon placeholder with full Support Center component
+- Implemented real-time search filtering across FAQ question + answer text
+- Built accordion-style FAQ grouped by category with icons (User, CreditCard, Sparkles, Wrench)
+- Created contact support form with name, email, subject dropdown, message textarea
+- Added Quick Links section with 4 resource cards and "Coming Soon" badges
+- Applied framer-motion stagger animations for all sections
+- Fixed HelpCircle reference (used Sparkles as fallback instead)
+- Lint passes with zero errors
+
+Stage Summary:
+- Fully functional Help & Support Center replacing ComingSoon placeholder
+- Features: search bar, 4-category FAQ accordion, contact form (POST /api/support/contact), quick links grid
+- Responsive mobile-first design with consistent card styling (rounded-xl border shadow-sm)
+- All animations use the specified container/item stagger pattern
+- Zero lint errors
+---
+Task ID: 2b
+Agent: Landing Page Agent
+Task: Build public landing/marketing page
+
+Work Log:
+- Read existing store.ts, page.tsx, auth-form.tsx, constants.ts to understand project structure
+- Added `showLanding: boolean` (default `true`) and `setShowLanding(v: boolean)` to Zustand store in `src/lib/store.ts`
+- Created `src/components/landing/landing-page.tsx` with named export `LandingPage` containing 7 sections:
+  1. Hero Section — gradient text heading, subtext, CTA button, decorative gradient orbs, top nav bar with logo + Sign In link
+  2. Trusted By / Stats Bar — 4 stats (10K+ Businesses, 50M+ AI Tasks, 99.9% Uptime, 4.9★ Rating) in a bordered row
+  3. Features Grid — 8 feature cards (AI Chat Assistants, Custom Chatbots, Knowledge Base, Page Builder, Media Library, Workflows, Deep Research, Video Studio) with icons, responsive 1/2/4-col grid
+  4. How It Works — 3 numbered steps with icons and descriptions
+  5. Pricing Preview — 4 plan cards (Starter $0, Business $49, Growth $149, Enterprise Custom) with features lists, Popular badge on Business plan
+  6. Final CTA — "Ready to Transform Your Business?" with Get Started button
+  7. Footer — copyright, Privacy/Terms/Contact links
+- Used framer-motion `whileInView` fade-up animations for all sections below the fold
+- Alternating `bg-muted/30` background sections for visual rhythm
+- Edited `src/app/page.tsx`: added dynamic import for LandingPage, destructured `showLanding`/`setShowLanding` from store, added conditional rendering before AuthForm
+- Edited `src/components/auth/auth-form.tsx`: added `setShowLanding` from store, added "← Back to home" link above the mobile logo
+- Ran `bun run lint` — zero errors
+
+Stage Summary:
+- Landing page fully implemented with all 7 required sections
+- Navigation flow: Landing → click Get Started/Sign In → AuthForm → click "Back to home" → Landing
+- Clean, professional design using brand color system (bh-gradient, bg-bh/10, text-bh)
+- Mobile-first responsive layout throughout
+- All lint checks pass with zero errors
+---
+Task ID: 2c
+Agent: Dashboard Enhancement Agent
+Task: Enhance dashboard with quick actions, upgrade banner, credits progress
+
+Work Log:
+- Read full dashboard-view.tsx (~791 lines) to understand existing structure and insertion points
+- Verified shadcn/ui Progress component exists but opted for custom div-based progress bar for dynamic color control
+- Confirmed Workspace type has `plan: string` field and store has `workspace: Workspace | null`
+- Confirmed user type in store has `credits: number` field
+- Added `BookOpen, CreditCard, Settings, X` to lucide-react imports
+- Added `workspace` to useAppStore() destructuring
+- Added `showUpgradeBanner` local state for dismissable banner
+
+Changes Made:
+
+1. **Upgrade Prompt Banner** (lines 384-405)
+   - Conditional render: only shows when `workspace?.plan === 'free'` and `showUpgradeBanner` is true
+   - Gradient background: `bg-gradient-to-r from-bh/10 to-emerald-500/10 border border-bh/20`
+   - Sparkles icon in colored circle, headline text, descriptive subtext
+   - "View Plans" button navigates to billing section
+   - Dismiss button (X icon) hides banner via `setShowUpgradeBanner(false)`
+   - Placed after greeting banner, before quick actions grid
+
+2. **Quick Actions Grid** (lines 407-431)
+   - Replaced existing 4-card horizontal row with new 6-card 3x2 grid
+   - Responsive: 2-col on mobile, 3-col on md+
+   - 6 actions: New Chat, Create Page, Build Chatbot, Upload Knowledge, View Billing, AI Settings
+   - Each navigates to correct section via `setCurrentSection()`
+   - Card style: `rounded-xl border bg-card p-4 hover:shadow-md hover:border-bh/30 transition-all cursor-pointer group`
+   - Icons in colored circle backgrounds (`bg-bh/10 p-2 rounded-lg`)
+   - Framer-motion hover scale (1.02) and tap scale (0.98)
+   - Removed old "View All / Coming soon" link
+
+3. **Credits Progress Bar** (lines 537-593)
+   - New card inserted after stats grid, before existing Credits ring section
+   - Uses `user?.credits` from store and `workspace?.plan` for plan-based credit limits
+   - Plan credits mapping: free=100, pro=5000, business=25000, enterprise=-1 (unlimited)
+   - Enterprise plan shows "Unlimited" badge instead of progress bar
+   - Custom div-based progress bar with dynamic color: green (>50% remaining), amber (20-50%), red (<20%)
+   - Shows "X / Y credits" text with tabular-nums for alignment
+   - When credits <20%, shows "Upgrade for more credits →" link that navigates to billing
+   - Smooth 700ms transition on progress bar width changes
+
+Stage Summary:
+- All 3 features integrated into existing dashboard without rewriting any existing functionality
+- ESLint passes with zero errors
+- Dev server compiles successfully with no issues
+- All new features use existing design system (shadcn/ui, brand colors, framer-motion patterns)
+
+---
+Task ID: 2d
+Agent: Password Reset Agent
+Task: Add password reset functionality
+
+Work Log:
+- Read auth-form.tsx, auth.ts, db.ts, schema.prisma to understand existing auth system
+- Read store.ts to understand authView state type
+- Added PasswordReset model to prisma/schema.prisma with token, userId, expiresAt fields
+- Added passwordResets relation to User model
+- Ran db:push to sync schema (successful)
+- Created /api/auth/forgot-password/route.ts (POST)
+- Created /api/auth/reset-password/route.ts (POST)
+- Extended authView type in store.ts with forgot-password
+- Updated auth-form.tsx with forgot password UI flow
+- Ran bun run lint — zero errors
+
+Stage Summary:
+- Two new API endpoints: /api/auth/forgot-password and /api/auth/reset-password
+- PasswordReset Prisma model with user cascade delete and 1-hour expiry
+- Seamless forgot password flow in auth UI with animations and loading states
+- Security: generic success message, rate limiting, body size guards
+
+---
+Task ID: phase2-summary
+Agent: Main Agent
+Task: Phase 2 development summary - landing page, support center, dashboard enhancement, password reset
+
+Work Log:
+- Verified all Phase 1 tasks complete (billing wiring, pricing alignment, registration enforcement, maintenance mode)
+- Created cron job for webDevReview (every 15 minutes, job ID 306571)
+- Launched 4 parallel sub-agents for Phase 2 features
+- All 4 sub-agents completed successfully
+- Ran full ESLint check — zero errors
+- Verified dev server compiles and renders (200 OK)
+
+Phase 2 Deliverables:
+1. Help & Support Center (352 lines) — FAQ search, 4-category accordion, contact form, quick links
+2. Landing Page (408 lines) — Hero, stats, 8 feature cards, how-it-works, pricing preview, CTA, footer
+3. Dashboard Enhancement (+73 lines) — Upgrade banner, 6 quick action cards, credits progress bar
+4. Password Reset — 2 API endpoints, Prisma model, auth form forgot-password flow
+
+Stage Summary:
+- Phase 2 complete: 4 major features shipped in parallel
+- Landing page creates professional first impression for new visitors
+- Support center replaces ComingSoon placeholder with real value
+- Dashboard now drives upgrades with banner + credits visibility
+- Password reset is essential infrastructure for real users
+- All lint clean, all files verified

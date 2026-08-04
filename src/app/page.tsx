@@ -36,6 +36,7 @@ const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-vie
 const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view'), { ssr: false });
 const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
 const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })), { ssr: false });
+const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })), { ssr: false });
 
 // ---------------------------------------------------------------------------
 // New layout components - dynamic import with graceful fallback on failure
@@ -82,6 +83,8 @@ export default function Home() {
     setMobileMenuOpen,
     setMemberRole,
     setPermissions,
+    showLanding,
+    setShowLanding,
   } = useAppStore();
 
   const isMobile = useIsMobile();
@@ -138,7 +141,10 @@ export default function Home() {
   }, []);
 
   // ---- Auth view ----
-  if (view === 'auth') return <AuthForm />;
+  if (view === 'auth') {
+    if (showLanding) return <LandingPage onGetStarted={() => setShowLanding(false)} />;
+    return <AuthForm />;
+  }
 
   // ---- Section renderer ----
   const renderSection = () => {

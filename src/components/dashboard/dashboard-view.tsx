@@ -11,7 +11,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FolderKanban, MessageSquare, FileText, Image as ImageIcon, Zap, TrendingUp, TrendingDown,
   ArrowRight, Star, Clock, Activity, Sparkles, Rocket, BarChart3, Flame, Bot, Check,
-  Inbox, UserCircle, Circle,
+  Inbox, UserCircle, Circle, BookOpen, CreditCard, Settings, X,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -290,9 +290,10 @@ function ChecklistItem({ text, done, section, onNavigate }: { text: string; done
 
 /* ---------- Main Component ---------- */
 export function DashboardView() {
-  const { user, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
+  const { user, workspace, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showUpgradeBanner, setShowUpgradeBanner] = useState(true);
   const [recentConvs, setRecentConvs] = useState<Array<{
     id: string; visitorId: string; visitorName: string | null;
     status: string; messageCount: number;
@@ -335,10 +336,12 @@ export function DashboardView() {
   const isUnlimited = creditsTotal < 0;
 
   const quickActionCards = [
-    { label: 'AI Employee', icon: MessageSquare, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => { setSelectedThreadId(null); setCurrentSection('assistant'); } },
+    { label: 'New Chat', icon: MessageSquare, bg: 'bg-bh/10', iconColor: 'text-bh', onClick: () => setCurrentSection('conversations') },
     { label: 'Create Page', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('pages') },
-    { label: 'Generate Media', icon: ImageIcon, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('media') },
     { label: 'Build Chatbot', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('chatbots') },
+    { label: 'Upload Knowledge', icon: BookOpen, bg: 'bg-emerald-500/10', iconColor: 'text-emerald-500', onClick: () => setCurrentSection('knowledge') },
+    { label: 'View Billing', icon: CreditCard, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => setCurrentSection('billing') },
+    { label: 'AI Settings', icon: Settings, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('settings') },
   ];
 
   const hasActivities = (stats?.recentActivities?.length ?? 0) > 0;
@@ -379,40 +382,52 @@ export function DashboardView() {
           </div>
         </motion.div>
 
-        {/* Quick Actions Row */}
+        {/* Upgrade Prompt Banner — free plan only */}
+        {workspace?.plan === 'free' && showUpgradeBanner && (
+          <motion.div variants={item}>
+            <div className="bg-gradient-to-r from-bh/10 to-emerald-500/10 border border-bh/20 rounded-xl p-4 md:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <div className="bg-bh/10 p-2.5 rounded-lg shrink-0">
+                <Sparkles className="w-5 h-5 text-bh" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-sm font-semibold">Unlock the full power of BusinessHub AI</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Upgrade to Business plan for 25,000 AI credits, advanced analytics, and team collaboration.</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button size="sm" onClick={() => setCurrentSection('billing')}>
+                  View Plans
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setShowUpgradeBanner(false)}>
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* Quick Actions Grid */}
         <motion.div variants={item}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {quickActionCards.map((action) => (
               <motion.div
                 key={action.label}
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
               >
-                <Card
-                  className="border-border/50 cursor-pointer group hover:border-bh/30 hover:shadow-md transition-all duration-200"
+                <div
+                  className="rounded-xl border bg-card p-4 hover:shadow-md hover:border-bh/30 transition-all cursor-pointer group"
                   onClick={action.onClick}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action.onClick(); } }}
                 >
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <div className={`${action.bg} p-2.5 rounded-xl`}>
-                      <action.icon className={`w-4.5 h-4.5 ${action.iconColor}`} />
-                    </div>
-                    <span className="text-sm font-medium group-hover:text-bh transition-colors flex-1">{action.label}</span>
-                    <ArrowRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
-                  </CardContent>
-                </Card>
+                  <div className={`${action.bg} p-2 rounded-lg w-fit mb-3`}>
+                    <action.icon className={`w-4.5 h-4.5 ${action.iconColor}`} />
+                  </div>
+                  <p className="text-sm font-medium text-muted-foreground group-hover:text-foreground transition-colors">{action.label}</p>
+                </div>
               </motion.div>
             ))}
-          </div>
-          <div className="mt-3 flex justify-center">
-            <button
-              onClick={() => toast.info('Coming soon')}
-              className="text-xs text-muted-foreground hover:text-bh transition-colors flex items-center gap-1 cursor-pointer"
-            >
-              View All <ArrowRight className="w-3 h-3" />
-            </button>
           </div>
         </motion.div>
 
@@ -516,6 +531,64 @@ export function DashboardView() {
               </Card>
             </motion.div>
           ))}
+        </motion.div>
+
+        {/* Credits Progress Bar */}
+        <motion.div variants={item}>
+          <Card className="border-border/50">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-bh" />
+                  <span className="text-sm font-medium">Credits</span>
+                </div>
+                {(() => {
+                  const plan = workspace?.plan ?? 'free';
+                  const planCredits: Record<string, number> = { free: 100, pro: 5000, business: 25000, enterprise: -1 };
+                  const total = planCredits[plan] ?? 100;
+                  if (total === -1) {
+                    return <Badge variant="outline" className="text-[10px] font-normal border-bh/30 text-bh">Unlimited</Badge>;
+                  }
+                  const remaining = user?.credits ?? 0;
+                  const used = Math.max(total - remaining, 0);
+                  const remainingPercent = (remaining / total) * 100;
+                  return (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {remaining.toLocaleString()} / {total.toLocaleString()} credits
+                    </span>
+                  );
+                })()}
+              </div>
+              {(() => {
+                const plan = workspace?.plan ?? 'free';
+                const planCredits: Record<string, number> = { free: 100, pro: 5000, business: 25000, enterprise: -1 };
+                const total = planCredits[plan] ?? 100;
+                if (total === -1) return null;
+                const remaining = user?.credits ?? 0;
+                const used = Math.max(total - remaining, 0);
+                const remainingPercent = (remaining / total) * 100;
+                const barColor = remainingPercent > 50 ? 'bg-emerald-500' : remainingPercent > 20 ? 'bg-amber-500' : 'bg-rose-500';
+                return (
+                  <div className="space-y-2">
+                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${barColor}`}
+                        style={{ width: `${Math.min(remainingPercent, 100)}%` }}
+                      />
+                    </div>
+                    {remainingPercent < 20 && (
+                      <button
+                        onClick={() => setCurrentSection('billing')}
+                        className="text-xs text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
+                      >
+                        Upgrade for more credits →
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
         </motion.div>
 
         {/* Credits + Upgrade CTA */}

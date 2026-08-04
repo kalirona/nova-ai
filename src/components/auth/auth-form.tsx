@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Loader2, Sparkles, ArrowRight, Eye, EyeOff, Github, Bot, FileText, Shield } from 'lucide-react';
+import { Loader2, Sparkles, ArrowRight, Eye, EyeOff, Github, Bot, FileText, Shield, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 
 function getPasswordStrength(pwd: string): { label: string; color: string; percent: number } {
@@ -75,7 +75,7 @@ const itemVariants = {
 };
 
 export function AuthForm() {
-  const { authView, setAuthView, setView, setUser, setWorkspace, setMemberRole, setPermissions } = useAppStore();
+  const { authView, setAuthView, setView, setUser, setWorkspace, setMemberRole, setPermissions, setShowLanding } = useAppStore();
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -83,9 +83,14 @@ export function AuthForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
   const [emailBlurred, setEmailBlurred] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotEmailTouched, setForgotEmailTouched] = useState(false);
+  const [forgotEmailBlurred, setForgotEmailBlurred] = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
 
   const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
   const emailInvalid = emailBlurred && email.length > 0 && !isValidEmail(email);
+  const forgotEmailInvalid = forgotEmailBlurred && forgotEmail.length > 0 && !isValidEmail(forgotEmail);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,6 +135,46 @@ export function AuthForm() {
 
   const handleSocialLogin = (provider: string) => {
     toast.info(`${provider} login coming soon!`);
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forgotEmailInvalid || !forgotEmail) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Something went wrong');
+        return;
+      }
+      setForgotSent(true);
+      toast.success('Reset link sent! Check your email.');
+    } catch {
+      toast.error('Connection error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBackToLogin = () => {
+    setForgotSent(false);
+    setForgotEmail('');
+    setForgotEmailTouched(false);
+    setForgotEmailBlurred(false);
+    setAuthView('login');
+  };
+
+  const handleForgotClick = () => {
+    setForgotSent(false);
+    setForgotEmail(email);
+    setForgotEmailTouched(false);
+    setForgotEmailBlurred(false);
+    setAuthView('forgot-password');
   };
 
   return (
@@ -219,6 +264,16 @@ export function AuthForm() {
           transition={{ duration: 0.5 }}
           className="w-full max-w-md relative z-10"
         >
+          {/* Back to landing link */}
+          <button
+            type="button"
+            onClick={() => setShowLanding(true)}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6 group"
+          >
+            <svg className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+            Back to home
+          </button>
+
           {/* Mobile logo – visible only on mobile/tablet */}
           <div className="lg:hidden text-center mb-8">
             <motion.div
@@ -234,6 +289,123 @@ export function AuthForm() {
 
           <Card className="border-border/50 shadow-lg shadow-black/5">
             <AnimatePresence mode="wait">
+              {authView === 'forgot-password' ? (
+                /* ========== Forgot Password View ========== */
+                <motion.div
+                  key="forgot-password"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <CardHeader className="space-y-1 pb-4">
+                    <CardTitle className="text-xl">Reset your password</CardTitle>
+                    <CardDescription>
+                      {forgotSent
+                        ? 'Check your email for a reset link'
+                        : 'Enter your email and we\'ll send you a reset link'}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {forgotSent ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-center w-12 h-12 rounded-full bg-emerald-500/10 mx-auto">
+                          <Mail className="w-6 h-6 text-emerald-500" />
+                        </div>
+                        <p className="text-sm text-center text-muted-foreground">
+                          If an account exists with <span className="font-medium text-foreground">{forgotEmail}</span>, you will receive a password reset link shortly.
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full h-11 rounded-xl"
+                          onClick={handleBackToLogin}
+                        >
+                          <svg className="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                          Back to Sign In
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-center mb-4">
+                          <div className="flex items-center justify-center w-12 h-12 rounded-full bg-bh/10">
+                            <Mail className="w-6 h-6 text-bh" />
+                          </div>
+                        </div>
+                        <form onSubmit={handleForgotPassword} className="space-y-4 relative">
+                          {loading && (
+                            <motion.div
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              className="absolute inset-0 z-10 rounded-lg bg-background/60 backdrop-blur-[1px] flex items-center justify-center"
+                            >
+                              <div className="flex flex-col items-center gap-3">
+                                <Loader2 className="w-6 h-6 animate-spin text-bh" />
+                                <span className="text-sm text-muted-foreground">Sending...</span>
+                              </div>
+                            </motion.div>
+                          )}
+                          <div className="space-y-2">
+                            <Label htmlFor="forgot-email">Email address</Label>
+                            <Input
+                              id="forgot-email"
+                              type="email"
+                              placeholder="you@example.com"
+                              value={forgotEmail}
+                              onChange={(e) => {
+                                setForgotEmail(e.target.value);
+                                if (forgotEmailTouched) setForgotEmailBlurred(true);
+                              }}
+                              onBlur={() => {
+                                setForgotEmailTouched(true);
+                                setForgotEmailBlurred(true);
+                              }}
+                              required
+                              disabled={loading}
+                              autoFocus
+                              className={`rounded-xl h-11 focus-visible:ring-bh/30 ${forgotEmailInvalid ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+                            />
+                            {forgotEmailInvalid && (
+                              <motion.p
+                                initial={{ opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="text-xs text-destructive"
+                              >
+                                Please enter a valid email address
+                              </motion.p>
+                            )}
+                          </div>
+                          <Button
+                            type="submit"
+                            className="w-full h-11 bh-gradient text-white font-medium hover:shadow-lg hover:shadow-bh/20 transition-shadow active:scale-[0.98]"
+                            disabled={loading}
+                          >
+                            {loading ? (
+                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                            ) : (
+                              <Mail className="w-4 h-4 mr-2" />
+                            )}
+                            Send Reset Link
+                          </Button>
+                        </form>
+                        <div className="mt-4 text-center text-sm">
+                          <button
+                            type="button"
+                            onClick={handleBackToLogin}
+                            className="text-muted-foreground hover:text-foreground transition-colors"
+                            disabled={loading}
+                          >
+                            <svg className="w-3.5 h-3.5 inline-block mr-1 -mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                            Back to Sign In
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </CardContent>
+                </motion.div>
+              ) : (
+                /* ========== Login / Register View ========== */
               <motion.div
                 key={authView}
                 initial={{ opacity: 0, x: authView === 'login' ? -20 : 20 }}
@@ -442,6 +614,20 @@ export function AuthForm() {
                         </button>
                       </div>
 
+                      {/* Forgot password link — only on login */}
+                      {authView === 'login' && (
+                        <div className="text-right">
+                          <button
+                            type="button"
+                            onClick={handleForgotClick}
+                            className="text-xs text-bh hover:text-bh/80 font-medium transition-colors"
+                            disabled={loading}
+                          >
+                            Forgot Password?
+                          </button>
+                        </div>
+                      )}
+
                       {/* Password strength indicator */}
                       {password.length > 0 && authView === 'register' && (
                         <motion.div
@@ -505,6 +691,7 @@ export function AuthForm() {
                   </div>
                 </CardContent>
               </motion.div>
+              )}
             </AnimatePresence>
           </Card>
 

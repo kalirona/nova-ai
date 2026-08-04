@@ -5,7 +5,7 @@ import type { PermissionAction, WorkspaceRole } from './permissions-client';
 
 interface AppState {
   view: 'auth' | 'app';
-  authView: 'login' | 'register';
+  authView: 'login' | 'register' | 'forgot-password';
   currentSection: Section;
   selectedBusinessId: string | null;
   selectedThreadId: string | null;
@@ -24,9 +24,10 @@ interface AppState {
   commandPaletteOpen: boolean;
   mobileMenuOpen: boolean;
   maintenanceMessage: string;
+  showLanding: boolean;
 
   setView: (view: 'auth' | 'app') => void;
-  setAuthView: (view: 'login' | 'register') => void;
+  setAuthView: (view: 'login' | 'register' | 'forgot-password') => void;
   setCurrentSection: (section: Section) => void;
   setSelectedBusinessId: (id: string | null) => void;
   setSelectedThreadId: (id: string | null) => void;
@@ -46,6 +47,7 @@ interface AppState {
   setCommandPaletteOpen: (open: boolean) => void;
   setMobileMenuOpen: (open: boolean) => void;
   setMaintenanceMode: (msg: string) => void;
+  setShowLanding: (v: boolean) => void;
   reset: () => void;
 }
 
@@ -70,6 +72,7 @@ const initialState = {
   commandPaletteOpen: false,
   mobileMenuOpen: false,
   maintenanceMessage: '',
+  showLanding: true,
 };
 
 export const useAppStore = create<AppState>()(
@@ -97,6 +100,7 @@ export const useAppStore = create<AppState>()(
       setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
       setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
       setMaintenanceMode: (maintenanceMessage) => set({ maintenanceMessage }),
+      setShowLanding: (showLanding) => set({ showLanding }),
       reset: () => set(initialState),
     }),
     {
