@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
-import { hasMinimumRole, canManageRole, type WorkspaceRole } from '@/lib/permissions';
+import { hasMinimumRole } from '@/lib/permissions';
 import { sendInvitationEmail } from '@/lib/email';
 import crypto from 'crypto';
 
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
 
     const inviteRole = role || 'member';
     if (!allowedRoles.includes(inviteRole)) {
-      return NextResponse.json({ error: `Invalid role. Allowed: ${allowedRoles.join(', ')}` }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid role. Allowed: ' + allowedRoles.join(', ') }, { status: 400 });
     }
 
     // Check if user is already a member
@@ -66,17 +66,19 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const inviteToken = 'inv_' + crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || '';
+
     if (existingInvite) {
       // Update existing invite instead of creating duplicate
-      const token = `inv_${crypto.randomBytes(32).toString('hex')}`;
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const updated = await db.workspaceInvite.update({
         where: { id: existingInvite.id },
-        data: { role: inviteRole, token, expiresAt, invitedBy: session.user.id },
+        data: { role: inviteRole, token: inviteToken, expiresAt, invitedBy: session.user.id },
       });
 
       // Send email (fire-and-forget)
-      const inviteUrl = `${process.env.NEXT_PUBLIC_APP_URL || ''}/invite?token=${token}`;
+      const inviteUrl = baseUrl + '/invite?token=' + inviteToken;
       sendInvitationEmail(normalizedEmail, session.user.name || session.user.email, session.workspace.name, inviteUrl).catch(() => {});
 
       return NextResponse.json({
@@ -86,22 +88,19 @@ export async function POST(request: NextRequest) {
     }
 
     // Create new invite
-    const token = `inv_${crypto.randomBytes(32).toString('hex')}`;
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
     const invite = await db.workspaceInvite.create({
       data: {
         email: normalizedEmail,
         role: inviteRole,
         workspaceId: session.workspaceId,
         invitedBy: session.user.id,
-        token,
+        token: inviteToken,
         expiresAt,
       },
     });
 
     // Send email (fire-and-forget)
-    const inviteUrl = `${process.env.NEXT_PUBLIC_APP_URL || ''}/invite?token=${token}`;
+    const inviteUrl = baseUrl + '/invite?token=' + inviteToken;
     sendInvitationEmail(normalizedEmail, session.user.name || session.user.email, session.workspace.name, inviteUrl).catch(() => {});
 
     return NextResponse.json({

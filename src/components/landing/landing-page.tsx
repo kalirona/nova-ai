@@ -27,7 +27,7 @@ import {
 // ---------- Animation helpers ----------
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' } },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' as const } },
 };
 
 const staggerContainer = {
@@ -204,7 +204,7 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: 'easeOut' }}
+            transition={{ duration: 0.6, ease: 'easeOut' as const }}
             className="max-w-3xl mx-auto"
           >
             <Badge variant="secondary" className="mb-6 text-xs font-medium">

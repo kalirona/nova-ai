@@ -50,7 +50,7 @@ type SortOption = 'updated' | 'name' | 'created';
 type ViewMode = 'grid' | 'list';
 
 export function BusinessesView() {
-  const { businesses, setBusinesses, setCurrentSection, setSelectedBusinessId, setSelectedChatId } = useAppStore();
+  const { businesses, setBusinesses, setCurrentSection, setSelectedBusinessId } = useAppStore();
   const [open, setOpen] = useState(false);
   const [templateStep, setTemplateStep] = useState(true);
   const [name, setName] = useState('');
@@ -123,7 +123,7 @@ export function BusinessesView() {
 
   const openProject = (p: Project) => {
     setSelectedBusinessId(p.id);
-    setCurrentSection('chat');
+    setCurrentSection('conversations');
   };
 
   const filteredAndSorted = useMemo(() => {

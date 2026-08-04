@@ -184,7 +184,7 @@ function CreditDonut({ credits, total }: { credits: number; total: number }) {
             strokeDasharray={circumference}
             initial={{ strokeDashoffset: circumference }}
             animate={{ strokeDashoffset: dashOffset }}
-            transition={{ duration: 1.2, ease: 'easeOut' }}
+            transition={{ duration: 1.2, ease: 'easeOut' as const }}
           />
         </svg>
         {/* Center text */}
@@ -842,7 +842,7 @@ export function BillingView() {
                 const isPopular = key === 'pro';
                 const isEnterprise = key === 'enterprise';
                 const isLoading = upgradingPlan === key;
-                const planIcon = key === 'free' ? Zap : key === 'pro' ? Sparkles : key === 'business' ? Crown : Shield;
+                const PlanIcon: React.ElementType = key === 'free' ? Zap : key === 'pro' ? Sparkles : key === 'business' ? Crown : Shield;
                 return (
                   <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
                     <Card className={`border-border/50 h-full flex flex-col ${isPopular ? 'border-bh/40 bh-glow relative' : ''} ${isCurrent ? 'ring-2 ring-bh/30' : ''}`}>
@@ -854,7 +854,7 @@ export function BillingView() {
                       <CardHeader className="pb-3">
                         <div className="flex items-center gap-2">
                           <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isCurrent ? 'bh-gradient' : 'bg-muted'}`}>
-                            <planIcon className={`w-4 h-4 ${isCurrent ? 'text-white' : 'text-muted-foreground'}`} />
+                            <PlanIcon className={`w-4 h-4 ${isCurrent ? 'text-white' : 'text-muted-foreground'}`} />
                           </div>
                           <CardTitle className="text-base">{plan.name}</CardTitle>
                         </div>
@@ -864,7 +864,7 @@ export function BillingView() {
                         </div>
                         {billingCycle === 'annual' && plan.price !== '$0' && plan.price !== 'Custom' && (
                           <p className="text-[11px] text-emerald-600">
-                            ${(parseFloat(plan.price.replace('$', '')) * 12 * (1 - annualDiscount)).toFixed(0)}/year — Save ${(parseFloat(plan.price.replace('$', '')) * 12 * annualDiscount).toFixed(0)}
+                            {(parseFloat(String(plan.price).replace('$', '')) * 12 * (1 - annualDiscount)).toFixed(0)}/year — Save ${(parseFloat(String(plan.price).replace('$', '')) * 12 * annualDiscount).toFixed(0)}
                           </p>
                         )}
                       </CardHeader>

@@ -91,7 +91,7 @@ const item = {
   show: {
     opacity: 1,
     y: 0,
-    transition: { type: 'spring', stiffness: 300, damping: 24 },
+    transition: { type: 'spring' as const, stiffness: 300, damping: 24 },
   },
 };
 
@@ -480,11 +480,10 @@ function MarketplaceCard({
       <div className="mt-auto pt-1">
         <Button
           size="sm"
-          fullWidth
-          className={installed
+          className={`w-full ${installed
             ? 'bg-muted text-muted-foreground hover:bg-muted/80 h-8'
             : 'bg-bh text-white hover:bg-bh/90 h-8'
-          }
+          }`}
           onClick={() => onToggleInstall(data.id)}
         >
           {installed ? (
@@ -689,7 +688,7 @@ export function MarketplaceView() {
                 <motion.span
                   layoutId="category-tab"
                   className="absolute inset-0 rounded-lg bg-bh/10"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                  transition={{ type: 'spring' as const, stiffness: 400, damping: 30 }}
                 />
               )}
               <span className="relative z-10">{cat.label}</span>

@@ -96,7 +96,7 @@ async function callOpenRouter(
 // ── ZAI SDK call (default) ──
 async function callZaiSdk(
   model: string,
-  messages: Array<{ role: string; content: string }>,
+  messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>,
 ): Promise<string> {
   const ZAI = (await import('z-ai-web-dev-sdk')).default;
   const zai = await ZAI.create();
@@ -170,7 +170,7 @@ export async function POST(request: NextRequest) {
       if (openrouter.enabled) {
         content = await callOpenRouter(model, messages, openrouter.apiKey, openrouter.siteUrl, openrouter.siteName);
       } else {
-        content = await callZaiSdk(model, messages);
+        content = await callZaiSdk(model, messages as Array<{ role: 'user' | 'assistant' | 'system'; content: string }>);
       }
     } catch (aiErr) {
       console.error('AI provider error:', aiErr);

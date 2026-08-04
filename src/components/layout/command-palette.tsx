@@ -238,9 +238,7 @@ export function CommandPalette() {
       <CommandInput
         placeholder="Type a command or search..."
         className="text-sm"
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-          setSearchQuery(e.currentTarget.value)
-        }
+        onValueChange={setSearchQuery}
       />
       <CommandList className="max-h-[380px]">
         <CommandEmpty>

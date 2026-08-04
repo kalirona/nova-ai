@@ -419,7 +419,7 @@ export function NotificationCenter() {
                 <motion.div
                   layoutId="notif-tab"
                   className="absolute inset-0 rounded-md border border-border/50 pointer-events-none"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                  transition={{ type: 'spring' as const, stiffness: 400, damping: 30 }}
                 />
               )}
             </button>

@@ -50,7 +50,7 @@ const SECTION_LABELS: Record<string, string> = {
   support: 'Support',
 };
 
-const SECTION_ICONS: Record<Section, React.ElementType> = {
+const SECTION_ICONS: Partial<Record<Section, React.ElementType>> = {
   dashboard: LayoutDashboard,
   assistant: Bot,
   businesses: Building2,

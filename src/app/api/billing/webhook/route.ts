@@ -128,7 +128,8 @@ async function handleSubscriptionActivated(event: {
     // Subscription might have been created via the success redirect already.
     // Look for a payment with this providerSubId and create subscription if needed.
     const rawEvent = event.raw as Record<string, unknown>;
-    const customId = (rawEvent.resource?.custom_id as string) || undefined;
+    const resource = rawEvent['resource'] as Record<string, unknown> | undefined;
+    const customId = (resource?.['custom_id'] as string) || undefined;
 
     if (customId) {
       // Find workspace by custom_id

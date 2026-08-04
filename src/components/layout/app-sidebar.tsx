@@ -127,7 +127,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
             layoutId="sidebar-active"
             className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-bh z-20"
             style={{ boxShadow: '0 0 8px oklch(0.696 0.17 162.48 / 0.4)' }}
-            transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
+            transition={{ type: 'spring' as const, bounce: 0.2, duration: 0.4 }}
           />
         )}
 
@@ -240,7 +240,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
             className={`h-full rounded-full ${creditsPercent > 20 ? 'bg-bh' : 'bg-rose-500'}`}
             initial={{ width: 0 }}
             animate={{ width: `${creditsPercent}%` }}
-            transition={{ duration: 0.6, ease: 'easeOut' }}
+            transition={{ duration: 0.6, ease: 'easeOut' as const }}
           />
         </div>
         )}

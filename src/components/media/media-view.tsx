@@ -186,7 +186,7 @@ function ImageDetailsPanel({ image, onClose }: { image: GeneratedImage; onClose:
       initial={{ x: '100%' }}
       animate={{ x: 0 }}
       exit={{ x: '100%' }}
-      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+      transition={{ type: 'spring' as const, damping: 25, stiffness: 200 }}
       className="w-full lg:w-96 border-l border-border bg-card flex flex-col h-full shrink-0"
     >
       {/* Header */}

@@ -46,7 +46,7 @@ const container = {
 
 const item = {
   hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } },
+  show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 300, damping: 24 } },
 };
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
@@ -134,7 +134,7 @@ export function SupportView() {
       <motion.div
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+        transition={{ type: 'spring' as const, stiffness: 300, damping: 24 }}
       >
         <h1 className="text-2xl font-bold tracking-tight">Help & Support</h1>
         <p className="text-muted-foreground mt-1">

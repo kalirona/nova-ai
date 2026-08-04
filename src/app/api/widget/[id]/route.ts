@@ -22,7 +22,7 @@ export async function GET(
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  let s = {};
+  let s: Record<string, unknown> = {};
   try { s = JSON.parse(String(agent.widgetSettings)); } catch { /* */ }
 
   const c = COLORS[String(s.primaryColor)] || COLORS.teal;

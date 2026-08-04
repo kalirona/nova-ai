@@ -27,13 +27,13 @@ const MediaView = dynamic(() => import('@/components/media/media-view').then(m =
 const ChatbotsView = dynamic(() => import('@/components/chatbots/chatbots-view').then(m => ({ default: m.ChatbotsView })), { ssr: false });
 const BillingView = dynamic(() => import('@/components/billing/billing-view').then(m => ({ default: m.BillingView })), { ssr: false });
 const SettingsView = dynamic(() => import('@/components/settings/settings-view').then(m => ({ default: m.SettingsView })), { ssr: false });
-const SupportView = dynamic(() => import('@/components/support/support-view'), { ssr: false });
+const SupportView = dynamic(() => import('@/components/support/support-view').then(m => ({ default: m.SupportView })), { ssr: false });
 
 // Hidden module views (kept but not in sidebar)
-const ResearchView = dynamic(() => import('@/components/research/research-view'), { ssr: false });
-const VideoView = dynamic(() => import('@/components/video/video-view'), { ssr: false });
+const ResearchView = dynamic(() => import('@/components/research/research-view').then(m => ({ default: m.ResearchView })), { ssr: false });
+const VideoView = dynamic(() => import('@/components/video/video-view').then(m => ({ default: m.VideoView })), { ssr: false });
 const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-view'), { ssr: false });
-const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view'), { ssr: false });
+const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view').then(m => ({ default: m.MarketplaceView })), { ssr: false });
 const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
 const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })), { ssr: false });
 const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })), { ssr: false });

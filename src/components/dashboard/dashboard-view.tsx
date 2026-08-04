@@ -27,7 +27,7 @@ import { Tooltip as TooltipUI, TooltipContent, TooltipTrigger } from '@/componen
 import { toast } from 'sonner';
 
 const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } };
-const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } } };
+const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 300, damping: 24 } } };
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -275,7 +275,7 @@ function ChecklistItem({ text, done, section, onNavigate }: { text: string; done
               initial={{ scale: 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+              transition={{ type: 'spring' as const, stiffness: 500, damping: 25 }}
             >
               <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </motion.svg>
@@ -319,7 +319,7 @@ export function DashboardView() {
 
   const weeklyUsage = useMemo(() => {
     if (!stats) return FALLBACK_WEEKLY_USAGE;
-    const raw = (stats as Record<string, unknown>).weeklyUsage;
+    const raw = (stats as unknown as Record<string, unknown>).weeklyUsage;
     if (Array.isArray(raw) && raw.length > 0) return raw;
     return FALLBACK_WEEKLY_USAGE;
   }, [stats]);
@@ -332,7 +332,7 @@ export function DashboardView() {
   ];
 
   const creditsUsed = stats?.creditsUsed ?? 0;
-  const creditsTotal = stats?.creditsTotal ?? 100;
+  const creditsTotal = stats?.creditsRemaining ?? 100;
   const isUnlimited = creditsTotal < 0;
 
   const quickActionCards = [
@@ -499,7 +499,7 @@ export function DashboardView() {
               key={stat.label}
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+              transition={{ type: 'spring' as const, stiffness: 400, damping: 25 }}
             >
               <Card
                 className={`border-border/50 cursor-pointer group overflow-hidden bg-gradient-to-br ${stat.gradient} hover:-translate-y-0.5 hover:shadow-md transition-all duration-200`}

@@ -19,7 +19,6 @@ export async function POST(request: NextRequest) {
     // Get user's workspaces via membership (sanitized)
     const workspaceMembers = await db.workspaceMember.findMany({
       where: { userId },
-      select: { id: true, role: true, joinedAt: true, userId: true, workspaceId: true },
       include: { workspace: { select: { id: true, name: true, slug: true, image: true, plan: true, createdAt: true } } },
     });
 
