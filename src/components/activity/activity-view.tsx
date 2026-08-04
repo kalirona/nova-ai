@@ -1309,7 +1309,7 @@ export function ActivityView() {
                   </div>
                 </div>
 
-                {/* Additional Details */
+                {/* Additional Details */}
                 {selectedActivity.details && Object.keys(selectedActivity.details).length > 0 && (
                   <>
                     <Separator />

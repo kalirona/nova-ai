@@ -75,7 +75,7 @@ export function OnboardingTour() {
       setStep(next);
       const highlight = TOUR_STEPS[next].highlight;
       if (highlight) {
-      const validSections: Array<string> = ['dashboard', 'assistant', 'businesses', 'pages', 'knowledge', 'media', 'chatbots', 'billing', 'settings', 'support', 'research', 'videos', 'workflows', 'marketplace', 'api-keys'];
+      const validSections: Array<string> = ['dashboard', 'assistant', 'businesses', 'pages', 'knowledge', 'media', 'chatbots', 'billing', 'settings', 'support', 'research', 'videos', 'workflows', 'marketplace', 'api-keys', 'activity'];
       if (validSections.includes(highlight)) {
         setCurrentSection(highlight as Section);
       }

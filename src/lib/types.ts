@@ -18,7 +18,8 @@ export type Section =
   | 'videos'
   | 'workflows'
   | 'marketplace'
-  | 'api-keys';
+  | 'api-keys'
+  | 'activity';
 
 export interface User {
   id: string;

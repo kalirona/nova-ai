@@ -26,7 +26,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import {
   Sparkles, User, Moon, Sun, LogOut, ChevronRight, Zap, Settings,
   LayoutDashboard, Bot, Building2, Globe, BookOpen, Image as ImageIcon,
-  Database, MessageSquareCode, CreditCard, HelpCircle,
+  Database, MessageSquareCode, CreditCard, HelpCircle, Activity,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import type { Section } from '@/lib/types';
@@ -46,6 +46,7 @@ const SECTION_LABELS: Record<string, string> = {
   pages: 'Websites',
   billing: 'Billing',
   'api-keys': 'API Keys',
+  activity: 'Activity Log',
   settings: 'Settings',
   support: 'Support',
 };
@@ -61,6 +62,7 @@ const SECTION_ICONS: Partial<Record<Section, React.ElementType>> = {
   billing: CreditCard,
   settings: Settings,
   support: HelpCircle,
+  activity: Activity,
 };
 
 export function AppHeader() {

@@ -36,6 +36,7 @@ const WorkflowsView = dynamic(() => import('@/components/workflows/workflows-vie
 const MarketplaceView = dynamic(() => import('@/components/marketplace/marketplace-view').then(m => ({ default: m.MarketplaceView })), { ssr: false });
 const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })), { ssr: false });
 const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })), { ssr: false });
+const ActivityView = dynamic(() => import('@/components/activity/activity-view').then(m => ({ default: m.ActivityView })), { ssr: false });
 const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })), { ssr: false });
 
 // ---------------------------------------------------------------------------
@@ -167,6 +168,7 @@ export default function Home() {
       case 'marketplace': return <MarketplaceView />;
       case 'api-keys': return <ApiKeysView />;
       case 'platform-admin': return <PlatformAdminView />;
+      case 'activity': return <ActivityView />;
       default: return <DashboardView />;
     }
   };

@@ -2686,3 +2686,36 @@ Style & Technical Notes:
 - Clean framer-motion animations with subtle transitions
 - Consistent with existing component patterns (media-view, research-view)
 
+---
+Task ID: 4-resume
+Agent: Main Agent
+Task: Resume pending work - complete remaining ComingSoon views, add Activity Log, enhance sidebar
+
+Work Log:
+- Identified pending tasks: Research view, Video view still ComingSoon; no Activity Log view existed
+- Fixed dev server startup (port conflicts, background process stability)
+- Launched 2 parallel sub-agents to build Research view and Video Studio view
+- Research view (~500 lines): query input, depth selector (Quick/Standard/Deep), 4-stage progress animation, mock research history with 4 results, 6 research templates, category-based quick actions
+- Video Studio view (~1000 lines): creation form with style/duration/aspect selectors, 8 mock videos in responsive grid, preview modal, 5-stage generation progress, 6 quick templates, stats bar
+- Built Activity/Audit Log view (~1338 lines): search + category + date filters, 4 stat cards, timeline with 7 categories (color-coded), 25-30 mock activities, pagination, live indicator, detail panel with full metadata
+- Fixed JSX comment syntax error in activity-view.tsx (missing closing })
+- Added 'activity' to Section type in types.ts
+- Added ActivityView dynamic import and case in page.tsx
+- Added Activity to command palette navigation
+- Added Activity label + icon to app-header.tsx SECTION_LABELS and SECTION_ICONS
+- Added Activity to footer SECTION_META
+- Added Activity to onboarding-tour validSections list
+- Added 'TOOLS' section to sidebar with 5 hidden views: Research, Video Studio, Workflows, Marketplace, Activity Log
+- Fixed react-hooks/static-components lint error by converting SectionDivider to renderSectionDivider helper function
+- Added new Lucide icon imports (FlaskConical, Video, Workflow, Store, KeyRound, Activity) to sidebar
+- Verified dark mode already works via next-themes (class-based, CSS variables, toggle in header + sidebar)
+- All lint checks pass clean (zero errors)
+- Dev server compiles and returns 200 OK
+
+Stage Summary:
+- Zero ComingSoon placeholders remain (all 17 views are fully functional)
+- New Activity Log view with comprehensive audit trail UI
+- 5 previously hidden views now discoverable in sidebar 'TOOLS' section
+- Dark mode confirmed working (was already implemented)
+- Files modified: types.ts, page.tsx, app-header.tsx, app-footer.tsx, app-sidebar.tsx, command-palette.tsx, onboarding-tour.tsx
+- Files created: research-view.tsx, video-view.tsx, activity-view.tsx

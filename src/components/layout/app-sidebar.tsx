@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle, Sparkles, LogOut, Moon, Sun, ChevronLeft, Zap,
-  ShieldCheck,
+  ShieldCheck, FlaskConical, Video, Workflow, Store, KeyRound, Activity as ActivityIcon,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useTheme } from 'next-themes';
@@ -23,7 +23,16 @@ type Section = typeof SIDEBAR_SECTIONS[number]['id'] | typeof BOTTOM_SECTIONS[nu
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle, ShieldCheck,
+  FlaskConical, Video, Workflow, Store, KeyRound, Activity: ActivityIcon,
 };
+
+const MORE_TOOLS: Array<{ id: string; label: string; icon: string }> = [
+  { id: 'research', label: 'Research', icon: 'FlaskConical' },
+  { id: 'videos', label: 'Video Studio', icon: 'Video' },
+  { id: 'workflows', label: 'Workflows', icon: 'Workflow' },
+  { id: 'marketplace', label: 'Marketplace', icon: 'Store' },
+  { id: 'activity', label: 'Activity Log', icon: 'Activity' },
+];
 
 const SECTION_GROUPS: Array<{ label?: string; items: readonly string[] }> = [
   { items: ['dashboard', 'conversations', 'assistant'] },
@@ -176,7 +185,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
     return btn;
   };
 
-  const SectionDivider = ({ label }: { label?: string }) => {
+  const renderSectionDivider = (label?: string) => {
     if (collapsed) {
       return <div className="w-1 h-1 bg-border rounded-full mx-auto my-2" />;
     }
@@ -259,10 +268,16 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                 if (!section) return null;
                 return <NavItem key={section.id} section={section} />;
               })}
-              {group.label && groupIdx < SECTION_GROUPS.length - 1 && (
-                <SectionDivider label={group.label} />
-              )}
+              {group.label && groupIdx < SECTION_GROUPS.length - 1 && renderSectionDivider(group.label)}
             </div>
+          ))}
+        </div>
+
+        {/* More Tools */}
+        {renderSectionDivider('TOOLS')}
+        <div className="space-y-0.5">
+          {MORE_TOOLS.map((section) => (
+            <NavItem key={section.id} section={section} />
           ))}
         </div>
 
