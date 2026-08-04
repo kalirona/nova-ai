@@ -1,0 +1,1006 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useCallback, useRef } from 'react';
+     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→import { toast } from 'sonner';
+     6→import { useAppStore } from '@/lib/store';
+     7→import { Button } from '@/components/ui/button';
+     8→import { Textarea } from '@/components/ui/textarea';
+     9→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+    10→import { Badge } from '@/components/ui/badge';
+    11→import { Progress } from '@/components/ui/progress';
+    12→import { Separator } from '@/components/ui/separator';
+    13→import { Label } from '@/components/ui/label';
+    14→import {
+    15→  Dialog,
+    16→  DialogContent,
+    17→  DialogHeader,
+    18→  DialogTitle,
+    19→  DialogDescription,
+    20→  DialogFooter,
+    21→} from '@/components/ui/dialog';
+    22→import {
+    23→  Video,
+    24→  Play,
+    25→  Download,
+    26→  Trash2,
+    27→  Clock,
+    28→  Sparkles,
+    29→  Film,
+    30→  Monitor,
+    31→  Smartphone,
+    32→  Square,
+    33→  Building2,
+    34→  Megaphone,
+    35→  Presentation,
+    36→  MessageSquareQuote,
+    37→  Award,
+    38→  BookOpen,
+    39→  Share2,
+    40→  RotateCcw,
+    41→  X,
+    42→  Loader2,
+    43→  HardDrive,
+    44→  Timer,
+    45→  Layers,
+    46→  CheckCircle2,
+    47→  XCircle,
+    48→  Zap,
+    49→  ChevronRight,
+    50→  Clapperboard,
+    51→} from 'lucide-react';
+    52→
+    53→// --- Types ---
+    54→
+    55→type VideoStyle = 'corporate' | 'social-media' | 'explainer' | 'cinematic' | 'minimal';
+    56→type VideoDuration = 15 | 30 | 60 | 120;
+    57→type VideoAspect = '16:9' | '9:16' | '1:1';
+    58→type VideoStatus = 'completed' | 'processing' | 'failed';
+    59→
+    60→type GenerationStage =
+    61→  | 'Analyzing prompt...'
+    62→  | 'Generating storyboard...'
+    63→  | 'Rendering frames...'
+    64→  | 'Encoding video...'
+    65→  | 'Finalizing...';
+    66→
+    67→interface VideoItem {
+    68→  id: string;
+    69→  prompt: string;
+    70→  style: VideoStyle;
+    71→  duration: VideoDuration;
+    72→  aspect: VideoAspect;
+    73→  status: VideoStatus;
+    74→  createdAt: string;
+    75→  credits: number;
+    76→  gradient: string;
+    77→  stage?: GenerationStage;
+    78→  progress?: number;
+    79→}
+    80→
+    81→interface VideoTemplate {
+    82→  id: string;
+    83→  name: string;
+    84→  description: string;
+    85→  icon: React.ElementType;
+    86→  style: VideoStyle;
+    87→  duration: VideoDuration;
+    88→  aspect: VideoAspect;
+    89→  credits: number;
+    90→}
+    91→
+    92→// --- Constants ---
+    93→
+    94→const VIDEO_STYLES: { id: VideoStyle; label: string; icon: React.ElementType; accent: string; bg: string }[] = [
+    95→  { id: 'corporate', label: 'Corporate', icon: Building2, accent: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400', bg: 'from-emerald-600/30 to-teal-700/20' },
+    96→  { id: 'social-media', label: 'Social Media', icon: Megaphone, accent: 'border-pink-500/50 bg-pink-500/10 text-pink-400', bg: 'from-pink-600/30 to-rose-700/20' },
+    97→  { id: 'explainer', label: 'Explainer', icon: Presentation, accent: 'border-amber-500/50 bg-amber-500/10 text-amber-400', bg: 'from-amber-600/30 to-orange-700/20' },
+    98→  { id: 'cinematic', label: 'Cinematic', icon: Film, accent: 'border-violet-500/50 bg-violet-500/10 text-violet-400', bg: 'from-violet-600/30 to-purple-700/20' },
+    99→  { id: 'minimal', label: 'Minimal', icon: Square, accent: 'border-slate-500/50 bg-slate-500/10 text-slate-300', bg: 'from-slate-600/30 to-gray-700/20' },
+   100→];
+   101→
+   102→const DURATIONS: VideoDuration[] = [15, 30, 60, 120];
+   103→
+   104→const ASPECTS: { id: VideoAspect; label: string; icon: React.ElementType }[] = [
+   105→  { id: '16:9', label: '16:9 Landscape', icon: Monitor },
+   106→  { id: '9:16', label: '9:16 Portrait', icon: Smartphone },
+   107→  { id: '1:1', label: '1:1 Square', icon: Square },
+   108→];
+   109→
+   110→const CREDITS_PER_SECOND: Record<VideoDuration, number> = {
+   111→  15: 5,
+   112→  30: 9,
+   113→  60: 15,
+   114→  120: 25,
+   115→};
+   116→
+   117→const GENERATION_STAGES: GenerationStage[] = [
+   118→  'Analyzing prompt...',
+   119→  'Generating storyboard...',
+   120→  'Rendering frames...',
+   121→  'Encoding video...',
+   122→  'Finalizing...',
+   123→];
+   124→
+   125→const GRADIENTS = [
+   126→  'from-emerald-600 to-teal-500',
+   127→  'from-pink-600 to-rose-500',
+   128→  'from-amber-600 to-orange-500',
+   129→  'from-violet-600 to-purple-500',
+   130→  'from-cyan-600 to-sky-500',
+   131→  'from-lime-600 to-green-500',
+   132→  'from-red-600 to-rose-500',
+   133→  'from-teal-600 to-cyan-500',
+   134→];
+   135→
+   136→const TEMPLATES: VideoTemplate[] = [
+   137→  {
+   138→    id: 'product-demo',
+   139→    name: 'Product Demo',
+   140→    description: 'Showcase your product features with a professional walkthrough',
+   141→    icon: Clapperboard,
+   142→    style: 'corporate',
+   143→    duration: 60,
+   144→    aspect: '16:9',
+   145→    credits: 15,
+   146→  },
+   147→  {
+   148→    id: 'social-ad',
+   149→    name: 'Social Media Ad',
+   150→    description: 'Eye-catching short-form content for Instagram, TikTok, or Facebook',
+   151→    icon: Megaphone,
+   152→    style: 'social-media',
+   153→    duration: 15,
+   154→    aspect: '9:16',
+   155→    credits: 5,
+   156→  },
+   157→  {
+   158→    id: 'tutorial',
+   159→    name: 'Tutorial',
+   160→    description: 'Step-by-step instructional video with clear visual flow',
+   161→    icon: BookOpen,
+   162→    style: 'explainer',
+   163→    duration: 120,
+   164→    aspect: '16:9',
+   165→    credits: 25,
+   166→  },
+   167→  {
+   168→    id: 'testimonial',
+   169→    name: 'Testimonial',
+   170→    description: 'Customer testimonial with branded intro and outro',
+   171→    icon: MessageSquareQuote,
+   172→    style: 'cinematic',
+   173→    duration: 30,
+   174→    aspect: '16:9',
+   175→    credits: 9,
+   176→  },
+   177→  {
+   178→    id: 'brand-intro',
+   179→    name: 'Brand Intro',
+   180→    description: 'Animated logo reveal and brand introduction sequence',
+   181→    icon: Award,
+   182→    style: 'minimal',
+   183→    duration: 15,
+   184→    aspect: '16:9',
+   185→    credits: 5,
+   186→  },
+   187→  {
+   188→    id: 'how-to',
+   189→    name: 'How-To Guide',
+   190→    description: 'Educational content with visual demonstrations',
+   191→    icon: Presentation,
+   192→    style: 'explainer',
+   193→    duration: 60,
+   194→    aspect: '9:16',
+   195→    credits: 15,
+   196→  },
+   197→];
+   198→
+   199→const MOCK_VIDEOS: VideoItem[] = [
+   200→  {
+   201→    id: 'v1',
+   202→    prompt: 'Product overview of our new SaaS platform featuring dashboard analytics, team collaboration tools, and automated reporting',
+   203→    style: 'corporate',
+   204→    duration: 60,
+   205→    aspect: '16:9',
+   206→    status: 'completed',
+   207→    createdAt: '2025-01-15T10:30:00Z',
+   208→    credits: 15,
+   209→    gradient: GRADIENTS[0],
+   210→  },
+   211→  {
+   212→    id: 'v2',
+   213→    prompt: '15-second Instagram Reel for summer sale event with bold text overlays and dynamic transitions',
+   214→    style: 'social-media',
+   215→    duration: 15,
+   216→    aspect: '9:16',
+   217→    status: 'completed',
+   218→    createdAt: '2025-01-14T16:45:00Z',
+   219→    credits: 5,
+   220→    gradient: GRADIENTS[1],
+   221→  },
+   222→  {
+   223→    id: 'v3',
+   224→    prompt: 'How our AI-powered customer support chatbot handles inquiries with natural language understanding',
+   225→    style: 'explainer',
+   226→    duration: 120,
+   227→    aspect: '16:9',
+   228→    status: 'completed',
+   229→    createdAt: '2025-01-13T09:15:00Z',
+   230→    credits: 25,
+   231→    gradient: GRADIENTS[2],
+   232→  },
+   233→  {
+   234→    id: 'v4',
+   235→    prompt: 'Dramatic brand reveal with particle effects, lens flares, and cinematic color grading',
+   236→    style: 'cinematic',
+   237→    duration: 30,
+   238→    aspect: '16:9',
+   239→    status: 'completed',
+   240→    createdAt: '2025-01-12T14:20:00Z',
+   241→    credits: 9,
+   242→    gradient: GRADIENTS[3],
+   243→  },
+   244→  {
+   245→    id: 'v5',
+   246→    prompt: 'Minimalist onboarding walkthrough for mobile app with clean typography and smooth animations',
+   247→    style: 'minimal',
+   248→    duration: 60,
+   249→    aspect: '9:16',
+   250→    status: 'completed',
+   251→    createdAt: '2025-01-11T11:00:00Z',
+   252→    credits: 15,
+   253→    gradient: GRADIENTS[4],
+   254→  },
+   255→  {
+   256→    id: 'v6',
+   257→    prompt: 'Customer testimonial compilation with branded lower thirds, company logo watermark, and smooth fade transitions',
+   258→    style: 'corporate',
+   259→    duration: 30,
+   260→    aspect: '16:9',
+   261→    status: 'completed',
+   262→    createdAt: '2025-01-10T15:30:00Z',
+   263→    credits: 9,
+   264→    gradient: GRADIENTS[5],
+   265→  },
+   266→  {
+   267→    id: 'v7',
+   268→    prompt: 'Animated explainer showing how our payment processing works end-to-end with security features highlighted',
+   269→    style: 'explainer',
+   270→    duration: 60,
+   271→    aspect: '1:1',
+   272→    status: 'processing',
+   273→    createdAt: '2025-01-15T12:00:00Z',
+   274→    credits: 15,
+   275→    gradient: GRADIENTS[6],
+   276→    stage: 'Rendering frames...',
+   277→    progress: 55,
+   278→  },
+   279→  {
+   280→    id: 'v8',
+   281→    prompt: 'TikTok-style product unboxing video with upbeat music suggestions and text animations',
+   282→    style: 'social-media',
+   283→    duration: 15,
+   284→    aspect: '9:16',
+   285→    status: 'failed',
+   286→    createdAt: '2025-01-09T08:45:00Z',
+   287→    credits: 5,
+   288→    gradient: GRADIENTS[7],
+   289→  },
+   290→];
+   291→
+   292→// --- Helpers ---
+   293→
+   294→function formatDate(iso: string): string {
+   295→  const d = new Date(iso);
+   296→  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+   297→}
+   298→
+   299→function formatTime(iso: string): string {
+   300→  const d = new Date(iso);
+   301→  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+   302→}
+   303→
+   304→function getStatusBadge(status: VideoStatus) {
+   305→  switch (status) {
+   306→    case 'completed':
+   307→      return <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20"><CheckCircle2 className="w-3 h-3 mr-1" />Completed</Badge>;
+   308→    case 'processing':
+   309→      return <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/25 hover:bg-amber-500/20"><Loader2 className="w-3 h-3 mr-1 animate-spin" />Processing</Badge>;
+   310→    case 'failed':
+   311→      return <Badge className="bg-rose-500/15 text-rose-400 border-rose-500/25 hover:bg-rose-500/20"><XCircle className="w-3 h-3 mr-1" />Failed</Badge>;
+   312→  }
+   313→}
+   314→
+   315→function getThumbnailShape(aspect: VideoAspect) {
+   316→  switch (aspect) {
+   317→    case '16:9':
+   318→      return 'aspect-video';
+   319→    case '9:16':
+   320→      return 'aspect-[9/16] max-h-48';
+   321→    case '1:1':
+   322→      return 'aspect-square';
+   323→  }
+   324→}
+   325→
+   326→function getStyleLabel(style: VideoStyle): string {
+   327→  return VIDEO_STYLES.find(s => s.id === style)?.label ?? style;
+   328→}
+   329→
+   330→function getStyleAccent(style: VideoStyle): string {
+   331→  return VIDEO_STYLES.find(s => s.id === style)?.bg ?? 'from-gray-600 to-gray-500';
+   332→}
+   333→
+   334→// --- Animation Variants ---
+   335→
+   336→const containerVariants = {
+   337→  hidden: { opacity: 0 },
+   338→  visible: {
+   339→    opacity: 1,
+   340→    transition: { staggerChildren: 0.06 },
+   341→  },
+   342→};
+   343→
+   344→const itemVariants = {
+   345→  hidden: { opacity: 0, y: 16 },
+   346→  visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' } },
+   347→};
+   348→
+   349→// --- Component ---
+   350→
+   351→export function VideoView() {
+   352→  const { user } = useAppStore();
+   353→  const credits = user?.credits ?? 100;
+   354→
+   355→  // Form state
+   356→  const [prompt, setPrompt] = useState('');
+   357→  const [selectedStyle, setSelectedStyle] = useState<VideoStyle>('corporate');
+   358→  const [selectedDuration, setSelectedDuration] = useState<VideoDuration>(30);
+   359→  const [selectedAspect, setSelectedAspect] = useState<VideoAspect>('16:9');
+   360→
+   361→  // Gallery state
+   362→  const [videos, setVideos] = useState<VideoItem[]>(MOCK_VIDEOS);
+   363→  const [previewVideo, setPreviewVideo] = useState<VideoItem | null>(null);
+   364→  const [previewOpen, setPreviewOpen] = useState(false);
+   365→
+   366→  // Processing simulation
+   367→  const processingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+   368→
+   369→  const cost = CREDITS_PER_SECOND[selectedDuration];
+   370→
+   371→  // Simulate processing for a new video
+   372→  const simulateGeneration = useCallback((newVideo: VideoItem) => {
+   373→    let stageIdx = 0;
+   374→    let progress = 0;
+   375→
+   376→    processingRef.current = setInterval(() => {
+   377→      progress += Math.random() * 8 + 2;
+   378→      if (progress > 100) progress = 100;
+   379→
+   380→      const stageIndex = Math.min(Math.floor(progress / 20), GENERATION_STAGES.length - 1);
+   381→      stageIdx = stageIndex;
+   382→
+   383→      setVideos(prev =>
+   384→        prev.map(v =>
+   385→          v.id === newVideo.id
+   386→            ? { ...v, progress: Math.round(progress), stage: GENERATION_STAGES[stageIdx] }
+   387→            : v
+   388→        )
+   389→      );
+   390→
+   391→      if (progress >= 100) {
+   392→        if (processingRef.current) clearInterval(processingRef.current);
+   393→        setVideos(prev =>
+   394→          prev.map(v =>
+   395→            v.id === newVideo.id
+   396→              ? { ...v, status: 'completed' as VideoStatus, progress: 100, stage: undefined }
+   397→              : v
+   398→          )
+   399→        );
+   400→        toast.success('Video generated successfully!');
+   401→      }
+   402→    }, 800);
+   403→  }, []);
+   404→
+   405→  // Cleanup on unmount
+   406→  useEffect(() => {
+   407→    return () => {
+   408→      if (processingRef.current) clearInterval(processingRef.current);
+   409→    };
+   410→  }, []);
+   411→
+   412→  const handleGenerate = () => {
+   413→    if (!prompt.trim()) {
+   414→      toast.error('Please enter a prompt describing your video.');
+   415→      return;
+   416→    }
+   417→    if (credits < cost) {
+   418→      toast.error('Insufficient credits for this generation.');
+   419→      return;
+   420→    }
+   421→
+   422→    const newVideo: VideoItem = {
+   423→      id: `v${Date.now()}`,
+   424→      prompt: prompt.trim(),
+   425→      style: selectedStyle,
+   426→      duration: selectedDuration,
+   427→      aspect: selectedAspect,
+   428→      status: 'processing',
+   429→      createdAt: new Date().toISOString(),
+   430→      credits: cost,
+   431→      gradient: GRADIENTS[Math.floor(Math.random() * GRADIENTS.length)],
+   432→      stage: GENERATION_STAGES[0],
+   433→      progress: 0,
+   434→    };
+   435→
+   436→    setVideos(prev => [newVideo, ...prev]);
+   437→    setPrompt('');
+   438→    toast.info(`Generating video... (${cost} credits)`);
+   439→
+   440→    // Start simulation after a brief delay
+   441→    setTimeout(() => simulateGeneration(newVideo), 500);
+   442→  };
+   443→
+   444→  const handleDelete = (id: string) => {
+   445→    setVideos(prev => prev.filter(v => v.id !== id));
+   446→    if (previewVideo?.id === id) {
+   447→      setPreviewOpen(false);
+   448→      setPreviewVideo(null);
+   449→    }
+   450→    toast.success('Video deleted.');
+   451→  };
+   452→
+   453→  const handleDownload = (video: VideoItem) => {
+   454→    toast.success(`Downloading: ${video.prompt.slice(0, 40)}...`);
+   455→  };
+   456→
+   457→  const handleShare = (video: VideoItem) => {
+   458→    toast.success('Share link copied to clipboard!');
+   459→  };
+   460→
+   461→  const handleRegenerate = (video: VideoItem) => {
+   462→    setPreviewOpen(false);
+   463→    setPrompt(video.prompt);
+   464→    setSelectedStyle(video.style);
+   465→    setSelectedDuration(video.duration);
+   466→    setSelectedAspect(video.aspect);
+   467→    toast.info('Form pre-filled. Click Generate to create a new version.');
+   468→  };
+   469→
+   470→  const handleTemplateClick = (template: VideoTemplate) => {
+   471→    setPrompt(`Create a ${template.name.toLowerCase()} video: ${template.description.toLowerCase()}`);
+   472→    setSelectedStyle(template.style);
+   473→    setSelectedDuration(template.duration);
+   474→    setSelectedAspect(template.aspect);
+   475→    toast.success('Template applied to form.');
+   476→  };
+   477→
+   478→  const openPreview = (video: VideoItem) => {
+   479→    if (video.status !== 'completed') return;
+   480→    setPreviewVideo(video);
+   481→    setPreviewOpen(true);
+   482→  };
+   483→
+   484→  // Stats
+   485→  const totalVideos = videos.length;
+   486→  const totalDuration = videos.reduce((sum, v) => sum + v.duration, 0);
+   487→  const processingCount = videos.filter(v => v.status === 'processing').length;
+   488→  const storageUsed = videos.filter(v => v.status === 'completed').length * 24; // MB per video
+   489→
+   490→  return (
+   491→    <div className="flex flex-col gap-6 p-4 md:p-6 max-w-7xl mx-auto w-full">
+   492→      {/* Header */}
+   493→      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+   494→        <div>
+   495→          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+   496→            <Video className="w-6 h-6 text-bh" />
+   497→            Video Studio
+   498→          </h1>
+   499→          <p className="text-muted-foreground text-sm mt-1">
+   500→            Create professional AI-generated videos from text prompts
+   501→          </p>
+   502→        </div>
+   503→      </div>
+   504→
+   505→      {/* Stats Bar */}
+   506→      <motion.div
+   507→        initial={{ opacity: 0, y: -10 }}
+   508→        animate={{ opacity: 1, y: 0 }}
+   509→        transition={{ duration: 0.3 }}
+   510→        className="grid grid-cols-2 md:grid-cols-4 gap-3"
+   511→      >
+   512→        <Card className="bg-muted/40 border-border/50">
+   513→          <CardContent className="flex items-center gap-3 p-4">
+   514→            <div className="p-2 rounded-lg bg-bh/10"><Video className="w-4 h-4 text-bh" /></div>
+   515→            <div>
+   516→              <p className="text-xl font-semibold">{totalVideos}</p>
+   517→              <p className="text-xs text-muted-foreground">Total Videos</p>
+   518→            </div>
+   519→          </CardContent>
+   520→        </Card>
+   521→        <Card className="bg-muted/40 border-border/50">
+   522→          <CardContent className="flex items-center gap-3 p-4">
+   523→            <div className="p-2 rounded-lg bg-amber-500/10"><Timer className="w-4 h-4 text-amber-400" /></div>
+   524→            <div>
+   525→              <p className="text-xl font-semibold">{totalDuration}s</p>
+   526→              <p className="text-xs text-muted-foreground">Total Duration</p>
+   527→            </div>
+   528→          </CardContent>
+   529→        </Card>
+   530→        <Card className="bg-muted/40 border-border/50">
+   531→          <CardContent className="flex items-center gap-3 p-4">
+   532→            <div className="p-2 rounded-lg bg-pink-500/10"><Loader2 className="w-4 h-4 text-pink-400" /></div>
+   533→            <div>
+   534→              <p className="text-xl font-semibold">{processingCount}</p>
+   535→              <p className="text-xs text-muted-foreground">Processing</p>
+   536→            </div>
+   537→          </CardContent>
+   538→        </Card>
+   539→        <Card className="bg-muted/40 border-border/50">
+   540→          <CardContent className="flex items-center gap-3 p-4">
+   541→            <div className="p-2 rounded-lg bg-emerald-500/10"><HardDrive className="w-4 h-4 text-emerald-400" /></div>
+   542→            <div>
+   543→              <p className="text-xl font-semibold">{storageUsed} MB</p>
+   544→              <p className="text-xs text-muted-foreground">Storage Used</p>
+   545→            </div>
+   546→          </CardContent>
+   547→        </Card>
+   548→      </motion.div>
+   549→
+   550→      {/* Creation Form */}
+   551→      <motion.div
+   552→        initial={{ opacity: 0, y: 12 }}
+   553→        animate={{ opacity: 1, y: 0 }}
+   554→        transition={{ duration: 0.4, delay: 0.1 }}
+   555→      >
+   556→        <Card className="border-border/60">
+   557→          <CardHeader className="pb-4">
+   558→            <CardTitle className="text-lg flex items-center gap-2">
+   559→              <Sparkles className="w-5 h-5 text-bh" />
+   560→              Create New Video
+   561→            </CardTitle>
+   562→          </CardHeader>
+   563→          <CardContent className="space-y-5">
+   564→            {/* Prompt */}
+   565→            <div className="space-y-2">
+   566→              <Label htmlFor="video-prompt" className="text-sm font-medium">Describe your video</Label>
+   567→              <Textarea
+   568→                id="video-prompt"
+   569→                placeholder="e.g., A 30-second product walkthrough showing our dashboard analytics with smooth transitions and professional voiceover..."
+   570→                value={prompt}
+   571→                onChange={e => setPrompt(e.target.value)}
+   572→                rows={3}
+   573→                className="resize-none bg-muted/30 border-border/60 focus:border-bh/50"
+   574→              />
+   575→            </div>
+   576→
+   577→            {/* Style Selector */}
+   578→            <div className="space-y-2">
+   579→              <Label className="text-sm font-medium">Style</Label>
+   580→              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+   581→                {VIDEO_STYLES.map(style => {
+   582→                  const Icon = style.icon;
+   583→                  const isSelected = selectedStyle === style.id;
+   584→                  return (
+   585→                    <button
+   586→                      key={style.id}
+   587→                      type="button"
+   588→                      onClick={() => setSelectedStyle(style.id)}
+   589→                      className={
+   590→                        'flex flex-col items-center gap-1.5 p-3 rounded-lg border text-sm transition-all ' +
+   591→                        (isSelected
+   592→                          ? style.accent + ' ring-1 ring-offset-background'
+   593→                          : 'border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:border-border')
+   594→                      }
+   595→                    >
+   596→                      <Icon className="w-5 h-5" />
+   597→                      <span className="text-xs font-medium">{style.label}</span>
+   598→                    </button>
+   599→                  );
+   600→                })}
+   601→              </div>
+   602→            </div>
+   603→
+   604→            {/* Duration Selector */}
+   605→            <div className="space-y-2">
+   606→              <Label className="text-sm font-medium">Duration</Label>
+   607→              <div className="flex gap-2">
+   608→                {DURATIONS.map(d => (
+   609→                  <button
+   610→                    key={d}
+   611→                    type="button"
+   612→                    onClick={() => setSelectedDuration(d)}
+   613→                    className={
+   614→                      'flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-all ' +
+   615→                      (selectedDuration === d
+   616→                        ? 'bg-bh/15 border-bh/50 text-bh ring-1 ring-bh/30'
+   617→                        : 'border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40')
+   618→                    }
+   619→                  >
+   620→                    {d}s
+   621→                  </button>
+   622→                ))}
+   623→              </div>
+   624→            </div>
+   625→
+   626→            {/* Aspect Ratio Selector */}
+   627→            <div className="space-y-2">
+   628→              <Label className="text-sm font-medium">Aspect Ratio</Label>
+   629→              <div className="flex gap-2">
+   630→                {ASPECTS.map(a => {
+   631→                  const Icon = a.icon;
+   632→                  return (
+   633→                    <button
+   634→                      key={a.id}
+   635→                      type="button"
+   636→                      onClick={() => setSelectedAspect(a.id)}
+   637→                      className={
+   638→                        'flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-sm font-medium transition-all ' +
+   639→                        (selectedAspect === a.id
+   640→                          ? 'bg-bh/15 border-bh/50 text-bh ring-1 ring-bh/30'
+   641→                          : 'border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40')
+   642→                      }
+   643→                    >
+   644→                      <Icon className="w-4 h-4" />
+   645→                      <span className="hidden sm:inline">{a.label}</span>
+   646→                      <span className="sm:hidden">{a.id}</span>
+   647→                    </button>
+   648→                  );
+   649→                })}
+   650→              </div>
+   651→            </div>
+   652→
+   653→            {/* Generate Button */}
+   654→            <div className="flex items-center justify-between pt-2">
+   655→              <p className="text-sm text-muted-foreground">
+   656→                Cost: <span className="font-semibold text-foreground">{cost} credits</span>
+   657→              </p>
+   658→              <Button
+   659→                onClick={handleGenerate}
+   660→                disabled={!prompt.trim()}
+   661→                className="bg-bh hover:bg-bh/90 text-white font-medium px-6"
+   662→              >
+   663→                <Sparkles className="w-4 h-4 mr-2" />
+   664→                Generate Video
+   665→              </Button>
+   666→            </div>
+   667→          </CardContent>
+   668→        </Card>
+   669→      </motion.div>
+   670→
+   671→      {/* Quick Templates */}
+   672→      <motion.div
+   673→        initial={{ opacity: 0, y: 12 }}
+   674→        animate={{ opacity: 1, y: 0 }}
+   675→        transition={{ duration: 0.4, delay: 0.2 }}
+   676→      >
+   677→        <div className="flex items-center gap-2 mb-3">
+   678→          <Layers className="w-4 h-4 text-bh" />
+   679→          <h2 className="text-base font-semibold">Quick Templates</h2>
+   680→        </div>
+   681→        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+   682→          {TEMPLATES.map((template, idx) => {
+   683→            const Icon = template.icon;
+   684→            const styleDef = VIDEO_STYLES.find(s => s.id === template.style);
+   685→            return (
+   686→              <motion.button
+   687→                key={template.id}
+   688→                type="button"
+   689→                onClick={() => handleTemplateClick(template)}
+   690→                className="group text-left"
+   691→                initial={{ opacity: 0, y: 12 }}
+   692→                animate={{ opacity: 1, y: 0 }}
+   693→                transition={{ duration: 0.3, delay: 0.25 + idx * 0.05 }}
+   694→              >
+   695→                <Card className="border-border/50 bg-muted/20 hover:bg-muted/40 hover:border-bh/30 transition-all group-hover:shadow-sm">
+   696→                  <CardContent className="flex items-start gap-3 p-4">
+   697→                    <div className={
+   698→                      'p-2 rounded-lg shrink-0 ' +
+   699→                      (styleDef ? styleDef.accent : 'bg-muted')
+   700→                    }>
+   701→                      <Icon className="w-4 h-4" />
+   702→                    </div>
+   703→                    <div className="min-w-0 flex-1">
+   704→                      <div className="flex items-center gap-2">
+   705→                        <span className="text-sm font-medium">{template.name}</span>
+   706→                        <ChevronRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+   707→                      </div>
+   708→                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{template.description}</p>
+   709→                      <div className="flex items-center gap-1.5 mt-2">
+   710→                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">{template.duration}s</Badge>
+   711→                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">{template.aspect}</Badge>
+   712→                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">{template.credits}cr</Badge>
+   713→                      </div>
+   714→                    </div>
+   715→                  </CardContent>
+   716→                </Card>
+   717→              </motion.button>
+   718→            );
+   719→          })}
+   720→        </div>
+   721→      </motion.div>
+   722→
+   723→      <Separator className="my-2" />
+   724→
+   725→      {/* Video Gallery */}
+   726→      <div>
+   727→        <div className="flex items-center justify-between mb-4">
+   728→          <h2 className="text-base font-semibold flex items-center gap-2">
+   729→            <Film className="w-4 h-4 text-bh" />
+   730→            Video Gallery
+   731→          </h2>
+   732→          <p className="text-xs text-muted-foreground">{videos.length} videos</p>
+   733→        </div>
+   734→
+   735→        {videos.length === 0 ? (
+   736→          <Card className="border-border/50 bg-muted/20">
+   737→            <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+   738→              <Video className="w-10 h-10 text-muted-foreground/50 mb-3" />
+   739→              <p className="text-sm text-muted-foreground">No videos yet. Create your first video above.</p>
+   740→            </CardContent>
+   741→          </Card>
+   742→        ) : (
+   743→          <motion.div
+   744→            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+   745→            variants={containerVariants}
+   746→            initial="hidden"
+   747→            animate="visible"
+   748→          >
+   749→            <AnimatePresence mode="popLayout">
+   750→              {videos.map(video => (
+   751→                <motion.div
+   752→                  key={video.id}
+   753→                  variants={itemVariants}
+   754→                  layout
+   755→                  exit={{ opacity: 0, scale: 0.95 }}
+   756→                  className={
+   757→                    video.status === 'processing'
+   758→                      ? 'relative'
+   759→                      : ''
+   760→                  }
+   761→                >
+   762→                  <Card
+   763→                    className={
+   764→                      'border-border/50 overflow-hidden transition-all group ' +
+   765→                      (video.status === 'processing'
+   766→                        ? 'ring-1 ring-amber-500/40'
+   767→                        : 'hover:border-border hover:shadow-sm') +
+   768→                      (video.status === 'failed' ? ' opacity-75' : '')
+   769→                    }
+   770→                  >
+   771→                    {/* Thumbnail */}
+   772→                    <div
+   773→                      className={
+   774→                        'relative bg-gradient-to-br ' + video.gradient + ' ' +
+   775→                        getThumbnailShape(video.aspect) +
+   776→                        ' flex items-center justify-center cursor-pointer overflow-hidden'
+   777→                      }
+   778→                      onClick={() => openPreview(video)}
+   779→                    >
+   780→                      {/* Play overlay for completed */}
+   781→                      {video.status === 'completed' && (
+   782→                        <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/30 absolute inset-0 flex items-center justify-center">
+   783→                          <div className="bg-white/20 backdrop-blur-sm rounded-full p-3">
+   784→                            <Play className="w-6 h-6 text-white fill-white" />
+   785→                          </div>
+   786→                        </div>
+   787→                      )}
+   788→
+   789→                      {/* Processing overlay */}
+   790→                      {video.status === 'processing' && (
+   791→                        <motion.div
+   792→                          className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-3"
+   793→                          animate={{ opacity: [0.7, 1, 0.7] }}
+   794→                          transition={{ duration: 2, repeat: Infinity }}
+   795→                        >
+   796→                          <Loader2 className="w-8 h-8 text-white animate-spin" />
+   797→                          <span className="text-xs text-white/90 font-medium">{video.stage}</span>
+   798→                          <div className="w-32 h-1.5 bg-white/20 rounded-full overflow-hidden">
+   799→                            <motion.div
+   800→                              className="h-full bg-bh rounded-full"
+   801→                              initial={{ width: '0%' }}
+   802→                              animate={{ width: `${video.progress ?? 0}%` }}
+   803→                              transition={{ duration: 0.5 }}
+   804→                            />
+   805→                          </div>
+   806→                          <span className="text-[10px] text-white/60">{video.progress ?? 0}%</span>
+   807→                        </motion.div>
+   808→                      )}
+   809→
+   810→                      {/* Failed overlay */}
+   811→                      {video.status === 'failed' && (
+   812→                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+   813→                          <XCircle className="w-8 h-8 text-rose-400" />
+   814→                        </div>
+   815→                      )}
+   816→
+   817→                      {/* Corner badges on thumbnail */}
+   818→                      <div className="absolute top-2 left-2 flex gap-1">
+   819→                        <Badge className="bg-black/50 text-white border-0 text-[10px] h-5 backdrop-blur-sm">
+   820→                          <Clock className="w-2.5 h-2.5 mr-0.5" />
+   821→                          {video.duration}s
+   822→                        </Badge>
+   823→                      </div>
+   824→                      <div className="absolute top-2 right-2">
+   825→                        <Badge className={
+   826→                          'text-[10px] h-5 backdrop-blur-sm border-0 ' +
+   827→                          (video.status === 'completed'
+   828→                            ? 'bg-emerald-500/70 text-white'
+   829→                            : video.status === 'processing'
+   830→                              ? 'bg-amber-500/70 text-white'
+   831→                              : 'bg-rose-500/70 text-white')
+   832→                        }>
+   833→                          {video.aspect}
+   834→                        </Badge>
+   835→                      </div>
+   836→                    </div>
+   837→
+   838→                    {/* Card Body */}
+   839→                    <CardContent className="p-3 space-y-2">
+   840→                      <p className="text-sm font-medium line-clamp-2 leading-snug">
+   841→                        {video.prompt}
+   842→                      </p>
+   843→
+   844→                      <div className="flex items-center gap-1.5 flex-wrap">
+   845→                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+   846→                          {getStyleLabel(video.style)}
+   847→                        </Badge>
+   848→                        {getStatusBadge(video.status)}
+   849→                      </div>
+   850→
+   851→                      <div className="flex items-center justify-between pt-1">
+   852→                        <span className="text-[11px] text-muted-foreground">
+   853→                          {formatDate(video.createdAt)} · {formatTime(video.createdAt)}
+   854→                        </span>
+   855→
+   856→                        {/* Quick Actions */}
+   857→                        <div className="flex items-center gap-0.5">
+   858→                          {video.status === 'completed' && (
+   859→                            <>
+   860→                              <Button
+   861→                                variant="ghost"
+   862→                                size="icon"
+   863→                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+   864→                                onClick={() => openPreview(video)}
+   865→                              >
+   866→                                <Play className="w-3.5 h-3.5" />
+   867→                              </Button>
+   868→                              <Button
+   869→                                variant="ghost"
+   870→                                size="icon"
+   871→                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+   872→                                onClick={() => handleDownload(video)}
+   873→                              >
+   874→                                <Download className="w-3.5 h-3.5" />
+   875→                              </Button>
+   876→                            </>
+   877→                          )}
+   878→                          <Button
+   879→                            variant="ghost"
+   880→                            size="icon"
+   881→                            className="h-7 w-7 text-muted-foreground hover:text-rose-400"
+   882→                            onClick={() => handleDelete(video.id)}
+   883→                          >
+   884→                            <Trash2 className="w-3.5 h-3.5" />
+   885→                          </Button>
+   886→                        </div>
+   887→                      </div>
+   888→                    </CardContent>
+   889→                  </Card>
+   890→                </motion.div>
+   891→              ))}
+   892→            </AnimatePresence>
+   893→          </motion.div>
+   894→        )}
+   895→      </div>
+   896→
+   897→      {/* Preview Modal */}
+   898→      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+   899→        <DialogContent className="max-w-2xl">
+   900→          <DialogHeader>
+   901→            <DialogTitle className="flex items-center gap-2">
+   902→              <Play className="w-5 h-5 text-bh" />
+   903→              Video Preview
+   904→            </DialogTitle>
+   905→            <DialogDescription className="text-xs">
+   906→              {previewVideo ? formatDate(previewVideo.createdAt) : ''}
+   907→            </DialogDescription>
+   908→          </DialogHeader>
+   909→
+   910→          {previewVideo && (
+   911→            <div className="space-y-4">
+   912→              {/* Large Placeholder */}
+   913→              <div className={
+   914→                'relative w-full bg-gradient-to-br ' + previewVideo.gradient + ' rounded-lg overflow-hidden ' +
+   915→                (previewVideo.aspect === '16:9'
+   916→                  ? 'aspect-video'
+   917→                  : previewVideo.aspect === '9:16'
+   918→                    ? 'aspect-[9/16] max-h-80 mx-auto'
+   919→                    : 'aspect-square max-w-sm mx-auto')
+   920→              }>
+   921→                <div className="absolute inset-0 flex items-center justify-center">
+   922→                  <motion.div
+   923→                    className="bg-white/15 backdrop-blur-md rounded-full p-5 cursor-pointer hover:bg-white/25 transition-colors"
+   924→                    whileHover={{ scale: 1.05 }}
+   925→                    whileTap={{ scale: 0.95 }}
+   926→                  >
+   927→                    <Play className="w-10 h-10 text-white fill-white" />
+   928→                  </motion.div>
+   929→                </div>
+   930→              </div>
+   931→
+   932→              {/* Details */}
+   933→              <div className="space-y-3">
+   934→                <div>
+   935→                  <Label className="text-xs text-muted-foreground">Prompt</Label>
+   936→                  <p className="text-sm mt-1">{previewVideo.prompt}</p>
+   937→                </div>
+   938→
+   939→                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+   940→                  <div className="bg-muted/40 rounded-lg p-2.5 text-center">
+   941→                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Style</p>
+   942→                    <p className="text-sm font-medium mt-0.5">{getStyleLabel(previewVideo.style)}</p>
+   943→                  </div>
+   944→                  <div className="bg-muted/40 rounded-lg p-2.5 text-center">
+   945→                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Duration</p>
+   946→                    <p className="text-sm font-medium mt-0.5">{previewVideo.duration}s</p>
+   947→                  </div>
+   948→                  <div className="bg-muted/40 rounded-lg p-2.5 text-center">
+   949→                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Aspect</p>
+   950→                    <p className="text-sm font-medium mt-0.5">{previewVideo.aspect}</p>
+   951→                  </div>
+   952→                  <div className="bg-muted/40 rounded-lg p-2.5 text-center">
+   953→                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Created</p>
+   954→                    <p className="text-sm font-medium mt-0.5">{formatDate(previewVideo.createdAt)}</p>
+   955→                  </div>
+   956→                </div>
+   957→              </div>
+   958→
+   959→              {/* Actions */}
+   960→              <DialogFooter className="flex gap-2 sm:justify-between">
+   961→                <div className="flex gap-2">
+   962→                  <Button
+   963→                    variant="outline"
+   964→                    size="sm"
+   965→                    onClick={() => handleDownload(previewVideo)}
+   966→                  >
+   967→                    <Download className="w-4 h-4 mr-1.5" />
+   968→                    Download
+   969→                  </Button>
+   970→                  <Button
+   971→                    variant="outline"
+   972→                    size="sm"
+   973→                    onClick={() => handleShare(previewVideo)}
+   974→                  >
+   975→                    <Share2 className="w-4 h-4 mr-1.5" />
+   976→                    Share
+   977→                  </Button>
+   978→                </div>
+   979→                <div className="flex gap-2">
+   980→                  <Button
+   981→                    variant="outline"
+   982→                    size="sm"
+   983→                    onClick={() => handleRegenerate(previewVideo)}
+   984→                  >
+   985→                    <RotateCcw className="w-4 h-4 mr-1.5" />
+   986→                    Regenerate
+   987→                  </Button>
+   988→                  <Button
+   989→                    variant="outline"
+   990→                    size="sm"
+   991→                    className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border-rose-500/30"
+   992→                    onClick={() => handleDelete(previewVideo.id)}
+   993→                  >
+   994→                    <Trash2 className="w-4 h-4 mr-1.5" />
+   995→                    Delete
+   996→                  </Button>
+   997→                </div>
+   998→              </DialogFooter>
+   999→            </div>
+  1000→          )}
+  1001→        </DialogContent>
+  1002→      </Dialog>
+  1003→    </div>
+  1004→  );
+  1005→}
+  1006→

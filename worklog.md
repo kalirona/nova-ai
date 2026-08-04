@@ -2552,3 +2552,137 @@ Stage Summary:
 - Marketplace replaces last major ComingSoon placeholder
 - Notifications now drive engagement with credit warnings and billing alerts
 - Email service is production-ready when SMTP is configured in Platform Admin
+
+---
+Task ID: 2
+Agent: general-purpose
+Task: Build Research view - AI-powered Deep Research
+
+Work Log:
+- Read worklog.md to understand project context and coding patterns
+- Read existing research-view.tsx placeholder (26 lines, ComingSoon component)
+- Studied knowledge-view.tsx, badge, progress, accordion, radio-group components for patterns
+- Verified brand color class (bg-bh/text-bh) and import conventions
+- Wrote complete ResearchView component (~500 lines) replacing ComingSoon placeholder
+- All 6 required features implemented: query input, depth selector, history list, results view, templates, mock data
+- Lint passes clean with zero errors
+
+Features Implemented:
+
+1. **Research Query Input**
+   - Large search-style input with Search icon and embedded "Start Research" button
+   - Enter key triggers research, disabled state when empty or processing
+   - 6 quick action pills: Market Analysis, Competitor Research, Industry Trends, Content Research, Product Research, Academic Summary
+   - Each quick action pre-fills the query with a detailed prompt
+
+2. **Research Depth Selector**
+   - RadioGroup with 3 options: Quick Scan (1 credit, ~30s, 1-2 sources), Standard (3 credits, ~1min, 3-5 sources), Deep Dive (5 credits, ~3min, 6-10 sources)
+   - Each option styled as a selectable card with icon, label, and metadata
+   - Credit cost check against user.credits from useAppStore
+
+3. **Research History / Results List**
+   - Clean empty state with centered search UI when no results exist
+   - List of past research results below the input area
+   - Each card shows: query, depth badge, timestamp (relative), status badge, source count, 2-line summary preview
+   - Click to expand/view full results
+   - Status badges: emerald for completed, amber for processing, rose for failed
+
+4. **Research Results View**
+   - Animated progress display with 4 stages: Analyzing, Searching, Synthesizing, Generating
+   - Progress bar that advances through stages with animated Sparkles icon
+   - Full report view with: Executive Summary (highlighted card), Key Findings (numbered), Source References (numbered citations with domains), Follow-up Questions
+   - Action buttons: Copy Report, Export PDF, Share, New Research
+   - Copy Report generates formatted markdown text and copies to clipboard
+
+5. **Research Templates**
+   - Collapsible Accordion section with 6 templates
+   - Market Entry Analysis, SWOT Analysis, Customer Persona Research, SEO Keyword Research, Content Gap Analysis, Technology Landscape
+   - Each template has icon, name, description, and "Use Template" button
+   - Clicking fills the query input with the template prompt
+
+6. **Mock Data**
+   - 4 mock results: 3 completed (deep, standard, quick depths) and 1 failed
+   - Realistic data including AI customer service market, project management tools, B2B SaaS content marketing, edge computing
+   - Mock sources from forbes.com, techcrunch.com, mckinsey.com, gartner.com, hbr.org, etc.
+   - Simulated research process using setInterval with depth-dependent duration (3s/5s/8s)
+   - generateMockReport() creates dynamic reports for new research queries
+
+Styling:
+- Uses bg-bh/text-bh brand colors throughout
+- framer-motion stagger animations on mount and for report findings
+- AnimatePresence for smooth view transitions (main/progress/report)
+- Responsive layout: single column on mobile, wider on desktop
+- Card components for research items, Badge for status indicators
+- Clean professional look consistent with app design system
+
+Verification:
+- ESLint: zero errors (bun run lint)
+
+---
+Task ID: 3
+Agent: General-purpose Agent
+Task: Build Video Studio view
+
+Work Log:
+- Read existing ComingSoon placeholder at /home/z/my-project/src/components/video/video-view.tsx
+- Read worklog.md for project context and coding patterns
+- Read media-view.tsx and research-view.tsx for reference on component patterns (imports, state, animations, badge styling)
+- Verified Dialog component exports (Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose)
+- Wrote complete VideoView component (~1000 lines) replacing the ComingSoon placeholder
+- Fixed stray `n` character typo in motion.div className
+- Removed unused imports (Progress, Zap, X) for cleaner code
+- Ran bun run lint — zero errors, exit code 0
+
+Features Implemented:
+
+1. **Video Creation Form**
+   - Textarea prompt input with placeholder guidance
+   - 5 style selector cards (Corporate, Social Media, Explainer, Cinematic, Minimal) each with unique icon, accent color, and gradient
+   - Segmented duration control (15s, 30s, 60s, 120s) with credit cost mapping
+   - Aspect ratio selector (16:9 Landscape, 9:16 Portrait, 1:1 Square) with icons
+   - Prominent Generate Video button with credit cost display
+   - Validation: empty prompt warning, insufficient credits warning
+
+2. **Video Gallery / History**
+   - 8 mock videos with varied styles, durations, aspects, and statuses (6 completed, 1 processing, 1 failed)
+   - Responsive grid: 1 col mobile, 2 cols md, 3 cols lg
+   - Each card: gradient placeholder thumbnail (aspect-ratio-aware), truncated prompt, duration/style/status badges, timestamp, quick action buttons (Play, Download, Delete)
+   - Stagger animation on mount via framer-motion containerVariants/itemVariants
+   - AnimatePresence for smooth add/remove transitions
+
+3. **Video Preview Modal**
+   - Dialog opens on clicking completed video thumbnails or Play buttons
+   - Large gradient placeholder with animated play button overlay (whileHover/tap scale)
+   - Video details: full prompt, style, duration, aspect ratio, creation date in 4-column grid
+   - Action buttons: Download, Share, Regenerate (pre-fills form), Delete
+
+4. **Generation Progress**
+   - Processing card has amber ring border and pulsing overlay animation
+   - 5-stage progress simulation: Analyzing prompt → Generating storyboard → Rendering frames → Encoding video → Finalizing
+   - Real-time progress bar (motion.div animated width) and percentage display
+   - setInterval-based simulation (~12 seconds total, random increments)
+   - Cleanup on unmount via useEffect return
+
+5. **Quick Templates**
+   - 6 template cards: Product Demo, Social Media Ad, Tutorial, Testimonial, Brand Intro, How-To Guide
+   - Each card: icon, name, description, preset badges (duration, aspect, credits)
+   - Click pre-fills the creation form with template settings and shows success toast
+   - Staggered entrance animation
+
+6. **Stats Bar**
+   - 4 metric cards: Total Videos, Total Duration (sum of all video durations), Processing count, Storage Used (24MB per completed video)
+   - Icon + value + label layout with colored icon backgrounds
+   - Responsive 2-col mobile, 4-col desktop grid
+
+7. **Mock Data**
+   - 8 realistic video entries with varied prompts, styles, durations, aspects
+   - Processing video (v7) starts at 55% with "Rendering frames..." stage
+   - Failed video (v8) with reduced opacity and XCircle overlay
+
+Style & Technical Notes:
+- Uses `bg-bh` / `text-bh` brand color throughout (teal/emerald)
+- Status badges: emerald (completed), amber (processing with spin), rose (failed)
+- All client-side, no API routes
+- Clean framer-motion animations with subtle transitions
+- Consistent with existing component patterns (media-view, research-view)
+
