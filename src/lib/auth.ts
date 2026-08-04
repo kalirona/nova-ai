@@ -85,6 +85,11 @@ export async function registerUser(email: string, password: string, name?: strin
     data: { userId: user.id, type: 'account_created', description: 'Account created' },
   });
 
+  // Send welcome email (fire-and-forget)
+  import('./email').then(({ sendWelcomeEmail }) => {
+    sendWelcomeEmail(cleanEmail, cleanName).catch(() => {});
+  });
+
   const token = generateToken();
   await db.session.create({
     data: {

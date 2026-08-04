@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { checkRateLimit } from '@/lib/auth';
+import { sendPasswordResetEmail } from '@/lib/email';
 import crypto from 'crypto';
 
 const MAX_BODY_SIZE = 5_120; // 5 KB limit
@@ -62,9 +63,10 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // In production, send email here with the reset token.
-      // For now, the token is stored in DB for future email integration.
-      console.log(`[Password Reset] Token for ${user.email}: ${token}`);
+      // Send password reset email (fire-and-forget)
+      const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_APP_URL || '';
+      const resetUrl = `${origin}/reset-password?token=${token}`;
+      sendPasswordResetEmail(user.email, resetUrl).catch(() => {});
     }
 
     // Always return success (don't reveal whether email exists)

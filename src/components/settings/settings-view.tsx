@@ -15,7 +15,7 @@ import { useTheme } from 'next-themes';
 import {
   User, Palette, Shield, Bell, Camera, Download, Trash2,
   Keyboard, Languages, Save, Moon, Sun, AlertTriangle, Link2,
-  ExternalLink, Loader2, Cpu, ArrowRight,
+  ExternalLink, Loader2, Cpu, ArrowRight, Users, UserPlus, Mail, X, Clock,
 } from 'lucide-react';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -54,6 +54,22 @@ const cardVariant = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
+interface TeamMember {
+  id: string;
+  role: string;
+  joinedAt: string;
+  user: { id: string; email: string; name: string | null; image: string | null; role: string; createdAt: string };
+}
+
+interface PendingInvite {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: string;
+  createdAt: string;
+  inviter: { id: string; name: string | null; email: string };
+}
+
 export function SettingsView() {
   const { user, setUser, workspace, setView, setWorkspace, memberRole } = useAppStore();
   const { theme, setTheme } = useTheme();
@@ -73,6 +89,79 @@ export function SettingsView() {
   // AI Configuration state (visible to all users)
   const [aiProvider, setAiProvider] = useState<string>('zai_sdk');
   const [aiConfigLoading, setAiConfigLoading] = useState(true);
+
+  // Team state
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [invites, setInvites] = useState<PendingInvite[]>([]);
+  const [membersLoading, setMembersLoading] = useState(true);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('member');
+  const [inviting, setInviting] = useState(false);
+  const [removingMember, setRemovingMember] = useState<string | null>(null);
+  const [revokingInvite, setRevokingInvite] = useState<string | null>(null);
+
+  const canManageTeam = memberRole === 'owner' || memberRole === 'admin' || memberRole === 'manager';
+  const canRevoke = memberRole === 'owner' || memberRole === 'admin';
+
+  const fetchTeamData = useCallback(() => {
+    setMembersLoading(true);
+    Promise.all([
+      fetch('/api/workspaces/members', { headers: authHeaders() }).then((r) => r.ok ? r.json() : []).catch(() => []),
+      fetch('/api/workspaces/invites', { headers: authHeaders() }).then((r) => r.ok ? r.json() : { invites: [] }).catch(() => ({ invites: [] })),
+    ]).then(([membersData, invitesData]) => {
+      setMembers(membersData?.members || []);
+      setInvites(invitesData?.invites || []);
+      setMembersLoading(false);
+    });
+  }, []);
+
+  useEffect(() => { fetchTeamData(); }, [fetchTeamData]);
+
+  const handleInvite = async () => {
+    if (!inviteEmail.trim()) { toast.error('Please enter an email address'); return; }
+    setInviting(true);
+    try {
+      const res = await fetch('/api/workspaces/invites', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+      });
+      const data = await res.json();
+      if (!res.ok) { toast.error(data.error || 'Failed to send invite'); return; }
+      toast.success(`Invitation sent to ${inviteEmail}`);
+      setInviteEmail('');
+      setInviteRole('member');
+      fetchTeamData();
+    } catch { toast.error('Failed to send invite'); } finally { setInviting(false); }
+  };
+
+  const handleRemoveMember = async (memberId: string, memberName: string) => {
+    setRemovingMember(memberId);
+    try {
+      const res = await fetch(`/api/workspaces/members/${memberId}`, {
+        method: 'DELETE', headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) { toast.error(data.error || 'Failed to remove member'); return; }
+      toast.success(`${memberName} has been removed`);
+      fetchTeamData();
+    } catch { toast.error('Failed to remove member'); } finally { setRemovingMember(null); }
+  };
+
+  const handleRevokeInvite = async (inviteId: string, email: string) => {
+    setRevokingInvite(inviteId);
+    try {
+      const res = await fetch('/api/workspaces/invites', {
+        method: 'DELETE',
+        headers: authHeaders(),
+        body: JSON.stringify({ inviteId }),
+      });
+      const data = await res.json();
+      if (!res.ok) { toast.error(data.error || 'Failed to revoke invite'); return; }
+      toast.success(`Invitation to ${email} has been revoked`);
+      fetchTeamData();
+    } catch { toast.error('Failed to revoke invite'); } finally { setRevokingInvite(null); }
+  };
 
   const isPlatformAdmin = user?.role === 'owner' || user?.role === 'admin';
 
@@ -191,6 +280,142 @@ export function SettingsView() {
     <div className="flex-1 min-h-0 overflow-y-auto p-6">
       <div className="max-w-2xl mx-auto space-y-6">
         <h2 className="text-xl font-bold">Settings</h2>
+
+        {/* Team Card */}
+        <Card className="border-border/50">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Users className="w-4 h-4" />Team
+            </CardTitle>
+            <CardDescription className="text-xs">Manage workspace members and invitations</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* Invite Member Form */}
+            {canManageTeam && (
+              <div className="space-y-3">
+                <p className="text-sm font-medium">Invite a Member</p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input
+                    type="email"
+                    placeholder="email@example.com"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
+                    className="flex-1"
+                  />
+                  <Select value={inviteRole} onValueChange={setInviteRole}>
+                    <SelectTrigger className="w-full sm:w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="member">Member</SelectItem>
+                      <SelectItem value="guest">Guest</SelectItem>
+                      {(memberRole === 'owner' || memberRole === 'admin') && (
+                        <SelectItem value="manager">Manager</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    onClick={handleInvite}
+                    disabled={inviting || !inviteEmail.trim()}
+                    className="bg-bh hover:bg-bh/90 text-bh-foreground whitespace-nowrap"
+                    size="sm"
+                  >
+                    {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4 mr-1.5" />}
+                    {inviting ? 'Sending...' : 'Send Invite'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <Separator />
+
+            {/* Current Members */}
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Current Members ({members.length})</p>
+              {membersLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground py-4 justify-center">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading members...
+                </div>
+              ) : members.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-2">No members found</p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {members.map((m) => {
+                    const isSelf = m.user.id === user?.id;
+                    const canRemove = (canRevoke || canManageTeam) && !isSelf && m.role !== 'owner';
+                    const initials = (m.user.name || m.user.email).slice(0, 2).toUpperCase();
+                    return (
+                      <div key={m.id} className="flex items-center gap-3 py-2 px-3 rounded-lg hover:bg-muted/50 transition-colors">
+                        <Avatar className="w-8 h-8">
+                          <AvatarFallback className="text-xs bg-bh/10 text-bh font-medium">{initials}</AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{m.user.name || 'Unnamed User'}{isSelf && <span className="text-muted-foreground font-normal"> (you)</span>}</p>
+                          <p className="text-xs text-muted-foreground truncate">{m.user.email}</p>
+                        </div>
+                        <Badge variant="outline" className="text-[10px] capitalize shrink-0">{m.role}</Badge>
+                        {canRemove && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-muted-foreground hover:text-destructive h-7 w-7 p-0 shrink-0"
+                            onClick={() => handleRemoveMember(m.id, m.user.name || m.user.email)}
+                            disabled={removingMember === m.id}
+                          >
+                            {removingMember === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Pending Invites */}
+            {(canManageTeam) && (
+              <>
+                <Separator />
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">Pending Invitations ({invites.length})</p>
+                  {invites.length === 0 ? (
+                    <p className="text-sm text-muted-foreground py-2">No pending invitations</p>
+                  ) : (
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {invites.map((inv) => (
+                        <div key={inv.id} className="flex items-center gap-3 py-2 px-3 rounded-lg hover:bg-muted/50 transition-colors">
+                          <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
+                            <Mail className="w-4 h-4 text-muted-foreground" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{inv.email}</p>
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <Clock className="w-3 h-3" />
+                              <span>Expires {new Date(inv.expiresAt).toLocaleDateString()}</span>
+                            </div>
+                          </div>
+                          <Badge variant="outline" className="text-[10px] capitalize shrink-0">{inv.role}</Badge>
+                          {canRevoke && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-muted-foreground hover:text-destructive h-7 w-7 p-0 shrink-0"
+                              onClick={() => handleRevokeInvite(inv.id, inv.email)}
+                              disabled={revokingInvite === inv.id}
+                            >
+                              {revokingInvite === inv.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Profile Completion Card */}
         <div className="border border-border/50 rounded-xl p-4 mb-6">

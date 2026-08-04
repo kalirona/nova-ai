@@ -161,6 +161,7 @@ export interface Activity {
   type: string;
   description: string;
   metadata: string | null;
+  read: boolean;
   createdAt: string;
   userId: string;
 }
