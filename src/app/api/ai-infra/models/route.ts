@@ -428,11 +428,6 @@ export async function PUT(request: NextRequest) {
       });
     }
 
-    // If disabling, also clear default
-    if (isEnabled === false && existing.isEnabled && existing.isDefault) {
-      updateData.isDefault = false;
-    }
-
     // If enabling, verify the model is available (not unavailable/deprecated)
     if (isEnabled === true && !existing.isEnabled) {
       if (existing.providerStatus === 'unavailable' || existing.providerStatus === 'deprecated' || existing.providerStatus === 'private') {
@@ -445,6 +440,11 @@ export async function PUT(request: NextRequest) {
 
     // --- Build update data ---
     const updateData: Record<string, unknown> = {};
+
+    // If disabling, also clear default
+    if (isEnabled === false && existing.isEnabled && existing.isDefault) {
+      updateData.isDefault = false;
+    }
     if (modelName !== undefined) updateData.modelName = modelName.trim();
     if (contextWindow !== undefined) updateData.contextWindow = clampInt(contextWindow, 0, 10000000, 0);
     if (inputCost !== undefined) updateData.inputCost = clampFloat(inputCost, 0, 10000, 0);

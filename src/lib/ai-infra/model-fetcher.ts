@@ -153,8 +153,9 @@ function mapOpenRouterModel(m: Record<string, unknown>, id: string, defaults: Pr
     Array.isArray(m.modalities) ? m.modalities as string[] : [];
   const allModalities = [...modalities, modality].filter(Boolean);
 
+  const archModality = arch?.modality;
   const hasVision = allModalities.includes('image') || allModalities.includes('image-to-text') ||
-    Boolean(arch?.modality?.includes('image')) || Boolean(arch?.vision) ||
+    (typeof archModality === 'string' && archModality.includes('image')) || Boolean(arch?.vision) ||
     defaults.vision || id.includes('vision') || id.includes('gpt-4o') || id.includes('claude');
   const hasReasoning = Boolean(arch?.reasoning) || id.includes('o1') || id.includes('o3') || id.includes('reasoner') || id.includes('thinking') || id.includes('r1');
   const hasFunctionCalling = Boolean(m.tool_calls) || Boolean(arch?.tools) || defaults.streaming;
@@ -164,13 +165,15 @@ function mapOpenRouterModel(m: Record<string, unknown>, id: string, defaults: Pr
   const hasAudio = allModalities.includes('audio') || defaults.audio;
   const hasEmbedding = allModalities.includes('embedding') || defaults.embedding;
 
+  const topProvider = m.top_provider as Record<string, unknown> | undefined;
+
   return {
     id,
     name: String(m.name || id.split('/').pop() || id),
     contextWindow: contextLength || extractContextWindow(m, id),
     inputCost,
     outputCost,
-    maxOutputTokens: Number(m.top_provider?.max_completion_tokens || m.max_output_tokens || 0),
+    maxOutputTokens: Number(topProvider?.max_completion_tokens || m.max_output_tokens || 0),
     vision: hasVision,
     functionCalling: hasFunctionCalling,
     reasoning: hasReasoning,

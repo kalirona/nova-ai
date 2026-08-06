@@ -212,7 +212,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const testResults = await Promise.allSettled(
         sample.map(async (m) => {
           const testResult = await testSingleModel(provider.provider, apiKey, baseUrl, m.modelId as string);
-          return { modelId: m.modelId, ...testResult };
+          return { success: testResult.success, latencyMs: testResult.latencyMs, modelId: testResult.modelId, error: testResult.error };
         })
       );
 
@@ -238,9 +238,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
       // For remaining unverified models, enable them if the sample succeeded
       if (verifiedAvailable > 0) {
-        const verifiedIds = new Set(
-          testResults.filter(r => r.status === 'fulfilled' && r.value.success).map(r => r.value.modelId)
-        );
+        const verifiedIds = new Set<string>();
+        for (const r of testResults) {
+          if (r.status === 'fulfilled' && r.value.success) {
+            verifiedIds.add(r.value.modelId);
+          }
+        }
         const remaining = newModels.filter(m => !verifiedIds.has(m.modelId as string));
         if (remaining.length > 0) {
           await db.aiDiscoveredModel.updateMany({

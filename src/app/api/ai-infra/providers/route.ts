@@ -247,10 +247,11 @@ export async function GET(request: NextRequest) {
 
       const successMap: Record<string, number> = {};
       for (const row of successRows) {
-        successMap[row.providerId] = row._count.id;
+        if (row.providerId) successMap[row.providerId] = row._count.id;
       }
 
       for (const row of usageRows) {
+        if (!row.providerId) continue;
         const totalReqs = row._count.id;
         usageMap[row.providerId] = {
           totalRequests: totalReqs,
