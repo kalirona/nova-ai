@@ -454,6 +454,16 @@ model AiDiscoveredModel {
   functionCalling Boolean  @default(false)
   reasoning       Boolean  @default(false)
   streaming       Boolean  @default(true)
+  providerStatus  String   @default("available") // available, unavailable, deprecated, disabled, preview, beta, private
+  health          String   @default("unknown") // healthy, slow, offline, deprecated, unknown
+  lastTestedAt    DateTime?
+  latencyMs       Int      @default(0)
+  providerVerified Boolean  @default(false)
+  jsonSupport     Boolean  @default(false)
+  imageSupport    Boolean  @default(false)
+  videoSupport    Boolean  @default(false)
+  audioSupport    Boolean  @default(false)
+  embeddingSupport Boolean  @default(false)
   isFavorite      Boolean  @default(false)
   isEnabled       Boolean  @default(true)
   isDefault       Boolean  @default(false)

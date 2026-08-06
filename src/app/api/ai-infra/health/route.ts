@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     }
 
     const apiKey = decrypt(provider.apiKey);
-    const result = await testConnection(provider.provider, provider.apiKey, provider.baseUrl);
+    const result = await testConnection(provider.provider, apiKey, provider.baseUrl);
 
     await db.aiHealthCheck.upsert({
       where: { workspaceId_providerId: { workspaceId: session.workspaceId, providerId } },

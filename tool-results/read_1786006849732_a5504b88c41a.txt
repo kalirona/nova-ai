@@ -1,0 +1,883 @@
+    60→  { value: 'anthropic', label: 'Anthropic', color: '#d4a574', defaultUrl: 'https://api.anthropic.com/v1' },
+    61→  { value: 'google', label: 'Google Gemini', color: '#4285f4', defaultUrl: 'https://generativelanguage.googleapis.com/v1beta' },
+    62→  { value: 'ollama', label: 'Ollama (Local)', color: '#f97316', defaultUrl: 'http://localhost:11434' },
+    63→  { value: 'openrouter', label: 'OpenRouter', color: '#8b5cf6', defaultUrl: 'https://openrouter.ai/api/v1' },
+    64→  { value: 'custom', label: 'Custom (OpenAI-compatible)', color: '#64748b', defaultUrl: '' },
+    65→];
+    66→
+    67→// ---------------------------------------------------------------------------
+    68→// Types
+    69→// ---------------------------------------------------------------------------
+    70→type SettingsTab = 'profile' | 'appearance' | 'notifications' | 'ai-providers' | 'team' | 'security';
+    71→
+    72→interface AiProviderRecord {
+    73→  id: string;
+    74→  name: string;
+    75→  provider: string;
+    76→  apiKey: string;
+    77→  baseUrl: string;
+    78→  selectedModel: string;
+    79→  isActive: boolean;
+    80→  models: string;
+    81→  createdAt: string;
+    82→}
+    83→
+    84→interface TeamMember {
+    85→  id: string;
+    86→  role: string;
+    87→  joinedAt: string;
+    88→  user: { id: string; email: string; name: string | null; image: string | null; role: string; createdAt: string };
+    89→}
+    90→
+    91→interface PendingInvite {
+    92→  id: string;
+    93→  email: string;
+    94→  role: string;
+    95→  expiresAt: string;
+    96→  createdAt: string;
+    97→  inviter: { id: string; name: string | null; email: string };
+    98→}
+    99→
+   100→// ---------------------------------------------------------------------------
+   101→// Sub-tab definitions
+   102→// ---------------------------------------------------------------------------
+   103→const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: React.ElementType }> = [
+   104→  { id: 'profile', label: 'Profile', icon: User },
+   105→  { id: 'ai-providers', label: 'AI Providers', icon: Plug },
+   106→  { id: 'appearance', label: 'Appearance', icon: Palette },
+   107→  { id: 'notifications', label: 'Notifications', icon: Bell },
+   108→  { id: 'team', label: 'Team', icon: Users },
+   109→  { id: 'security', label: 'Security', icon: Shield },
+   110→];
+   111→
+   112→// ---------------------------------------------------------------------------
+   113→// Main Component
+   114→// ---------------------------------------------------------------------------
+   115→export function SettingsView() {
+   116→  const { user, setUser, workspace, setView, setWorkspace, memberRole } = useAppStore();
+   117→  const { theme, setTheme } = useTheme();
+   118→
+   119→  // Tab state
+   120→  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
+   121→
+   122→  // Profile state
+   123→  const [name, setName] = useState(user?.name || '');
+   124→  const [saving, setSaving] = useState(false);
+   125→  const [autoSave, setAutoSave] = useState(true);
+   126→  const [language, setLanguage] = useState('en');
+   127→
+   128→  // Notification state
+   129→  const [emailNotifs, setEmailNotifs] = useState(true);
+   130→  const [pushNotifs, setPushNotifs] = useState(false);
+   131→  const [weeklyDigest, setWeeklyDigest] = useState(false);
+   132→  const [marketingEmails, setMarketingEmails] = useState(false);
+   133→
+   134→  // Security state
+   135→  const [deleting, setDeleting] = useState(false);
+   136→  const [exporting, setExporting] = useState(false);
+   137→  const [resetting, setResetting] = useState(false);
+   138→
+   139→  // Team state
+   140→  const [members, setMembers] = useState<TeamMember[]>([]);
+   141→  const [invites, setInvites] = useState<PendingInvite[]>([]);
+   142→  const [membersLoading, setMembersLoading] = useState(true);
+   143→  const [inviteEmail, setInviteEmail] = useState('');
+   144→  const [inviteRole, setInviteRole] = useState('member');
+   145→  const [inviting, setInviting] = useState(false);
+   146→  const [removingMember, setRemovingMember] = useState<string | null>(null);
+   147→  const [revokingInvite, setRevokingInvite] = useState<string | null>(null);
+   148→
+   149→  // AI Provider state
+   150→  const [providers, setProviders] = useState<AiProviderRecord[]>([]);
+   151→  const [providersLoading, setProvidersLoading] = useState(true);
+   152→  const [showAddProvider, setShowAddProvider] = useState(false);
+   153→  const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
+   154→  // New provider form
+   155→  const [newProviderName, setNewProviderName] = useState('');
+   156→  const [newProviderType, setNewProviderType] = useState('openai');
+   157→  const [newApiKey, setNewApiKey] = useState('');
+   158→  const [newBaseUrl, setNewBaseUrl] = useState('');
+   159→  const [newSelectedModel, setNewSelectedModel] = useState('');
+   160→  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+   161→  const [testingConnection, setTestingConnection] = useState(false);
+   162→  const [testResult, setTestResult] = useState<{ success: boolean; message: string; latency?: number } | null>(null);
+   163→  const [savingProvider, setSavingProvider] = useState(false);
+   164→  const [showApiKey, setShowApiKey] = useState(false);
+   165→
+   166→  const canManageTeam = memberRole === 'owner' || memberRole === 'admin' || memberRole === 'manager';
+   167→  const canRevoke = memberRole === 'owner' || memberRole === 'admin';
+   168→
+   169→  // Profile completion
+   170→  const profileCompletion = (() => {
+   171→    let score = 0;
+   172→    if (name.trim()) score += 25;
+   173→    if (user?.email) score += 25;
+   174→    if (user?.image) score += 25;
+   175→    if (workspace?.name) score += 25;
+   176→    return score;
+   177→  })();
+   178→  const MAX_NAME_LENGTH = 50;
+   179→  const nameCharCount = name.length;
+   180→  const nameOverLimit = nameCharCount > MAX_NAME_LENGTH;
+   181→
+   182→  // ------------------------------------------------------------------------
+   183→  // Data fetching
+   184→  // ------------------------------------------------------------------------
+   185→  const fetchTeamData = useCallback(() => {
+   186→    setMembersLoading(true);
+   187→    Promise.all([
+   188→      fetch('/api/workspaces/members', { headers: authHeaders() }).then((r) => r.ok ? r.json() : []).catch(() => []),
+   189→      fetch('/api/workspaces/invites', { headers: authHeaders() }).then((r) => r.ok ? r.json() : { invites: [] }).catch(() => ({ invites: [] })),
+   190→    ]).then(([membersData, invitesData]) => {
+   191→      setMembers(membersData?.members || []);
+   192→      setInvites(invitesData?.invites || []);
+   193→      setMembersLoading(false);
+   194→    });
+   195→  }, []);
+   196→
+   197→  const fetchProviders = useCallback(() => {
+   198→    setProvidersLoading(true);
+   199→    fetch('/api/settings/ai-providers', { headers: authHeaders() })
+   200→      .then((r) => r.json())
+   201→      .then((data) => {
+   202→        setProviders(data.providers || []);
+   203→        setProvidersLoading(false);
+   204→      })
+   205→      .catch(() => {
+   206→        setProviders([]);
+   207→        setProvidersLoading(false);
+   208→      });
+   209→  }, []);
+   210→
+   211→  useEffect(() => { fetchTeamData(); }, [fetchTeamData]);
+   212→  useEffect(() => { fetchProviders(); }, [fetchProviders]);
+   213→
+   214→  // When provider type changes, auto-fill base URL
+   215→  useEffect(() => {
+   216→    const opt = PROVIDER_OPTIONS.find((p) => p.value === newProviderType);
+   217→    if (opt) setNewBaseUrl(opt.defaultUrl);
+   218→    setFetchedModels([]);
+   219→    setTestResult(null);
+   220→  }, [newProviderType]);
+   221→
+   222→  // ------------------------------------------------------------------------
+   223→  // Handlers
+   224→  // ------------------------------------------------------------------------
+   225→  const save = useCallback(async () => {
+   226→    if (nameOverLimit) { toast.error('Display name exceeds 50 characters'); return; }
+   227→    setSaving(true);
+   228→    try {
+   229→      const res = await fetch('/api/settings', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ name }) });
+   230→      if (res.ok) {
+   231→        const updated = await res.json();
+   232→        setUser({ ...user!, name: updated.name });
+   233→        toast.success('Profile updated!');
+   234→      }
+   235→    } catch { toast.error('Failed to save'); } finally { setSaving(false); }
+   236→  }, [name, nameOverLimit, user, setUser]);
+   237→
+   238→  useEffect(() => {
+   239→    if (autoSave && user && name !== user.name && name.length > 0 && name.length <= MAX_NAME_LENGTH) {
+   240→      const timer = setTimeout(() => save(), 1500);
+   241→      return () => clearTimeout(timer);
+   242→    }
+   243→  }, [name, autoSave, user, save]);
+   244→
+   245→  const handleExportData = async () => {
+   246→    setExporting(true);
+   247→    try {
+   248→      const res = await fetch('/api/user/export', { headers: authHeaders() });
+   249→      if (res.ok) {
+   250→        const data = await res.json();
+   251→        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+   252→        const url = URL.createObjectURL(blob);
+   253→        const a = document.createElement('a'); a.href = url; a.download = 'bh-data-export.json';
+   254→        document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+   255→        toast.success('Data exported successfully!');
+   256→      } else { toast.error('Failed to export data'); }
+   257→    } catch { toast.error('Failed to export data'); } finally { setExporting(false); }
+   258→  };
+   259→
+   260→  const handleDeleteAccount = async () => {
+   261→    setDeleting(true);
+   262→    try {
+   263→      const res = await fetch('/api/user/delete', { method: 'DELETE', headers: authHeaders() });
+   264→      if (res.ok) { localStorage.removeItem('bh_token'); setUser(null); setWorkspace(null); setView('auth'); toast.success('Account deleted'); }
+   265→      else { toast.error('Failed to delete account'); }
+   266→    } catch { toast.error('Failed to delete account'); } finally { setDeleting(false); }
+   267→  };
+   268→
+   269→  const handleInvite = async () => {
+   270→    if (!inviteEmail.trim()) { toast.error('Please enter an email address'); return; }
+   271→    setInviting(true);
+   272→    try {
+   273→      const res = await fetch('/api/workspaces/invites', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ email: inviteEmail, role: inviteRole }) });
+   274→      const data = await res.json();
+   275→      if (!res.ok) { toast.error(data.error || 'Failed to send invite'); return; }
+   276→      toast.success(`Invitation sent to ${inviteEmail}`); setInviteEmail(''); setInviteRole('member'); fetchTeamData();
+   277→    } catch { toast.error('Failed to send invite'); } finally { setInviting(false); }
+   278→  };
+   279→
+   280→  const handleRemoveMember = async (memberId: string, memberName: string) => {
+   281→    setRemovingMember(memberId);
+   282→    try {
+   283→      const res = await fetch(`/api/workspaces/members/${memberId}`, { method: 'DELETE', headers: authHeaders() });
+   284→      const data = await res.json();
+   285→      if (!res.ok) { toast.error(data.error || 'Failed to remove member'); return; }
+   286→      toast.success(`${memberName} has been removed`); fetchTeamData();
+   287→    } catch { toast.error('Failed to remove member'); } finally { setRemovingMember(null); }
+   288→  };
+   289→
+   290→  const handleRevokeInvite = async (inviteId: string, email: string) => {
+   291→    setRevokingInvite(inviteId);
+   292→    try {
+   293→      const res = await fetch('/api/workspaces/invites', { method: 'DELETE', headers: authHeaders(), body: JSON.stringify({ inviteId }) });
+   294→      const data = await res.json();
+   295→      if (!res.ok) { toast.error(data.error || 'Failed to revoke invite'); return; }
+   296→      toast.success(`Invitation to ${email} has been revoked`); fetchTeamData();
+   297→    } catch { toast.error('Failed to revoke invite'); } finally { setRevokingInvite(null); }
+   298→  };
+   299→
+   300→  // AI Provider handlers
+   301→  const handleTestConnection = async () => {
+   302→    if (!newApiKey.trim()) { toast.error('Please enter an API key'); return; }
+   303→    setTestingConnection(true);
+   304→    setTestResult(null);
+   305→    setFetchedModels([]);
+   306→    try {
+   307→      const res = await fetch('/api/settings/ai-providers/test', {
+   308→        method: 'POST',
+   309→        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   310→        body: JSON.stringify({ provider: newProviderType, apiKey: newApiKey, baseUrl: newBaseUrl }),
+   311→      });
+   312→      const data = await res.json();
+   313→      if (data.success) {
+   314→        setTestResult({ success: true, message: `Connected! Found ${data.models.length} models`, latency: data.latency });
+   315→        setFetchedModels(data.models || []);
+   316→        if (data.models?.length > 0 && !newSelectedModel) {
+   317→          setNewSelectedModel(data.models[0]);
+   318→        }
+   319→      } else {
+   320→        setTestResult({ success: false, message: data.error || 'Connection failed' });
+   321→      }
+   322→    } catch {
+   323→      setTestResult({ success: false, message: 'Network error — could not reach the provider' });
+   324→    } finally { setTestingConnection(false); }
+   325→  };
+   326→
+   327→  const handleSaveProvider = async () => {
+   328→    if (!newProviderName.trim()) { toast.error('Please enter a provider name'); return; }
+   329→    if (!newApiKey.trim()) { toast.error('Please enter an API key'); return; }
+   330→    setSavingProvider(true);
+   331→    try {
+   332→      const body: Record<string, string> = {
+   333→        name: newProviderName,
+   334→        provider: newProviderType,
+   335→        apiKey: newApiKey,
+   336→        baseUrl: newBaseUrl,
+   337→        selectedModel: newSelectedModel,
+   338→      };
+   339→      const res = await fetch('/api/settings/ai-providers', {
+   340→        method: 'POST',
+   341→        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   342→        body: JSON.stringify(body),
+   343→      });
+   344→      const data = await res.json();
+   345→      if (!res.ok) { toast.error(data.error || 'Failed to save provider'); return; }
+   346→      toast.success('Provider saved!');
+   347→      resetProviderForm();
+   348→      fetchProviders();
+   349→    } catch { toast.error('Failed to save provider'); } finally { setSavingProvider(false); }
+   350→  };
+   351→
+   352→  const handleSetProvider = async (providerId: string) => {
+   353→    try {
+   354→      await fetch('/api/settings/ai-providers', {
+   355→        method: 'PUT',
+   356→        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   357→        body: JSON.stringify({ id: providerId, isActive: true }),
+   358→      });
+   359→      setProviders((prev) => prev.map((p) => ({ ...p, isActive: p.id === providerId })));
+   360→      toast.success('Active provider updated');
+   361→    } catch { toast.error('Failed to update provider'); }
+   362→  };
+   363→
+   364→  const handleDeleteProvider = async (providerId: string, providerName: string) => {
+   365→    try {
+   366→      const res = await fetch('/api/settings/ai-providers', {
+   367→        method: 'DELETE',
+   368→        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   369→        body: JSON.stringify({ id: providerId }),
+   370→      });
+   371→      if (!res.ok) { toast.error('Failed to delete provider'); return; }
+   372→      toast.success(`${providerName} deleted`);
+   373→      fetchProviders();
+   374→    } catch { toast.error('Failed to delete provider'); }
+   375→  };
+   376→
+   377→  const resetProviderForm = () => {
+   378→    setNewProviderName('');
+   379→    setNewProviderType('openai');
+   380→    setNewApiKey('');
+   381→    setNewBaseUrl(PROVIDER_OPTIONS[0].defaultUrl);
+   382→    setNewSelectedModel('');
+   383→    setFetchedModels([]);
+   384→    setTestResult(null);
+   385→    setShowAddProvider(false);
+   386→  };
+   387→
+   388→  // ------------------------------------------------------------------------
+   389→  // Tab content renderers
+   390→  // ------------------------------------------------------------------------
+   391→  const renderProfileTab = () => (
+   392→    <div className="space-y-6">
+   393→      {/* Profile Completion */}
+   394→      <Card className="border-border/50">
+   395→        <CardHeader className="pb-4">
+   396→          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+   397→            <User className="w-4 h-4 text-bh" />Profile
+   398→          </CardTitle>
+   399→          <CardDescription className="text-xs">Manage your account information</CardDescription>
+   400→        </CardHeader>
+   401→        <CardContent className="space-y-5">
+   402→          <div className="flex items-center gap-4">
+   403→            <div className="relative w-16 h-16 shrink-0">
+   404→              <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+   405→                <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/30" />
+   406→                <circle cx="32" cy="32" r="28" fill="none" strokeWidth="4" strokeLinecap="round" stroke="var(--bh)" strokeDasharray={`${2 * Math.PI * 28}`} strokeDashoffset={`${2 * Math.PI * 28 * (1 - profileCompletion / 100)}`} className="transition-all duration-500" />
+   407→              </svg>
+   408→              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
+   409→            </div>
+   410→            <div>
+   411→              <p className="text-sm font-medium">Profile Completion</p>
+   412→              <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
+   413→            </div>
+   414→          </div>
+   415→          <Separator />
+   416→          <div className="flex items-center gap-4">
+   417→            <button onClick={() => toast.info('Avatar upload coming soon!')} className="relative group cursor-pointer" aria-label="Change avatar">
+   418→              <Avatar className="w-16 h-16"><AvatarFallback className="text-lg bg-bh/10 text-bh font-medium">{user?.name?.slice(0, 2)?.toUpperCase() || 'U'}</AvatarFallback></Avatar>
+   419→              <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"><Camera className="w-5 h-5 text-white" /></div>
+   420→            </button>
+   421→            <div className="flex-1">
+   422→              <p className="font-medium">{user?.name}</p>
+   423→              <p className="text-sm text-muted-foreground">{user?.email}</p>
+   424→              <Badge variant="outline" className="text-[10px] mt-1 capitalize">{user?.role || 'member'}</Badge>
+   425→            </div>
+   426→          </div>
+   427→          <Separator />
+   428→          <div className="space-y-2">
+   429→            <div className="flex items-center justify-between">
+   430→              <Label htmlFor="displayName">Display Name</Label>
+   431→              <span className={`text-[11px] ${nameOverLimit ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>{nameCharCount}/{MAX_NAME_LENGTH}</span>
+   432→            </div>
+   433→            <Input id="displayName" value={name} onChange={(e) => { if (e.target.value.length <= MAX_NAME_LENGTH) setName(e.target.value); }} maxLength={MAX_NAME_LENGTH} className={nameOverLimit ? 'border-destructive focus-visible:ring-destructive' : ''} />
+   434→          </div>
+   435→          <div className="space-y-2">
+   436→            <Label>Email</Label>
+   437→            <Input value={user?.email || ''} disabled />
+   438→          </div>
+   439→          <div className="space-y-2">
+   440→            <Label className="flex items-center gap-1.5"><Languages className="w-3.5 h-3.5" />Language</Label>
+   441→            <Select value={language} onValueChange={setLanguage}>
+   442→              <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+   443→              <SelectContent>{LANGUAGES.map((lang) => (<SelectItem key={lang.value} value={lang.value}>{lang.label}</SelectItem>))}</SelectContent>
+   444→            </Select>
+   445→          </div>
+   446→          <div className="flex items-center justify-between py-1">
+   447→            <div><p className="text-sm font-medium">Auto-save</p><p className="text-xs text-muted-foreground">Automatically save changes as you type</p></div>
+   448→            <Switch checked={autoSave} onCheckedChange={setAutoSave} />
+   449→          </div>
+   450→          {!autoSave && <Button onClick={save} disabled={saving || nameOverLimit} className="bg-bh hover:bg-bh/90 text-bh-foreground">{saving ? 'Saving...' : 'Save Changes'}</Button>}
+   451→          {autoSave && <p className="text-xs text-muted-foreground flex items-center gap-1"><Save className="w-3 h-3" />Changes are saved automatically</p>}
+   452→        </CardContent>
+   453→      </Card>
+   454→
+   455→      {/* Workspace Info */}
+   456→      <Card className="border-border/50">
+   457→        <CardHeader className="pb-4">
+   458→          <CardTitle className="text-sm font-semibold flex items-center gap-2"><Shield className="w-4 h-4 text-bh" />Workspace</CardTitle>
+   459→        </CardHeader>
+   460→        <CardContent className="space-y-3">
+   461→          <div className="flex justify-between"><span className="text-sm">Workspace</span><span className="text-sm text-muted-foreground">{workspace?.name}</span></div>
+   462→          <div className="flex justify-between"><span className="text-sm">Plan</span><Badge variant="outline" className="capitalize">{workspace?.plan || 'free'}</Badge></div>
+   463→          <div className="flex justify-between"><span className="text-sm">Member since</span><span className="text-sm text-muted-foreground">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</span></div>
+   464→        </CardContent>
+   465→      </Card>
+   466→
+   467→      {/* Connected Accounts */}
+   468→      <Card className="border-border/50">
+   469→        <CardHeader className="pb-4">
+   470→          <CardTitle className="text-sm font-semibold flex items-center gap-2"><Link2 className="w-4 h-4 text-bh" />Connected Accounts</CardTitle>
+   471→          <CardDescription className="text-xs">Manage your third-party integrations</CardDescription>
+   472→        </CardHeader>
+   473→        <CardContent className="space-y-4">
+   474→          {['Google', 'GitHub', 'Slack'].map((account) => (
+   475→            <div key={account} className="flex items-center justify-between">
+   476→              <span className="text-sm font-medium">{account}</span>
+   477→              <Button variant="outline" size="sm" className="text-xs" onClick={() => toast.info('Coming soon!')}>Connect</Button>
+   478→            </div>
+   479→          ))}
+   480→        </CardContent>
+   481→      </Card>
+   482→    </div>
+   483→  );
+   484→
+   485→  const renderAiProvidersTab = () => {
+   486→    const activeProvider = providers.find((p) => p.isActive);
+   487→    return (
+   488→      <div className="space-y-6">
+   489→        {/* Active Provider Indicator */}
+   490→        {activeProvider && (
+   491→          <div className="flex items-center gap-3 p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
+   492→            <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+   493→              <Zap className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+   494→            </div>
+   495→            <div className="flex-1 min-w-0">
+   496→              <p className="text-sm font-medium">Active: {activeProvider.name}</p>
+   497→              <p className="text-xs text-muted-foreground truncate">{activeProvider.provider} · {activeProvider.selectedModel || 'No model selected'} · {activeProvider.baseUrl}</p>
+   498→            </div>
+   499→            <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-0 text-[10px]">Active</Badge>
+   500→          </div>
+   501→        )}
+   502→
+   503→        {/* Provider List */}
+   504→        <Card className="border-border/50">
+   505→          <CardHeader className="pb-4">
+   506→            <div className="flex items-center justify-between">
+   507→              <div>
+   508→                <CardTitle className="text-sm font-semibold flex items-center gap-2"><Plug className="w-4 h-4 text-bh" />Configured Providers</CardTitle>
+   509→                <CardDescription className="text-xs mt-1">Manage your AI provider connections</CardDescription>
+   510→              </div>
+   511→              <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground h-8 text-xs gap-1.5" onClick={() => { resetProviderForm(); setShowAddProvider(true); }}>
+   512→                <Plus className="w-3.5 h-3.5" />Add Provider
+   513→              </Button>
+   514→            </div>
+   515→          </CardHeader>
+   516→          <CardContent>
+   517→            {providersLoading ? (
+   518→              <div className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center"><Loader2 className="w-4 h-4 animate-spin" />Loading providers...</div>
+   519→            ) : providers.length === 0 && !showAddProvider ? (
+   520→              <div className="text-center py-10">
+   521→                <div className="w-12 h-12 rounded-xl bg-muted/50 flex items-center justify-center mx-auto mb-3"><Plug className="w-6 h-6 text-muted-foreground" /></div>
+   522→                <p className="text-sm font-medium mb-1">No providers configured</p>
+   523→                <p className="text-xs text-muted-foreground mb-4">Add an AI provider to start using custom models</p>
+   524→                <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground h-8 text-xs" onClick={() => setShowAddProvider(true)}><Plus className="w-3.5 h-3.5 mr-1.5" />Add Your First Provider</Button>
+   525→              </div>
+   526→            ) : (
+   527→              <div className="space-y-3">
+   528→                {providers.map((prov) => {
+   529→                  const provOpt = PROVIDER_OPTIONS.find((o) => o.value === prov.provider);
+   530→                  return (
+   531→                    <div key={prov.id} className={`flex items-center gap-4 p-4 rounded-xl border transition-colors ${prov.isActive ? 'border-emerald-500/30 bg-emerald-500/[0.03]' : 'border-border/50 hover:bg-muted/30'}`}>
+   532→                      <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${provOpt?.color}15` }}>
+   533→                        <Globe className="w-5 h-5" style={{ color: provOpt?.color || '#64748b' }} />
+   534→                      </div>
+   535→                      <div className="flex-1 min-w-0">
+   536→                        <div className="flex items-center gap-2">
+   537→                          <p className="text-sm font-medium truncate">{prov.name}</p>
+   538→                          {prov.isActive && <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-0 text-[9px] px-1.5 py-0 h-4">Active</Badge>}
+   539→                        </div>
+   540→                        <p className="text-xs text-muted-foreground truncate mt-0.5">{provOpt?.label || prov.provider} · {prov.selectedModel || 'No model'} · {prov.apiKey}</p>
+   541→                      </div>
+   542→                      <div className="flex items-center gap-1.5 shrink-0">
+   543→                        {!prov.isActive && (
+   544→                          <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground hover:text-foreground" onClick={() => handleSetProvider(prov.id)}>
+   545→                            <CheckCircle2 className="w-3.5 h-3.5 mr-1" />Set Active
+   546→                          </Button>
+   547→                        )}
+   548→                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteProvider(prov.id, prov.name)}>
+   549→                          <TrashIcon className="w-3.5 h-3.5" />
+   550→                        </Button>
+   551→                      </div>
+   552→                    </div>
+   553→                  );
+   554→                })}
+   555→              </div>
+   556→            )}
+   557→          </CardContent>
+   558→        </Card>
+   559→
+   560→        {/* Add / Edit Provider Form */}
+   561→        <AnimatePresence>
+   562→          {showAddProvider && (
+   563→            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
+   564→              <Card className="border-bh/20 bg-bh/[0.02]">
+   565→                <CardHeader className="pb-4">
+   566→                  <div className="flex items-center justify-between">
+   567→                    <div>
+   568→                      <CardTitle className="text-sm font-semibold flex items-center gap-2"><Plus className="w-4 h-4 text-bh" />Add New Provider</CardTitle>
+   569→                      <CardDescription className="text-xs mt-1">Configure your AI provider connection</CardDescription>
+   570→                    </div>
+   571→                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={resetProviderForm}><X className="w-4 h-4" /></Button>
+   572→                  </div>
+   573→                </CardHeader>
+   574→                <CardContent className="space-y-5">
+   575→                  {/* Step 1: Provider Name & Type */}
+   576→                  <div className="space-y-4">
+   577→                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">1. Provider Details</p>
+   578→                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   579→                      <div className="space-y-2">
+   580→                        <Label htmlFor="providerName">Display Name</Label>
+   581→                        <Input id="providerName" placeholder="e.g. My OpenAI" value={newProviderName} onChange={(e) => setNewProviderName(e.target.value)} />
+   582→                      </div>
+   583→                      <div className="space-y-2">
+   584→                        <Label htmlFor="providerType">Provider</Label>
+   585→                        <Select value={newProviderType} onValueChange={setNewProviderType}>
+   586→                          <SelectTrigger id="providerType"><SelectValue /></SelectTrigger>
+   587→                          <SelectContent>
+   588→                            {PROVIDER_OPTIONS.map((opt) => (
+   589→                              <SelectItem key={opt.value} value={opt.value}>
+   590→                                <span className="flex items-center gap-2">
+   591→                                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: opt.color }} />
+   592→                                  {opt.label}
+   593→                                </span>
+   594→                              </SelectItem>
+   595→                            ))}
+   596→                          </SelectContent>
+   597→                        </Select>
+   598→                      </div>
+   599→                    </div>
+   600→                  </div>
+   601→
+   602→                  <Separator />
+   603→
+   604→                  {/* Step 2: API Key & Base URL */}
+   605→                  <div className="space-y-4">
+   606→                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">2. Credentials</p>
+   607→                    <div className="space-y-2">
+   608→                      <Label htmlFor="apiKey">API Key</Label>
+   609→                      <div className="relative">
+   610→                        <Input id="apiKey" type={showApiKey ? 'text' : 'password'} placeholder="sk-..." value={newApiKey} onChange={(e) => setNewApiKey(e.target.value)} className="pr-10" />
+   611→                        <button type="button" onClick={() => setShowApiKey(!showApiKey)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
+   612→                          {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+   613→                        </button>
+   614→                      </div>
+   615→                    </div>
+   616→                    <div className="space-y-2">
+   617→                      <Label htmlFor="baseUrl">Base URL</Label>
+   618→                      <Input id="baseUrl" placeholder="https://api.openai.com/v1" value={newBaseUrl} onChange={(e) => setNewBaseUrl(e.target.value)} />
+   619→                      <p className="text-[11px] text-muted-foreground">Leave default for standard endpoints, or enter a custom URL for self-hosted/proxy setups</p>
+   620→                    </div>
+   621→                  </div>
+   622→
+   623→                  <Separator />
+   624→
+   625→                  {/* Step 3: Test Connection */}
+   626→                  <div className="space-y-4">
+   627→                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">3. Test Connection</p>
+   628→                    <div className="flex items-center gap-3">
+   629→                      <Button variant="outline" size="sm" className="h-9 text-xs gap-2" onClick={handleTestConnection} disabled={testingConnection || !newApiKey.trim()}>
+   630→                        {testingConnection ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+   631→                        {testingConnection ? 'Testing...' : 'Test Connection'}
+   632→                      </Button>
+   633→                      {testResult && (
+   634→                        <div className={`flex items-center gap-1.5 text-xs ${testResult.success ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
+   635→                          {testResult.success ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
+   636→                          <span>{testResult.message}</span>
+   637→                          {testResult.latency && <span className="text-muted-foreground">({testResult.latency}ms)</span>}
+   638→                        </div>
+   639→                      )}
+   640→                    </div>
+   641→                    {testResult && !testResult.success && (
+   642→                      <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/5 border border-destructive/20">
+   643→                        <Info className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
+   644→                        <p className="text-xs text-muted-foreground">Check your API key and base URL. For Ollama, make sure the server is running locally.</p>
+   645→                      </div>
+   646→                    )}
+   647→                  </div>
+   648→
+   649→                  <Separator />
+   650→
+   651→                  {/* Step 4: Select Model */}
+   652→                  <div className="space-y-4">
+   653→                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">4. Select Model</p>
+   654→                    {fetchedModels.length > 0 ? (
+   655→                      <div className="space-y-2">
+   656→                        <Select value={newSelectedModel} onValueChange={setNewSelectedModel}>
+   657→                          <SelectTrigger className="w-full"><SelectValue placeholder="Choose a model..." /></SelectTrigger>
+   658→                          <SelectContent className="max-h-64">
+   659→                            {fetchedModels.map((model) => (
+   660→                              <SelectItem key={model} value={model}>
+   661→                                <span className="font-mono text-xs">{model}</span>
+   662→                              </SelectItem>
+   663→                            ))}
+   664→                          </SelectContent>
+   665→                        </Select>
+   666→                        <p className="text-[11px] text-muted-foreground">{fetchedModels.length} models available from this provider</p>
+   667→                      </div>
+   668→                    ) : (
+   669→                      <div className="flex items-center gap-2 p-4 rounded-lg bg-muted/30 border border-dashed border-border">
+   670→                        <Info className="w-4 h-4 text-muted-foreground shrink-0" />
+   671→                        <p className="text-xs text-muted-foreground">Test the connection first to fetch available models</p>
+   672→                      </div>
+   673→                    )}
+   674→                  </div>
+   675→
+   676→                  <Separator />
+   677→
+   678→                  {/* Save */}
+   679→                  <div className="flex items-center justify-end gap-3 pt-1">
+   680→                    <Button variant="outline" size="sm" onClick={resetProviderForm}>Cancel</Button>
+   681→                    <Button size="sm" className="bg-bh hover:bg-bh/90 text-bh-foreground gap-1.5" onClick={handleSaveProvider} disabled={savingProvider || !newProviderName.trim() || !newApiKey.trim()}>
+   682→                      {savingProvider ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+   683→                      {savingProvider ? 'Saving...' : 'Save Provider'}
+   684→                    </Button>
+   685→                  </div>
+   686→                </CardContent>
+   687→              </Card>
+   688→            </motion.div>
+   689→          )}
+   690→        </AnimatePresence>
+   691→
+   692→        {/* Help */}
+   693→        <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/30 text-xs text-muted-foreground">
+   694→          <Info className="w-4 h-4 shrink-0" />
+   695→          <p>The active provider is used for AI Chat, AI Employees, Research, and all AI-powered features. You can switch between providers anytime.</p>
+   696→        </div>
+   697→      </div>
+   698→    );
+   699→  };
+   700→
+   701→  const renderAppearanceTab = () => (
+   702→    <div className="space-y-6">
+   703→      <Card className="border-border/50">
+   704→        <CardHeader className="pb-4">
+   705→          <CardTitle className="text-sm font-semibold flex items-center gap-2"><Palette className="w-4 h-4 text-bh" />Theme</CardTitle>
+   706→          <CardDescription className="text-xs">Customize the look and feel</CardDescription>
+   707→        </CardHeader>
+   708→        <CardContent className="space-y-4">
+   709→          <div className="space-y-2">
+   710→            <Label>Color Mode</Label>
+   711→            <div className="grid grid-cols-3 gap-3">
+   712→              {(['light', 'dark', 'system'] as const).map((t) => (
+   713→                <button key={t} onClick={() => setTheme(t)} className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all cursor-pointer ${theme === t ? 'border-bh bg-bh/5' : 'border-border/50 hover:border-border'}`}>
+   714→                  <div className={`w-10 h-10 rounded-lg border ${t === 'light' ? 'bg-white border-gray-200' : t === 'dark' ? 'bg-gray-900 border-gray-700' : 'bg-gradient-to-br from-white to-gray-900 border-gray-400'}`}>
+   715→                    <div className="w-full h-full rounded-lg flex items-center justify-center">{t === 'light' ? <Sun className="w-4 h-4 text-amber-500" /> : t === 'dark' ? <Moon className="w-4 h-4 text-blue-400" /> : <div className="w-4 h-4 rounded-full bg-gradient-to-br from-amber-400 to-blue-400" />}</div>
+   716→                  </div>
+   717→                  <span className="text-xs font-medium capitalize">{t}</span>
+   718→                  {theme === t && <CheckCircle2 className="w-3.5 h-3.5 text-bh" />}
+   719→                </button>
+   720→              ))}
+   721→            </div>
+   722→          </div>
+   723→        </CardContent>
+   724→      </Card>
+   725→      <Card className="border-border/50">
+   726→        <CardHeader className="pb-4">
+   727→          <CardTitle className="text-sm font-semibold flex items-center gap-2"><Keyboard className="w-4 h-4 text-bh" />Keyboard Shortcuts</CardTitle>
+   728→          <CardDescription className="text-xs">Quick actions to navigate faster</CardDescription>
+   729→        </CardHeader>
+   730→        <CardContent>
+   731→          <div className="space-y-1">
+   732→            {KEYBOARD_SHORTCUTS.map((s) => (
+   733→              <div key={s.keys} className="flex items-center justify-between py-2.5">
+   734→                <span className="text-sm text-muted-foreground">{s.description}</span>
+   735→                <kbd className="inline-flex items-center px-2.5 py-1 rounded-md border border-border bg-muted/50 text-[11px] font-mono font-medium text-foreground">{s.keys}</kbd>
+   736→              </div>
+   737→            ))}
+   738→          </div>
+   739→        </CardContent>
+   740→      </Card>
+   741→    </div>
+   742→  );
+   743→
+   744→  const renderNotificationsTab = () => (
+   745→    <Card className="border-border/50">
+   746→      <CardHeader className="pb-4">
+   747→        <CardTitle className="text-sm font-semibold flex items-center gap-2"><Bell className="w-4 h-4 text-bh" />Notification Preferences</CardTitle>
+   748→        <CardDescription className="text-xs">Choose how you want to be notified</CardDescription>
+   749→      </CardHeader>
+   750→      <CardContent className="space-y-5">
+   751→        {[
+   752→          { label: 'Email Notifications', desc: 'Receive important updates via email', value: emailNotifs, setter: setEmailNotifs },
+   753→          { label: 'Push Notifications', desc: 'Get real-time browser notifications', value: pushNotifs, setter: setPushNotifs },
+   754→          { label: 'Weekly Digest', desc: 'Receive a weekly summary of your activity', value: weeklyDigest, setter: setWeeklyDigest },
+   755→          { label: 'Marketing Emails', desc: 'Stay updated on new features and offers', value: marketingEmails, setter: setMarketingEmails },
+   756→        ].map((item) => (
+   757→          <div key={item.label} className="flex items-center justify-between py-1">
+   758→            <div><p className="text-sm font-medium">{item.label}</p><p className="text-xs text-muted-foreground">{item.desc}</p></div>
+   759→            <Switch checked={item.value} onCheckedChange={item.setter} />
+   760→          </div>
+   761→        ))}
+   762→      </CardContent>
+   763→    </Card>
+   764→  );
+   765→
+   766→  const renderTeamTab = () => (
+   767→    <Card className="border-border/50">
+   768→      <CardHeader className="pb-4">
+   769→        <CardTitle className="text-sm font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-bh" />Team</CardTitle>
+   770→        <CardDescription className="text-xs">Manage workspace members and invitations</CardDescription>
+   771→      </CardHeader>
+   772→      <CardContent className="space-y-6">
+   773→        {canManageTeam && (
+   774→          <div className="space-y-3">
+   775→            <p className="text-sm font-medium">Invite a Member</p>
+   776→            <div className="flex flex-col sm:flex-row gap-2">
+   777→              <Input type="email" placeholder="email@example.com" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleInvite()} className="flex-1" />
+   778→              <Select value={inviteRole} onValueChange={setInviteRole}>
+   779→                <SelectTrigger className="w-full sm:w-36"><SelectValue /></SelectTrigger>
+   780→                <SelectContent>
+   781→                  <SelectItem value="member">Member</SelectItem>
+   782→                  <SelectItem value="guest">Guest</SelectItem>
+   783→                  {(memberRole === 'owner' || memberRole === 'admin') && <SelectItem value="manager">Manager</SelectItem>}
+   784→                </SelectContent>
+   785→              </Select>
+   786→              <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()} className="bg-bh hover:bg-bh/90 text-bh-foreground whitespace-nowrap" size="sm">
+   787→                {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4 mr-1.5" />}{inviting ? 'Sending...' : 'Send Invite'}
+   788→              </Button>
+   789→            </div>
+   790→          </div>
+   791→        )}
+   792→        <Separator />
+   793→        <div className="space-y-3">
+   794→          <p className="text-sm font-medium">Current Members ({members.length})</p>
+   795→          {membersLoading ? (
+   796→            <div className="flex items-center gap-2 text-sm text-muted-foreground py-4 justify-center"><Loader2 className="w-4 h-4 animate-spin" />Loading...</div>
+   797→          ) : members.length === 0 ? (
+   798→            <p className="text-sm text-muted-foreground py-2">No members found</p>
+   799→          ) : (
+   800→            <div className="space-y-2 max-h-72 overflow-y-auto">
+   801→              {members.map((m) => {
+   802→                const isSelf = m.user.id === user?.id;
+   803→                const canRemove = (canRevoke || canManageTeam) && !isSelf && m.role !== 'owner';
+   804→                return (
+   805→                  <div key={m.id} className="flex items-center gap-3 py-2.5 px-3 rounded-lg hover:bg-muted/50 transition-colors">
+   806→                    <Avatar className="w-8 h-8"><AvatarFallback className="text-xs bg-bh/10 text-bh font-medium">{(m.user.name || m.user.email).slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+   807→                    <div className="flex-1 min-w-0">
+   808→                      <p className="text-sm font-medium truncate">{m.user.name || 'Unnamed User'}{isSelf && <span className="text-muted-foreground font-normal"> (you)</span>}</p>
+   809→                      <p className="text-xs text-muted-foreground truncate">{m.user.email}</p>
+   810→                    </div>
+   811→                    <Badge variant="outline" className="text-[10px] capitalize shrink-0">{m.role}</Badge>
+   812→                    {canRemove && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive h-7 w-7 p-0 shrink-0" onClick={() => handleRemoveMember(m.id, m.user.name || m.user.email)} disabled={removingMember === m.id}>{removingMember === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}</Button>}
+   813→                  </div>
+   814→                );
+   815→              })}
+   816→            </div>
+   817→          )}
+   818→        </div>
+   819→        {canManageTeam && (
+   820→          <>
+   821→            <Separator />
+   822→            <div className="space-y-3">
+   823→              <p className="text-sm font-medium">Pending Invitations ({invites.length})</p>
+   824→              {invites.length === 0 ? <p className="text-sm text-muted-foreground py-2">No pending invitations</p> : (
+   825→                <div className="space-y-2 max-h-48 overflow-y-auto">
+   826→                  {invites.map((inv) => (
+   827→                    <div key={inv.id} className="flex items-center gap-3 py-2.5 px-3 rounded-lg hover:bg-muted/50 transition-colors">
+   828→                      <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0"><Mail className="w-4 h-4 text-muted-foreground" /></div>
+   829→                      <div className="flex-1 min-w-0">
+   830→                        <p className="text-sm font-medium truncate">{inv.email}</p>
+   831→                        <div className="flex items-center gap-2 text-xs text-muted-foreground"><Clock className="w-3 h-3" /><span>Expires {new Date(inv.expiresAt).toLocaleDateString()}</span></div>
+   832→                      </div>
+   833→                      <Badge variant="outline" className="text-[10px] capitalize shrink-0">{inv.role}</Badge>
+   834→                      {canRevoke && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive h-7 w-7 p-0 shrink-0" onClick={() => handleRevokeInvite(inv.id, inv.email)} disabled={revokingInvite === inv.id}>{revokingInvite === inv.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</Button>}
+   835→                    </div>
+   836→                  ))}
+   837→                </div>
+   838→              )}
+   839→            </div>
+   840→          </>
+   841→        )}
+   842→      </CardContent>
+   843→    </Card>
+   844→  );
+   845→
+   846→  const renderSecurityTab = () => (
+   847→    <div className="space-y-6">
+   848→      <Card className="border-destructive/30 bg-destructive/[0.02]">
+   849→        <CardHeader className="pb-4">
+   850→          <CardTitle className="text-sm font-semibold flex items-center gap-2 text-destructive"><AlertTriangle className="w-4 h-4" />Danger Zone</CardTitle>
+   851→          <CardDescription className="text-xs">Irreversible and destructive actions</CardDescription>
+   852→        </CardHeader>
+   853→        <CardContent className="space-y-5">
+   854→          <div className="flex items-center justify-between">
+   855→            <div><p className="text-sm font-medium">Export Data</p><p className="text-xs text-muted-foreground">Download all your data as a JSON file</p></div>
+   856→            <Button variant="outline" size="sm" className="text-xs" onClick={handleExportData} disabled={exporting}>{exporting ? <><span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin mr-1.5" />Exporting...</> : <><Download className="w-3.5 h-3.5 mr-1.5" />Export</>}</Button>
+   857→          </div>
+   858→          <Separator className="bg-destructive/20" />
+   859→          <div className="flex items-center justify-between">
+   860→            <div><p className="text-sm font-medium text-destructive">Reset All Data</p><p className="text-xs text-muted-foreground">This will reset your account to its initial state</p></div>
+   861→            <Button variant="outline" size="sm" className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10" onClick={() => { if (!window.confirm('Are you sure? This will clear all local data.')) return; localStorage.clear(); useAppStore.getState().reset(); toast.success('All data has been reset'); }} disabled={resetting}>Reset</Button>
+   862→          </div>
+   863→          <Separator className="bg-destructive/20" />
+   864→          <div className="flex items-center justify-between">
+   865→            <div><p className="text-sm font-medium text-destructive">Delete Account</p><p className="text-xs text-muted-foreground">Permanently delete your account and all data</p></div>
+   866→            <AlertDialog>
+   867→              <AlertDialogTrigger asChild><Button variant="destructive" size="sm" className="text-xs" disabled={deleting}><Trash2 className="w-3.5 h-3.5 mr-1.5" />Delete</Button></AlertDialogTrigger>
+   868→              <AlertDialogContent>
+   869→                <AlertDialogHeader>
+   870→                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+   871→                  <AlertDialogDescription>This action cannot be undone. This will permanently delete your account and remove all your data from our servers.</AlertDialogDescription>
+   872→                </AlertDialogHeader>
+   873→                <AlertDialogFooter>
+   874→                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+   875→                  <AlertDialogAction onClick={handleDeleteAccount} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{deleting ? 'Deleting...' : 'Yes, delete my account'}</AlertDialogAction>
+   876→                </AlertDialogFooter>
+   877→              </AlertDialogContent>
+   878→            </AlertDialog>
+   879→          </div>
+   880→        </CardContent>
+   881→      </Card>
+   882→    </div>
+   883→  );
+   884→
+   885→  // ------------------------------------------------------------------------
+   886→  // Main render with sub-tabs
+   887→  // ------------------------------------------------------------------------
+   888→  return (
+   889→    <div className="flex-1 min-h-0 flex flex-col">
+   890→      {/* Sub-tabs navigation */}
+   891→      <div className="shrink-0 border-b border-border bg-background/80 backdrop-blur-sm">
+   892→        <div className="px-6">
+   893→          <nav className="flex items-center gap-1 -mb-px overflow-x-auto" role="tablist">
+   894→            {SETTINGS_TABS.map((tab) => {
+   895→              const isActive = activeTab === tab.id;
+   896→              const Icon = tab.icon;
+   897→              return (
+   898→                <button
+   899→                  key={tab.id}
+   900→                  role="tab"
+   901→                  aria-selected={isActive}
+   902→                  onClick={() => setActiveTab(tab.id)}
+   903→                  className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+   904→                    isActive
+   905→                      ? 'border-bh text-bh'
+   906→                      : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
+   907→                  }`}
+   908→                >
+   909→                  <Icon className="w-4 h-4" />
+   910→                  {tab.label}
+   911→                </button>
+   912→              );
+   913→            })}
+   914→          </nav>
+   915→        </div>
+   916→      </div>
+   917→
+   918→      {/* Tab content */}
+   919→      <ScrollArea className="flex-1 min-h-0">
+   920→        <div className="p-6 max-w-3xl mx-auto">
+   921→          <AnimatePresence mode="wait">
+   922→            <motion.div
+   923→              key={activeTab}
+   924→              initial={{ opacity: 0, y: 8 }}
+   925→              animate={{ opacity: 1, y: 0 }}
+   926→              exit={{ opacity: 0, y: -4 }}
+   927→              transition={{ duration: 0.15 }}
+   928→            >
+   929→              {activeTab === 'profile' && renderProfileTab()}
+   930→              {activeTab === 'ai-providers' && renderAiProvidersTab()}
+   931→              {activeTab === 'appearance' && renderAppearanceTab()}
+   932→              {activeTab === 'notifications' && renderNotificationsTab()}
+   933→              {activeTab === 'team' && renderTeamTab()}
+   934→              {activeTab === 'security' && renderSecurityTab()}
+   935→            </motion.div>
+   936→          </AnimatePresence>
+   937→        </div>
+   938→      </ScrollArea>
+   939→    </div>
+   940→  );
+   941→}
+   942→

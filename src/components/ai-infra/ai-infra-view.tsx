@@ -76,17 +76,42 @@ interface ProviderRecord {
 interface ModelRecord {
   id: string;
   modelId: string;
+  modelName: string;
   providerId: string;
   providerType: string;
   contextWindow: number;
-  vision: boolean;
-  functionCalling: boolean;
-  reasoning: boolean;
-  streaming: boolean;
+  inputCost: number;
+  outputCost: number;
+  maxOutputTokens: number;
+  capabilities: {
+    vision: boolean;
+    functionCalling: boolean;
+    reasoning: boolean;
+    streaming: boolean;
+    json: boolean;
+    image: boolean;
+    video: boolean;
+    audio: boolean;
+    embedding: boolean;
+  };
   enabled: boolean;
   favorite: boolean;
   isDefault: boolean;
+  status: string;
+  providerStatus: string;
+  health: string;
+  providerVerified: boolean;
+  lastTestedAt: string | null;
+  latencyMs: number;
   createdAt: string;
+  updatedAt: string;
+  provider: {
+    id: string;
+    name: string;
+    providerType: string;
+    status: string;
+    isActive: boolean;
+  } | null;
 }
 
 interface UsageStats {
@@ -161,6 +186,17 @@ interface UseCaseDefault {
   useCase: string;
   modelId: string;
   providerId: string;
+}
+
+interface SyncReport {
+  found: number;
+  added: number;
+  updated: number;
+  removed: number;
+  unavailable: number;
+  enabled: number;
+  verifiedAvailable: number;
+  verifiedUnavailable: number;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -292,6 +328,8 @@ export function AiInfraView() {
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [editingProvider, setEditingProvider] = useState<ProviderRecord | null>(null);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
+  const [showSyncReport, setShowSyncReport] = useState(false);
 
   // ─── Models state ─────────────────────────────────────────────────────────────
   const [models, setModels] = useState<ModelRecord[]>([]);
@@ -374,8 +412,34 @@ export function AiInfraView() {
   const fetchModels = useCallback(async () => {
     setModelsLoading(true);
     try {
-      const data = await apiFetch('/api/ai-infra/models');
-      setModels(data.models || data || []);
+      const data = await apiFetch('/api/ai-infra/models?includeProvider=true');
+      const rawModels = data.models || data || [];
+      // Map API format to ModelRecord
+      const mapped = rawModels.map((m: Record<string, unknown>) => ({
+        id: m.id,
+        modelId: m.modelId,
+        modelName: m.modelName || m.modelId,
+        providerId: m.providerId,
+        providerType: m.providerType,
+        contextWindow: m.contextWindow || 0,
+        inputCost: m.inputCost || 0,
+        outputCost: m.outputCost || 0,
+        maxOutputTokens: m.maxOutputTokens || 0,
+        capabilities: m.capabilities || { vision: m.visionSupport, functionCalling: m.functionCalling, reasoning: m.reasoning, streaming: m.streaming, json: false, image: false, video: false, audio: false, embedding: false },
+        enabled: m.isEnabled,
+        favorite: m.isFavorite,
+        isDefault: m.isDefault,
+        status: m.status || 'active',
+        providerStatus: m.providerStatus || 'available',
+        health: m.health || 'unknown',
+        providerVerified: m.providerVerified || false,
+        lastTestedAt: m.lastTestedAt || null,
+        latencyMs: m.latencyMs || 0,
+        createdAt: m.createdAt,
+        updatedAt: m.updatedAt,
+        provider: m.provider || null,
+      }));
+      setModels(mapped);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Failed to load models';
       toast.error(msg);
@@ -594,8 +658,18 @@ export function AiInfraView() {
   const handleRefreshModels = async (id: string) => {
     setRefreshingId(id);
     try {
-      await apiFetch(`/api/ai-infra/providers/${id}/refresh`, { method: 'POST' });
-      toast.success('Models refreshed');
+      const data = await apiFetch(`/api/ai-infra/providers/${id}/refresh`, { 
+        method: 'POST',
+        body: JSON.stringify({ verifyAvailability: true }),
+      });
+      if (data.report) {
+        setSyncReport(data.report);
+        setShowSyncReport(true);
+        const r = data.report;
+        toast.success(`Sync complete: ${r.found} found, ${r.enabled} enabled, ${r.added} new`);
+      } else {
+        toast.success(data.success ? 'Models refreshed' : 'Refresh completed');
+      }
       fetchProviders();
       fetchModels();
     } catch (e: unknown) {
@@ -655,14 +729,21 @@ export function AiInfraView() {
   // Model handlers
   // ═══════════════════════════════════════════════════════════════════════════════
 
+  const [testingModel, setTestingModel] = useState<string | null>(null);
+
   const handleToggleModel = async (model: ModelRecord) => {
+    // Prevent enabling unavailable/deprecated models
+    if (!model.enabled && (model.providerStatus === 'unavailable' || model.providerStatus === 'deprecated' || model.providerStatus === 'private')) {
+      toast.error(`Cannot enable: model is ${model.providerStatus}`);
+      return;
+    }
     setTogglingModel(model.id);
     try {
       await apiFetch('/api/ai-infra/models', {
         method: 'PUT',
-        body: JSON.stringify({ id: model.id, enabled: !model.enabled }),
+        body: JSON.stringify({ id: model.id, isEnabled: !model.enabled }),
       });
-      toast.success(`Model ${model.enabled ? 'disabled' : 'enabled'}`);
+      toast.success(`Model ${model.enabled ? 'disabled — excluded from routing' : 'enabled — visible to creators'}`);
       fetchModels();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Failed');
@@ -675,11 +756,31 @@ export function AiInfraView() {
     try {
       await apiFetch('/api/ai-infra/models', {
         method: 'PUT',
-        body: JSON.stringify({ id: model.id, favorite: !model.favorite }),
+        body: JSON.stringify({ id: model.id, isFavorite: !model.favorite }),
       });
       fetchModels();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Failed');
+    }
+  };
+
+  const handleTestModel = async (model: ModelRecord) => {
+    setTestingModel(model.id);
+    try {
+      const data = await apiFetch('/api/ai-infra/models/test', {
+        method: 'POST',
+        body: JSON.stringify({ modelId: model.id }),
+      });
+      if (data.success) {
+        toast.success(`${model.modelId}: ${data.health} (${data.latencyMs}ms)`);
+      } else {
+        toast.error(`${model.modelId}: ${data.error || 'Failed'}`);
+      }
+      fetchModels();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Test failed');
+    } finally {
+      setTestingModel(null);
     }
   };
 
@@ -1116,7 +1217,45 @@ export function AiInfraView() {
             </div>
           </DialogContent>
         </Dialog>
-      </div>
+
+
+        {/* Sync Report Dialog */}
+        <Dialog open={showSyncReport} onOpenChange={(open) => { if (!open) { setShowSyncReport(false); setSyncReport(null); } }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><RefreshCw className="w-5 h-5 text-bh" />Sync Report</DialogTitle>
+              <DialogDescription>Model synchronization results</DialogDescription>
+            </DialogHeader>
+            {syncReport && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-3">
+                  <Card className="py-3"><CardContent className="text-center space-y-1"><p className="text-2xl font-bold text-bh">{syncReport.found}</p><p className="text-[11px] text-muted-foreground">Found</p></CardContent></Card>
+                  <Card className="py-3"><CardContent className="text-center space-y-1"><p className="text-2xl font-bold text-emerald-500">{syncReport.added}</p><p className="text-[11px] text-muted-foreground">Added</p></CardContent></Card>
+                  <Card className="py-3"><CardContent className="text-center space-y-1"><p className="text-2xl font-bold text-blue-500">{syncReport.updated}</p><p className="text-[11px] text-muted-foreground">Updated</p></CardContent></Card>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <Card className="py-3"><CardContent className="text-center space-y-1"><p className="text-2xl font-bold text-red-500">{syncReport.removed}</p><p className="text-[11px] text-muted-foreground">Removed</p></CardContent></Card>
+                  <Card className="py-3"><CardContent className="text-center space-y-1"><p className="text-2xl font-bold text-amber-500">{syncReport.unavailable}</p><p className="text-[11px] text-muted-foreground">Unavailable</p></CardContent></Card>
+                  <Card className="py-3"><CardContent className="text-center space-y-1"><p className="text-2xl font-bold text-emerald-600">{syncReport.enabled}</p><p className="text-[11px] text-muted-foreground">Enabled</p></CardContent></Card>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center gap-2 p-2.5 rounded-lg bg-emerald-500/10">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <div><p className="text-sm font-semibold text-emerald-600">{syncReport.verifiedAvailable}</p><p className="text-[11px] text-muted-foreground">Verified Available</p></div>
+                  </div>
+                  <div className="flex items-center gap-2 p-2.5 rounded-lg bg-red-500/10">
+                    <XCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <div><p className="text-sm font-semibold text-red-600">{syncReport.verifiedUnavailable}</p><p className="text-[11px] text-muted-foreground">Verified Unavailable</p></div>
+                  </div>
+                </div>
+              </div>
+            )}
+            <DialogFooter>
+              <DialogClose asChild><Button variant="outline">Close</Button></DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>      </div>
     );
   };
 
@@ -1132,23 +1271,27 @@ export function AiInfraView() {
       if (modelSearch && !m.modelId.toLowerCase().includes(modelSearch.toLowerCase())) return false;
       if (modelProviderFilter !== 'all' && m.providerType !== modelProviderFilter) return false;
       if (modelCapabilityFilter !== 'all') {
-        if (modelCapabilityFilter === 'vision' && !m.vision) return false;
-        if (modelCapabilityFilter === 'reasoning' && !m.reasoning) return false;
-        if (modelCapabilityFilter === 'functionCalling' && !m.functionCalling) return false;
+        if (modelCapabilityFilter === 'vision' && !m.capabilities?.vision) return false;
+        if (modelCapabilityFilter === 'reasoning' && !m.capabilities?.reasoning) return false;
+        if (modelCapabilityFilter === 'functionCalling' && !m.capabilities?.functionCalling) return false;
       }
       if (modelStatusFilter === 'enabled' && !m.enabled) return false;
       if (modelStatusFilter === 'disabled' && m.enabled) return false;
+      if (modelStatusFilter === 'unavailable' && m.providerStatus !== 'unavailable') return false;
+      if (modelStatusFilter === 'deprecated' && m.providerStatus !== 'deprecated') return false;
+      if (modelStatusFilter === 'verified' && !m.providerVerified) return false;
       return true;
     });
 
     return (
       <div className="space-y-6">
         {/* Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[
             { label: 'Total Models', value: models.length },
-            { label: 'Enabled', value: enabledModels.length },
-            { label: 'Favorites', value: models.filter(m => m.favorite).length },
+            { label: 'Enabled', value: models.filter(m => m.enabled).length },
+            { label: 'Unavailable', value: models.filter(m => m.providerStatus === 'unavailable').length },
+            { label: 'Verified', value: models.filter(m => m.providerVerified).length },
           ].map(s => (
             <Card key={s.label} className="py-4"><CardContent className="flex items-center gap-3"><div className="p-2 rounded-lg bg-muted text-bh"><Cpu className="w-5 h-5" /></div><div><p className="text-2xl font-bold">{s.value}</p><p className="text-xs text-muted-foreground">{s.label}</p></div></CardContent></Card>
           ))}
@@ -1177,11 +1320,14 @@ export function AiInfraView() {
             </SelectContent>
           </Select>
           <Select value={modelStatusFilter} onValueChange={setModelStatusFilter}>
-            <SelectTrigger className="w-[120px]"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectTrigger className="w-[130px]"><SelectValue placeholder="Status" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All</SelectItem>
               <SelectItem value="enabled">Enabled</SelectItem>
               <SelectItem value="disabled">Disabled</SelectItem>
+              <SelectItem value="unavailable">Unavailable</SelectItem>
+              <SelectItem value="deprecated">Deprecated</SelectItem>
+              <SelectItem value="verified">Verified</SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline" size="sm" onClick={() => { fetchModels(); }}><RefreshCw className="w-4 h-4 mr-1.5" />Refresh</Button>
@@ -1200,39 +1346,73 @@ export function AiInfraView() {
                 <TableHead className="hidden sm:table-cell">Provider</TableHead>
                 <TableHead className="hidden md:table-cell">Context</TableHead>
                 <TableHead className="hidden lg:table-cell text-center">Vision</TableHead>
-                <TableHead className="hidden lg:table-cell text-center">FC</TableHead>
-                <TableHead className="hidden lg:table-cell text-center">Reasoning</TableHead>
-                <TableHead className="hidden md:table-cell text-center">Stream</TableHead>
+                <TableHead className="hidden lg:table-cell text-center">Reason</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">Health</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {filtered.map(m => (
-                  <TableRow key={m.id}>
+                {filtered.map(m => {
+                  const caps = m.capabilities || {};
+                  return (
+                  <TableRow key={m.id} className={!m.enabled ? 'opacity-60' : ''}>
                     <TableCell>
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => handleToggleFavorite(m)} className="text-muted-foreground hover:text-amber-500 transition-colors">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button onClick={() => handleToggleFavorite(m)} className="text-muted-foreground hover:text-amber-500 transition-colors shrink-0">
                           {m.favorite ? <Star className="w-4 h-4 fill-amber-500 text-amber-500" /> : <StarOff className="w-4 h-4" />}
                         </button>
-                        <span className="font-medium text-sm">{m.modelId}</span>
-                        {m.isDefault && <Badge className="text-[9px] px-1 py-0">Default</Badge>}
+                        <div className="min-w-0">
+                          <span className="font-medium text-sm block truncate">{m.modelName || m.modelId}</span>
+                          <span className="text-[10px] text-muted-foreground block truncate">{m.modelId}</span>
+                        </div>
+                        {m.isDefault && <Badge className="text-[9px] px-1 py-0 bg-bh/15 text-bh border-bh/20 shrink-0">Default</Badge>}
+                        {m.providerVerified && <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />}
                       </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: providerColor(m.providerType) }} /><span className="text-xs">{providerName(m.providerType)}</span></div>
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-xs text-muted-foreground">{m.contextWindow ? `${fmt(m.contextWindow)}` : '—'}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-center">{m.vision ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-center">{m.functionCalling ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-center">{m.reasoning ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
-                    <TableCell className="hidden md:table-cell text-center">{m.streaming ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
-                    <TableCell>{m.enabled ? <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/20 text-[10px] px-1.5">Enabled</Badge> : <Badge variant="secondary" className="text-[10px] px-1.5">Disabled</Badge>}</TableCell>
+                    <TableCell className="hidden lg:table-cell text-center">{caps.vision ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <span className="text-muted-foreground/30">—</span>}</TableCell>
+                    <TableCell className="hidden lg:table-cell text-center">{caps.reasoning ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <span className="text-muted-foreground/30">—</span>}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-col gap-0.5">
+                        {m.enabled
+                          ? <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/20 text-[10px] px-1.5 w-fit">Enabled</Badge>
+                          : <Badge variant="secondary" className="text-[10px] px-1.5 w-fit">Disabled</Badge>
+                        }
+                        {m.providerStatus && m.providerStatus !== 'available' && (
+                          <Badge variant="outline" className={`text-[9px] px-1 w-fit ${
+                            m.providerStatus === 'unavailable' ? 'border-amber-500/30 text-amber-600' :
+                            m.providerStatus === 'deprecated' ? 'border-red-500/30 text-red-600' :
+                            m.providerStatus === 'beta' ? 'border-blue-500/30 text-blue-600' :
+                            m.providerStatus === 'preview' ? 'border-purple-500/30 text-purple-600' :
+                            m.providerStatus === 'private' ? 'border-zinc-500/30 text-zinc-600' : ''
+                          }`}>{m.providerStatus}</Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {m.lastTestedAt ? (
+                        <div className="flex items-center gap-1 text-[10px]">
+                          <span className={`w-1.5 h-1.5 rounded-full ${m.health === 'healthy' ? 'bg-emerald-500' : m.health === 'slow' ? 'bg-amber-500' : 'bg-red-500'}`} />
+                          <span className="text-muted-foreground">{fmtDuration(m.latencyMs)}</span>
+                        </div>
+                      ) : <span className="text-[10px] text-muted-foreground/50">Never tested</span>}
+                    </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={togglingModel === m.id} onClick={() => handleToggleModel(m)}>
-                          {togglingModel === m.id ? <Spin /> : <Power className="w-3.5 h-3.5" />}
-                        </Button>
-                        {!m.isDefault && (
+                      <div className="flex items-center justify-end gap-0.5">
+                        <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={testingModel === m.id} onClick={() => handleTestModel(m)}>
+                            {testingModel === m.id ? <Spin /> : <Zap className="w-3.5 h-3.5" />}
+                          </Button>
+                        </TooltipTrigger><TooltipContent>Test model</TooltipContent></Tooltip></TooltipProvider>
+                        <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                          <Button variant="ghost" size="sm" className={`h-7 w-7 p-0 ${m.enabled ? 'text-emerald-600 hover:text-emerald-700' : 'text-muted-foreground'}`} disabled={togglingModel === m.id} onClick={() => handleToggleModel(m)}>
+                            {togglingModel === m.id ? <Spin /> : <Power className="w-3.5 h-3.5" />}
+                          </Button>
+                        </TooltipTrigger><TooltipContent>{m.enabled ? 'Disable — exclude from routing' : 'Enable — visible to creators'}</TooltipContent></Tooltip></TooltipProvider>
+                        {!m.isDefault && m.enabled && (
                           <TooltipProvider><Tooltip><TooltipTrigger asChild>
                             <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleSetDefaultModel(m)}><Star className="w-3.5 h-3.5" /></Button>
                           </TooltipTrigger><TooltipContent>Set as default</TooltipContent></Tooltip></TooltipProvider>
@@ -1240,7 +1420,8 @@ export function AiInfraView() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           </Card>

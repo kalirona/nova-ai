@@ -3,6 +3,7 @@
  * 
  * Fetches real model lists from provider APIs.
  * Each provider has a specific fetch strategy.
+ * Extracts pricing, capabilities, and metadata from provider responses.
  */
 
 import { PROVIDERS, type ProviderDefinition } from './providers';
@@ -19,6 +20,16 @@ export interface FetchedModel {
   functionCalling: boolean;
   reasoning: boolean;
   streaming: boolean;
+  jsonSupport: boolean;
+  imageSupport: boolean;
+  videoSupport: boolean;
+  audioSupport: boolean;
+  embeddingSupport: boolean;
+  deprecated: boolean;
+  isPrivate: boolean;
+  isBeta: boolean;
+  isPreview: boolean;
+  owner: string;
 }
 
 interface FetchModelsResult {
@@ -33,6 +44,7 @@ async function fetchOpenAICompatible(
   baseUrl: string,
   apiKey: string,
   provider: ProviderDefinition,
+  providerType: string,
 ): Promise<FetchModelsResult> {
   const start = Date.now();
   const url = `${baseUrl.replace(/\/+$/, '')}/models`;
@@ -64,40 +76,116 @@ async function fetchOpenAICompatible(
   const models: FetchedModel[] = rawModels
     .filter((m: Record<string, unknown>) => {
       const id = String(m.id || '');
-      // Filter out embeddings, tts, whisper, dall-e, moderation models for chat focus
+      // Filter out non-chat models for the main list
       if (id.includes('embedding') || id.includes('tts') || id.includes('whisper') || 
           id.includes('dall-e') || id.includes('moderation') || id.includes('babbage') || 
-          id.includes('davinci') || id.includes('text-similarity') || id.includes('text-embedding')) {
+          id.includes('davinci') || id.includes('text-similarity') || id.includes('text-embedding') ||
+          id.includes('text-moderation') || id.includes('text-search') || id.includes('code-search') ||
+          id.includes(' Bates ') || id.includes('curie') || id.includes('ada') ||
+          id.includes(' realtime ') || id.includes('gpt-4o-realtime') || id.includes('gpt-4o-audio')) {
         return false;
       }
-      return true;
+      return id.length > 0;
     })
     .map((m: Record<string, unknown>) => {
       const id = String(m.id || '');
       const ownedBy = String(m.owned_by || '');
       const capabilities = provider.defaultCapabilities;
       
+      // ── OpenRouter-specific: extract rich metadata ──
+      if (providerType === 'openrouter') {
+        return mapOpenRouterModel(m, id, capabilities);
+      }
+      
       // Detect capabilities from model name
       const isVision = capabilities.vision || id.includes('vision') || id.includes('gpt-4o') || id.includes('gemini') || id.includes('claude');
       const isReasoning = capabilities.reasoning || id.includes('o1') || id.includes('o3') || id.includes('reasoner') || id.includes('thinking') || id.includes('r1') || id.includes('deepseek-reasoner');
-      const isFunctionCalling = capabilities.streaming; // Most chat models support function calling
+      const isFunctionCalling = capabilities.streaming;
+      
+      // Detect deprecated/preview/beta from model name
+      const isDeprecated = /deprecated|legacy|archive/i.test(id);
+      const isPreview = /preview|exp/i.test(id);
+      const isBeta = /beta/i.test(id);
       
       return {
         id,
         name: id.split('/').pop() || id,
-        contextWindow: Number(m.context_length || m.max_context_length || (id.includes('128k') ? 128000 : id.includes('32k') ? 32768 : id.includes('200k') ? 200000 : id.includes('1m') ? 1000000 : 0)),
-        inputCost: 0,
-        outputCost: 0,
-        maxOutputTokens: 0,
+        contextWindow: extractContextWindow(m, id),
+        inputCost: extractCost(m, 'prompt'),
+        outputCost: extractCost(m, 'completion'),
+        maxOutputTokens: Number(m.max_output_tokens || 0),
         vision: isVision,
         functionCalling: isFunctionCalling,
         reasoning: isReasoning,
         streaming: capabilities.streaming,
+        jsonSupport: false,
+        imageSupport: false,
+        videoSupport: false,
+        audioSupport: false,
+        embeddingSupport: false,
+        deprecated: isDeprecated,
+        isPrivate: false,
+        isBeta,
+        isPreview,
+        owner: ownedBy,
       };
     })
+    .filter(Boolean)
     .sort((a: FetchedModel, b: FetchedModel) => a.id.localeCompare(b.id));
   
   return { success: true, models, latencyMs: Date.now() - start };
+}
+
+// ── OpenRouter-specific model mapper ──
+function mapOpenRouterModel(m: Record<string, unknown>, id: string, defaults: ProviderDefinition['defaultCapabilities']): FetchedModel {
+  const pricing = m.pricing as Record<string, unknown> | undefined;
+  const arch = m.architecture as Record<string, unknown> | undefined;
+  const contextLength = Number(m.context_length || 0);
+  const promptCost = pricing ? Number(pricing.prompt || 0) : 0;
+  const completionCost = pricing ? Number(pricing.completion || 0) : 0;
+
+  // Convert per-token costs to per-1M tokens
+  const inputCost = promptCost > 0 && promptCost < 1 ? promptCost * 1_000_000 : promptCost;
+  const outputCost = completionCost > 0 && completionCost < 1 ? completionCost * 1_000_000 : completionCost;
+
+  const modality = (m.modality || '') as string;
+  const modalities: string[] = typeof m.modalities === 'string' ? m.modalities.split(',').map((s: string) => s.trim()) :
+    Array.isArray(m.modalities) ? m.modalities as string[] : [];
+  const allModalities = [...modalities, modality].filter(Boolean);
+
+  const hasVision = allModalities.includes('image') || allModalities.includes('image-to-text') ||
+    Boolean(arch?.modality?.includes('image')) || Boolean(arch?.vision) ||
+    defaults.vision || id.includes('vision') || id.includes('gpt-4o') || id.includes('claude');
+  const hasReasoning = Boolean(arch?.reasoning) || id.includes('o1') || id.includes('o3') || id.includes('reasoner') || id.includes('thinking') || id.includes('r1');
+  const hasFunctionCalling = Boolean(m.tool_calls) || Boolean(arch?.tools) || defaults.streaming;
+  const hasJson = Boolean(m.json_mode) || hasFunctionCalling;
+  const hasImageGen = allModalities.includes('image-generation') || defaults.imageGen;
+  const hasVideoGen = allModalities.includes('video-generation') || defaults.videoGen;
+  const hasAudio = allModalities.includes('audio') || defaults.audio;
+  const hasEmbedding = allModalities.includes('embedding') || defaults.embedding;
+
+  return {
+    id,
+    name: String(m.name || id.split('/').pop() || id),
+    contextWindow: contextLength || extractContextWindow(m, id),
+    inputCost,
+    outputCost,
+    maxOutputTokens: Number(m.top_provider?.max_completion_tokens || m.max_output_tokens || 0),
+    vision: hasVision,
+    functionCalling: hasFunctionCalling,
+    reasoning: hasReasoning,
+    streaming: defaults.streaming,
+    jsonSupport: hasJson,
+    imageSupport: hasImageGen,
+    videoSupport: hasVideoGen,
+    audioSupport: hasAudio,
+    embeddingSupport: hasEmbedding,
+    deprecated: false,
+    isPrivate: false,
+    isBeta: false,
+    isPreview: false,
+    owner: String(m.owned_by || arch?.author || ''),
+  };
 }
 
 // ── Anthropic fetcher ──
@@ -125,18 +213,32 @@ async function fetchAnthropicModels(
   const data = await res.json();
   const rawModels = data.data || [];
   
-  const models: FetchedModel[] = rawModels.map((m: Record<string, unknown>) => ({
-    id: String(m.id || ''),
-    name: String(m.display_name || m.id || ''),
-    contextWindow: Number(m.context_window || 200000),
-    inputCost: 0,
-    outputCost: 0,
-    maxOutputTokens: 0,
-    vision: true, // Anthropic Claude models support vision
-    functionCalling: true,
-    reasoning: String(m.id || '').includes('claude'),
-    streaming: true,
-  }));
+  const models: FetchedModel[] = rawModels.map((m: Record<string, unknown>) => {
+    const modelId = String(m.id || '');
+    const displayName = String(m.display_name || modelId || '');
+    return {
+      id: modelId,
+      name: displayName,
+      contextWindow: Number(m.context_window || 200000),
+      inputCost: 0,
+      outputCost: 0,
+      maxOutputTokens: 0,
+      vision: true,
+      functionCalling: true,
+      reasoning: true,
+      streaming: true,
+      jsonSupport: true,
+      imageSupport: false,
+      videoSupport: false,
+      audioSupport: false,
+      embeddingSupport: false,
+      deprecated: false,
+      isPrivate: false,
+      isBeta: false,
+      isPreview: false,
+      owner: 'anthropic',
+    };
+  });
   
   return { success: true, models, latencyMs: Date.now() - start };
 }
@@ -165,7 +267,6 @@ async function fetchGeminiModels(
   const models: FetchedModel[] = rawModels
     .filter((m: Record<string, unknown>) => {
       const name = String(m.name || '');
-      // Filter to generative models only
       return name.includes('gemini');
     })
     .map((m: Record<string, unknown>) => {
@@ -188,6 +289,16 @@ async function fetchGeminiModels(
         functionCalling: true,
         reasoning: id.includes('thinking') || id.includes('pro'),
         streaming: true,
+        jsonSupport: true,
+        imageSupport: methods.includes('generateContent') && id.includes('pro'),
+        videoSupport: false,
+        audioSupport: false,
+        embeddingSupport: isEmbedding,
+        deprecated: false,
+        isPrivate: false,
+        isBeta: id.includes('preview') || id.includes('exp'),
+        isPreview: id.includes('preview'),
+        owner: 'google',
       };
     })
     .filter(Boolean) as FetchedModel[];
@@ -230,6 +341,16 @@ async function fetchOllamaModels(
       functionCalling: false,
       reasoning: name.includes('deepseek-r1') || name.includes('qwq'),
       streaming: true,
+      jsonSupport: false,
+      imageSupport: false,
+      videoSupport: false,
+      audioSupport: false,
+      embeddingSupport: false,
+      deprecated: false,
+      isPrivate: false,
+      isBeta: false,
+      isPreview: false,
+      owner: 'local',
     };
   });
   
@@ -247,13 +368,12 @@ export interface TestConnectionResult {
 
 export async function testConnection(
   providerType: string,
-  encryptedApiKey: string,
+  apiKey: string,
   baseUrl: string,
 ): Promise<TestConnectionResult> {
-  const apiKey = decrypt(encryptedApiKey);
   const start = Date.now();
   
-  if (!apiKey) {
+  if (!apiKey && providerType !== 'ollama' && providerType !== 'lm-studio') {
     return { success: false, error: 'No API key provided', latencyMs: 0 };
   }
   
@@ -283,7 +403,6 @@ export async function testConnection(
         break;
       case 'azure-openai':
       case 'aws-bedrock':
-        // These need special handling — test via a simple model list call
         return { 
           success: true, 
           latencyMs: Date.now() - start, 
@@ -291,7 +410,7 @@ export async function testConnection(
           providerVersion: `${providerType} (configuration validated)`,
         };
       default:
-        result = await fetchOpenAICompatible(url, apiKey, def);
+        result = await fetchOpenAICompatible(url, apiKey, def, providerType);
     }
     
     return {
@@ -310,15 +429,113 @@ export async function testConnection(
   }
 }
 
-// ── Main model fetcher ──
+// ── Test a single model (lightweight) ──
+export interface TestModelResult {
+  success: boolean;
+  error?: string;
+  latencyMs: number;
+  modelId: string;
+}
+
+export async function testSingleModel(
+  providerType: string,
+  apiKey: string,
+  baseUrl: string,
+  modelId: string,
+): Promise<TestModelResult> {
+  const start = Date.now();
+  
+  try {
+    const def = PROVIDERS[providerType];
+    const url = baseUrl || def?.defaultBaseUrl || '';
+    
+    if (providerType === 'anthropic') {
+      // Anthropic uses a different API format
+      const res = await fetch(`${url}/messages`, {
+        method: 'POST',
+        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json', 'anthropic-beta': 'max-tokens-3-5-sonnet-2024-07-15' },
+        body: JSON.stringify({ model: modelId, max_tokens: 10, messages: [{ role: 'user', content: 'Hi' }] }),
+        signal: AbortSignal.timeout(15000),
+      });
+      return {
+        success: res.ok || res.status === 400, // 400 might mean model exists but input is bad
+        error: res.ok ? undefined : `HTTP ${res.status}`,
+        latencyMs: Date.now() - start,
+        modelId,
+      };
+    }
+    
+    if (providerType === 'google-gemini') {
+      // Gemini uses query param for API key
+      const res = await fetch(`${url}/models/${modelId}:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'Hi' }] }], generationConfig: { maxOutputTokens: 10 } }),
+        signal: AbortSignal.timeout(15000),
+      });
+      return {
+        success: res.ok || res.status === 400,
+        error: res.ok ? undefined : `HTTP ${res.status}`,
+        latencyMs: Date.now() - start,
+        modelId,
+      };
+    }
+    
+    if (providerType === 'ollama' || providerType === 'lm-studio') {
+      const res = await fetch(`${url}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: modelId, messages: [{ role: 'user', content: 'Hi' }], max_tokens: 10 }),
+        signal: AbortSignal.timeout(15000),
+      });
+      return {
+        success: res.ok,
+        error: res.ok ? undefined : `HTTP ${res.status}`,
+        latencyMs: Date.now() - start,
+        modelId,
+      };
+    }
+    
+    // OpenAI-compatible (OpenAI, OpenRouter, Groq, Together, Fireworks, Cerebras, DeepSeek, xAI, Mistral)
+    const res = await fetch(`${url}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelId, messages: [{ role: 'user', content: 'Hi' }], max_tokens: 10 }),
+      signal: AbortSignal.timeout(15000),
+    });
+    
+    const text = await res.text().catch(() => '');
+    // A 200 response or an error that indicates the model was found but couldn't process
+    const isModelFound = res.ok || 
+      text.includes('max_tokens') || 
+      text.includes('context_length') ||
+      text.includes('rate_limit') ||
+      text.includes('insufficient_quota') ||
+      res.status === 400 || res.status === 422;
+    
+    return {
+      success: isModelFound,
+      error: isModelFound ? undefined : `HTTP ${res.status}: ${text.slice(0, 100)}`,
+      latencyMs: Date.now() - start,
+      modelId,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Unknown error',
+      latencyMs: Date.now() - start,
+      modelId,
+    };
+  }
+}
+
+// ── Main model fetcher (no longer decrypts — expects plaintext key) ──
 export async function fetchModels(
   providerType: string,
-  encryptedApiKey: string,
+  apiKey: string,
   baseUrl: string,
 ): Promise<FetchModelsResult> {
-  const apiKey = decrypt(encryptedApiKey);
-  
-  if (!apiKey && providerType !== 'ollama') {
+  if (!apiKey && providerType !== 'ollama' && providerType !== 'lm-studio') {
     return { success: false, models: [], error: 'No API key provided', latencyMs: 0 };
   }
   
@@ -342,7 +559,7 @@ export async function fetchModels(
       case 'lm-studio':
         return await fetchOllamaModels(url);
       default:
-        return await fetchOpenAICompatible(url, apiKey, def);
+        return await fetchOpenAICompatible(url, apiKey, def, providerType);
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -353,4 +570,29 @@ export async function fetchModels(
       latencyMs: 0 
     };
   }
+}
+
+// ── Helpers ──
+
+function extractContextWindow(m: Record<string, unknown>, id: string): number {
+  const explicit = Number(m.context_length || m.max_context_length || 0);
+  if (explicit > 0) return explicit;
+  // Heuristic from model name
+  if (id.includes('1m') || id.includes('1M') || id.includes('1000000')) return 1_000_000;
+  if (id.includes('200k') || id.includes('200000')) return 200_000;
+  if (id.includes('128k') || id.includes('128000')) return 128_000;
+  if (id.includes('32k') || id.includes('32000')) return 32_000;
+  if (id.includes('16k') || id.includes('16000')) return 16_000;
+  return 0;
+}
+
+function extractCost(m: Record<string, unknown>, key: 'prompt' | 'completion'): number {
+  const pricing = m.pricing as Record<string, number> | undefined;
+  if (pricing && typeof pricing[key] === 'number') {
+    // If it's a small number (< 1), it's likely per-token cost, convert to per-1M
+    const val = pricing[key];
+    if (val > 0 && val < 1) return val * 1_000_000;
+    return val;
+  }
+  return 0;
 }

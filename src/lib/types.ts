@@ -214,6 +214,11 @@ export interface AIModel {
   contextLength: number;
 }
 
+/**
+ * @deprecated This hardcoded list will be removed in a future version.
+ * The AI Infrastructure Center (/api/ai-infra) is the source of truth for model lists.
+ * Components should fetch models from /api/ai-infra/models?isEnabled=true instead.
+ */
 export const AI_MODELS: AIModel[] = [
   {
     id: 'openai/gpt-4o-mini',

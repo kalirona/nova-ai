@@ -1,0 +1,1826 @@
+   100→  videoRequests: number;
+   101→  costByModel: Array<{ model: string; cost: number }>;
+   102→  costByProvider: Array<{ provider: string; cost: number }>;
+   103→  dailyRequests: Array<{ date: string; count: number }>;
+   104→  prevTotalRequests?: number;
+   105→  prevTotalTokens?: number;
+   106→  prevTotalCost?: number;
+   107→  prevErrorRate?: number;
+   108→  prevAvgLatency?: number;
+   109→}
+   110→
+   111→interface RoutingRule {
+   112→  id: string;
+   113→  useCase: string;
+   114→  primaryModel: string;
+   115→  fallbackModel: string;
+   116→  priority: number;
+   117→  active: boolean;
+   118→  createdAt: string;
+   119→}
+   120→
+   121→interface LimitsConfig {
+   122→  monthlyBudget: number;
+   123→  dailyBudget: number;
+   124→  monthlyTokens: number;
+   125→  dailyTokens: number;
+   126→  monthlyRequests: number;
+   127→  dailyRequests: number;
+   128→  concurrentRequests: number;
+   129→  perUserDailyRequests: number;
+   130→  perProjectDailyRequests: number;
+   131→  perAgentDailyRequests: number;
+   132→}
+   133→
+   134→interface LogEntry {
+   135→  id: string;
+   136→  timestamp: string;
+   137→  provider: string;
+   138→  providerType: string;
+   139→  model: string;
+   140→  type: string;
+   141→  tokens: number;
+   142→  cost: number;
+   143→  duration: number;
+   144→  success: boolean;
+   145→  userId: string;
+   146→}
+   147→
+   148→interface HealthStatus {
+   149→  providerId: string;
+   150→  providerType: string;
+   151→  providerName: string;
+   152→  status: 'healthy' | 'degraded' | 'down';
+   153→  lastSuccess: string | null;
+   154→  lastFailure: string | null;
+   155→  consecutiveFailures: number;
+   156→  avgLatency: number;
+   157→  lastChecked: string;
+   158→}
+   159→
+   160→interface UseCaseDefault {
+   161→  useCase: string;
+   162→  modelId: string;
+   163→  providerId: string;
+   164→}
+   165→
+   166→// ═══════════════════════════════════════════════════════════════════════════════
+   167→// Constants
+   168→// ═══════════════════════════════════════════════════════════════════════════════
+   169→
+   170→const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
+   171→  { id: 'providers', label: 'Providers', icon: Plug },
+   172→  { id: 'models', label: 'Models', icon: Cpu },
+   173→  { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
+   174→  { id: 'usage', label: 'Usage', icon: BarChart3 },
+   175→  { id: 'routing', label: 'Routing', icon: Route },
+   176→  { id: 'credentials', label: 'Credentials', icon: KeyRound },
+   177→  { id: 'limits', label: 'Limits', icon: Gauge },
+   178→  { id: 'logs', label: 'Logs', icon: ScrollText },
+   179→  { id: 'health', label: 'Health', icon: HeartPulse },
+   180→];
+   181→
+   182→const USE_CASE_ICONS: Record<string, React.ElementType> = {
+   183→  MessageSquare, Brain, Code, PenLine, SearchIcon, EyeIcon, ImageIcon,
+   184→  Video, AudioLines, Database, Shield, Bot, GitBranch,
+   185→};
+   186→
+   187→const PERIODS = [
+   188→  { value: 'today', label: 'Today' },
+   189→  { value: '7d', label: '7 Days' },
+   190→  { value: '30d', label: '30 Days' },
+   191→  { value: '90d', label: '90 Days' },
+   192→];
+   193→
+   194→const REQUEST_TYPES = ['chat', 'completion', 'embedding', 'image', 'video', 'audio', 'moderation', 'rerank'];
+   195→
+   196→// ═══════════════════════════════════════════════════════════════════════════════
+   197→// Helpers
+   198→// ═══════════════════════════════════════════════════════════════════════════════
+   199→
+   200→function maskKey(key: string): string {
+   201→  if (!key || key.length <= 7) return '••••••••';
+   202→  return `${key.slice(0, 3)}${'•'.repeat(Math.min(key.length - 7, 12))}${key.slice(-4)}`;
+   203→}
+   204→
+   205→function fmt(n: number): string {
+   206→  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+   207→  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+   208→  return n.toLocaleString();
+   209→}
+   210→
+   211→function fmtCost(n: number): string {
+   212→  return `$${n.toFixed(2)}`;
+   213→}
+   214→
+   215→function fmtDuration(ms: number): string {
+   216→  if (ms < 1000) return `${ms}ms`;
+   217→  return `${(ms / 1000).toFixed(1)}s`;
+   218→}
+   219→
+   220→function fmtDate(d: string | null | undefined): string {
+   221→  if (!d) return 'Never';
+   222→  try {
+   223→    return new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+   224→  } catch {
+   225→    return d;
+   226→  }
+   227→}
+   228→
+   229→function pctChange(current: number, previous?: number): { value: number; up: boolean } | null {
+   230→  if (previous === undefined || previous === null || previous === 0) return null;
+   231→  const pct = ((current - previous) / previous) * 100;
+   232→  return { value: Math.abs(pct), up: pct >= 0 };
+   233→}
+   234→
+   235→function providerColor(type: string): string {
+   236→  return PROVIDERS[type]?.color || '#64748b';
+   237→}
+   238→
+   239→function providerName(type: string): string {
+   240→  return PROVIDERS[type]?.name || type;
+   241→}
+   242→
+   243→function statusBadge(status: string) {
+   244→  switch (status) {
+   245→    case 'healthy': return <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/20">Healthy</Badge>;
+   246→    case 'degraded': return <Badge className="bg-amber-500/15 text-amber-600 border-amber-500/20">Degraded</Badge>;
+   247→    case 'down': return <Badge className="bg-red-500/15 text-red-600 border-red-500/20">Down</Badge>;
+   248→    default: return <Badge variant="secondary">{status}</Badge>;
+   249→  }
+   250→}
+   251→
+   252→async function apiFetch(url: string, opts?: RequestInit) {
+   253→  const res = await fetch(url, { headers: authHeaders(), ...opts });
+   254→  if (!res.ok) {
+   255→    const err = await res.json().catch(() => ({ error: 'Request failed' }));
+   256→    throw new Error(err.error || err.message || `HTTP ${res.status}`);
+   257→  }
+   258→  return res.json();
+   259→}
+   260→
+   261→// ═══════════════════════════════════════════════════════════════════════════════
+   262→// Main Component
+   263→// ═══════════════════════════════════════════════════════════════════════════════
+   264→
+   265→export function AiInfraView() {
+   266→  const { memberRole } = useAppStore();
+   267→  const isAdmin = memberRole === 'owner' || memberRole === 'admin';
+   268→
+   269→  // ─── Tab state ───────────────────────────────────────────────────────────────
+   270→  const [activeTab, setActiveTab] = useState<TabId>('providers');
+   271→
+   272→  // ─── Providers state ──────────────────────────────────────────────────────────
+   273→  const [providers, setProviders] = useState<ProviderRecord[]>([]);
+   274→  const [providersLoading, setProvidersLoading] = useState(true);
+   275→  const [showAddProvider, setShowAddProvider] = useState(false);
+   276→  const [addStep, setAddStep] = useState(1);
+   277→  const [formName, setFormName] = useState('');
+   278→  const [formType, setFormType] = useState('openai');
+   279→  const [formApiKey, setFormApiKey] = useState('');
+   280→  const [formBaseUrl, setFormBaseUrl] = useState('');
+   281→  const [formOrgId, setFormOrgId] = useState('');
+   282→  const [formProjectId, setFormProjectId] = useState('');
+   283→  const [formRegion, setFormRegion] = useState('');
+   284→  const [formTimeout, setFormTimeout] = useState(30000);
+   285→  const [formRetryCount, setFormRetryCount] = useState(3);
+   286→  const [formShowKey, setFormShowKey] = useState(false);
+   287→  const [testingConn, setTestingConn] = useState(false);
+   288→  const [testResult, setTestResult] = useState<{ latency: number; modelCount: number } | null>(null);
+   289→  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+   290→  const [formDefaultModel, setFormDefaultModel] = useState('');
+   291→  const [savingProvider, setSavingProvider] = useState(false);
+   292→  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+   293→  const [editingProvider, setEditingProvider] = useState<ProviderRecord | null>(null);
+   294→  const [showEditDialog, setShowEditDialog] = useState(false);
+   295→
+   296→  // ─── Models state ─────────────────────────────────────────────────────────────
+   297→  const [models, setModels] = useState<ModelRecord[]>([]);
+   298→  const [modelsLoading, setModelsLoading] = useState(true);
+   299→  const [modelSearch, setModelSearch] = useState('');
+   300→  const [modelProviderFilter, setModelProviderFilter] = useState('all');
+   301→  const [modelCapabilityFilter, setModelCapabilityFilter] = useState('all');
+   302→  const [modelStatusFilter, setModelStatusFilter] = useState('all');
+   303→  const [togglingModel, setTogglingModel] = useState<string | null>(null);
+   304→
+   305→  // ─── Defaults state ───────────────────────────────────────────────────────────
+   306→  const [defaults, setDefaults] = useState<Record<string, UseCaseDefault>>({});
+   307→  const [defaultsLoading, setDefaultsLoading] = useState(true);
+   308→  const [savingDefault, setSavingDefault] = useState<string | null>(null);
+   309→
+   310→  // ─── Usage state ──────────────────────────────────────────────────────────────
+   311→  const [usage, setUsage] = useState<UsageStats | null>(null);
+   312→  const [usageLoading, setUsageLoading] = useState(true);
+   313→  const [usagePeriod, setUsagePeriod] = useState('30d');
+   314→
+   315→  // ─── Routing state ────────────────────────────────────────────────────────────
+   316→  const [routingRules, setRoutingRules] = useState<RoutingRule[]>([]);
+   317→  const [routingLoading, setRoutingLoading] = useState(true);
+   318→  const [showAddRule, setShowAddRule] = useState(false);
+   319→  const [ruleFormUseCase, setRuleFormUseCase] = useState('');
+   320→  const [ruleFormPrimary, setRuleFormPrimary] = useState('');
+   321→  const [ruleFormFallback, setRuleFormFallback] = useState('');
+   322→  const [ruleFormPriority, setRuleFormPriority] = useState(1);
+   323→  const [savingRule, setSavingRule] = useState(false);
+   324→  const [editingRule, setEditingRule] = useState<RoutingRule | null>(null);
+   325→
+   326→  // ─── Limits state ─────────────────────────────────────────────────────────────
+   327→  const [limits, setLimits] = useState<LimitsConfig>({
+   328→    monthlyBudget: 0, dailyBudget: 0, monthlyTokens: 0, dailyTokens: 0,
+   329→    monthlyRequests: 0, dailyRequests: 0, concurrentRequests: 0,
+   330→    perUserDailyRequests: 0, perProjectDailyRequests: 0, perAgentDailyRequests: 0,
+   331→  });
+   332→  const [limitsLoading, setLimitsLoading] = useState(true);
+   333→  const [savingLimits, setSavingLimits] = useState(false);
+   334→
+   335→  // ─── Logs state ───────────────────────────────────────────────────────────────
+   336→  const [logs, setLogs] = useState<LogEntry[]>([]);
+   337→  const [logsLoading, setLogsLoading] = useState(true);
+   338→  const [logsPage, setLogsPage] = useState(1);
+   339→  const [logsTotalPages, setLogsTotalPages] = useState(1);
+   340→  const [logProviderFilter, setLogProviderFilter] = useState('all');
+   341→  const [logModelSearch, setLogModelSearch] = useState('');
+   342→  const [logTypeFilter, setLogTypeFilter] = useState('all');
+   343→  const [logStatusFilter, setLogStatusFilter] = useState<'all' | 'success' | 'fail'>('all');
+   344→
+   345→  // ─── Health state ─────────────────────────────────────────────────────────────
+   346→  const [healthData, setHealthData] = useState<HealthStatus[]>([]);
+   347→  const [healthLoading, setHealthLoading] = useState(true);
+   348→  const [checkingAllHealth, setCheckingAllHealth] = useState(false);
+   349→  const [checkingProviderHealth, setCheckingProviderHealth] = useState<string | null>(null);
+   350→  const healthInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+   351→
+   352→  // ─── Credentials reveal state ─────────────────────────────────────────────────
+   353→  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+   354→  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   355→
+   356→  // ═══════════════════════════════════════════════════════════════════════════════
+   357→  // Data fetchers
+   358→  // ═══════════════════════════════════════════════════════════════════════════════
+   359→
+   360→  const fetchProviders = useCallback(async () => {
+   361→    setProvidersLoading(true);
+   362→    try {
+   363→      const data = await apiFetch('/api/ai-infra/providers');
+   364→      setProviders(data.providers || data || []);
+   365→    } catch (e: unknown) {
+   366→      const msg = e instanceof Error ? e.message : 'Failed to load providers';
+   367→      toast.error(msg);
+   368→      setProviders([]);
+   369→    } finally {
+   370→      setProvidersLoading(false);
+   371→    }
+   372→  }, []);
+   373→
+   374→  const fetchModels = useCallback(async () => {
+   375→    setModelsLoading(true);
+   376→    try {
+   377→      const data = await apiFetch('/api/ai-infra/models');
+   378→      setModels(data.models || data || []);
+   379→    } catch (e: unknown) {
+   380→      const msg = e instanceof Error ? e.message : 'Failed to load models';
+   381→      toast.error(msg);
+   382→      setModels([]);
+   383→    } finally {
+   384→      setModelsLoading(false);
+   385→    }
+   386→  }, []);
+   387→
+   388→  const fetchDefaults = useCallback(async () => {
+   389→    setDefaultsLoading(true);
+   390→    try {
+   391→      const data = await apiFetch('/api/ai-infra/defaults');
+   392→      setDefaults(data.defaults || data || {});
+   393→    } catch {
+   394→      setDefaults({});
+   395→    } finally {
+   396→      setDefaultsLoading(false);
+   397→    }
+   398→  }, []);
+   399→
+   400→  const fetchUsage = useCallback(async (period: string) => {
+   401→    setUsageLoading(true);
+   402→    try {
+   403→      const data = await apiFetch(`/api/ai-infra/usage?period=${period}`);
+   404→      setUsage(data);
+   405→    } catch {
+   406→      setUsage(null);
+   407→    } finally {
+   408→      setUsageLoading(false);
+   409→    }
+   410→  }, []);
+   411→
+   412→  const fetchRouting = useCallback(async () => {
+   413→    setRoutingLoading(true);
+   414→    try {
+   415→      const data = await apiFetch('/api/ai-infra/routing');
+   416→      setRoutingRules(data.rules || data || []);
+   417→    } catch {
+   418→      setRoutingRules([]);
+   419→    } finally {
+   420→      setRoutingLoading(false);
+   421→    }
+   422→  }, []);
+   423→
+   424→  const fetchLimits = useCallback(async () => {
+   425→    setLimitsLoading(true);
+   426→    try {
+   427→      const data = await apiFetch('/api/ai-infra/limits');
+   428→      setLimits({ ...limits, ...data });
+   429→    } catch {
+   430→      // keep defaults
+   431→    } finally {
+   432→      setLimitsLoading(false);
+   433→    }
+   434→  }, []);
+   435→
+   436→  const fetchLogs = useCallback(async (page: number) => {
+   437→    setLogsLoading(true);
+   438→    try {
+   439→      const params = new URLSearchParams({ page: String(page), limit: '50' });
+   440→      if (logProviderFilter !== 'all') params.set('provider', logProviderFilter);
+   441→      if (logModelSearch) params.set('model', logModelSearch);
+   442→      if (logTypeFilter !== 'all') params.set('type', logTypeFilter);
+   443→      if (logStatusFilter !== 'all') params.set('status', logStatusFilter);
+   444→      const data = await apiFetch(`/api/ai-infra/logs?${params}`);
+   445→      setLogs(data.logs || data || []);
+   446→      setLogsTotalPages(data.totalPages || 1);
+   447→      setLogsPage(page);
+   448→    } catch {
+   449→      setLogs([]);
+   450→    } finally {
+   451→      setLogsLoading(false);
+   452→    }
+   453→  }, [logProviderFilter, logModelSearch, logTypeFilter, logStatusFilter]);
+   454→
+   455→  const fetchHealth = useCallback(async () => {
+   456→    setHealthLoading(true);
+   457→    try {
+   458→      const data = await apiFetch('/api/ai-infra/health');
+   459→      setHealthData(data.providers || data || []);
+   460→    } catch {
+   461→      setHealthData([]);
+   462→    } finally {
+   463→      setHealthLoading(false);
+   464→    }
+   465→  }, []);
+   466→
+   467→  // ─── Initial loads ────────────────────────────────────────────────────────────
+   468→  useEffect(() => { fetchProviders(); }, [fetchProviders]);
+   469→
+   470→  // Load models when tab opens
+   471→  useEffect(() => {
+   472→    if (activeTab === 'models' || activeTab === 'defaults') fetchModels();
+   473→  }, [activeTab, fetchModels]);
+   474→
+   475→  useEffect(() => {
+   476→    if (activeTab === 'defaults') fetchDefaults();
+   477→  }, [activeTab, fetchDefaults]);
+   478→
+   479→  useEffect(() => {
+   480→    if (activeTab === 'usage') fetchUsage(usagePeriod);
+   481→  }, [activeTab, usagePeriod, fetchUsage]);
+   482→
+   483→  useEffect(() => {
+   484→    if (activeTab === 'routing') fetchRouting();
+   485→  }, [activeTab, fetchRouting]);
+   486→
+   487→  useEffect(() => {
+   488→    if (activeTab === 'limits') fetchLimits();
+   489→  }, [activeTab, fetchLimits]);
+   490→
+   491→  useEffect(() => {
+   492→    if (activeTab === 'logs') fetchLogs(1);
+   493→  }, [activeTab, fetchLogs]);
+   494→
+   495→  useEffect(() => {
+   496→    if (activeTab === 'health') fetchHealth();
+   497→  }, [activeTab, fetchHealth]);
+   498→
+   499→  // Health auto-refresh
+   500→  useEffect(() => {
+   501→    if (activeTab === 'health') {
+   502→      healthInterval.current = setInterval(fetchHealth, 60000);
+   503→    }
+   504→    return () => {
+   505→      if (healthInterval.current) clearInterval(healthInterval.current);
+   506→    };
+   507→  }, [activeTab, fetchHealth]);
+   508→
+   509→  // Cleanup reveal timer
+   510→  useEffect(() => {
+   511→    return () => {
+   512→      if (revealTimer.current) clearTimeout(revealTimer.current);
+   513→    };
+   514→  }, []);
+   515→
+   516→  // ═══════════════════════════════════════════════════════════════════════════════
+   517→  // Provider handlers
+   518→  // ═══════════════════════════════════════════════════════════════════════════════
+   519→
+   520→  const resetAddForm = () => {
+   521→    setFormName(''); setFormType('openai'); setFormApiKey(''); setFormBaseUrl('');
+   522→    setFormOrgId(''); setFormProjectId(''); setFormRegion('');
+   523→    setFormTimeout(30000); setFormRetryCount(3); setFormShowKey(false);
+   524→    setTestResult(null); setFetchedModels([]); setFormDefaultModel(''); setAddStep(1);
+   525→  };
+   526→
+   527→  const openAddProvider = () => { resetAddForm(); setShowAddProvider(true); };
+   528→
+   529→  const handleTypeChange = (type: string) => {
+   530→    setFormType(type);
+   531→    setFormBaseUrl(PROVIDERS[type]?.defaultBaseUrl || '');
+   532→    setFormOrgId(''); setFormProjectId(''); setFormRegion('');
+   533→  };
+   534→
+   535→  const handleTestConnection = async () => {
+   536→    setTestingConn(true);
+   537→    setTestResult(null);
+   538→    try {
+   539→      const data = await apiFetch('/api/ai-infra/providers/test', {
+   540→        method: 'POST',
+   541→        body: JSON.stringify({
+   542→          providerType: formType, apiKey: formApiKey, baseUrl: formBaseUrl,
+   543→          orgId: formOrgId, projectId: formProjectId, region: formRegion,
+   544→        }),
+   545→      });
+   546→      setTestResult({ latency: data.latency || 0, modelCount: data.modelCount || 0 });
+   547→      setFetchedModels(data.models || []);
+   548→      setAddStep(4);
+   549→      toast.success(`Connection successful! ${data.modelCount || 0} models found`);
+   550→    } catch (e: unknown) {
+   551→      const msg = e instanceof Error ? e.message : 'Connection failed';
+   552→      toast.error(msg);
+   553→    } finally {
+   554→      setTestingConn(false);
+   555→    }
+   556→  };
+   557→
+   558→  const handleSaveProvider = async () => {
+   559→    setSavingProvider(true);
+   560→    try {
+   561→      await apiFetch('/api/ai-infra/providers', {
+   562→        method: 'POST',
+   563→        body: JSON.stringify({
+   564→          name: formName, providerType: formType, apiKey: formApiKey,
+   565→          baseUrl: formBaseUrl, orgId: formOrgId, projectId: formProjectId,
+   566→          region: formRegion, timeout: formTimeout, retryCount: formRetryCount,
+   567→          defaultModel: formDefaultModel,
+   568→        }),
+   569→      });
+   570→      toast.success('Provider saved');
+   571→      setShowAddProvider(false);
+   572→      fetchProviders();
+   573→    } catch (e: unknown) {
+   574→      const msg = e instanceof Error ? e.message : 'Failed to save';
+   575→      toast.error(msg);
+   576→    } finally {
+   577→      setSavingProvider(false);
+   578→    }
+   579→  };
+   580→
+   581→  const handleSetActive = async (id: string) => {
+   582→    try {
+   583→      await apiFetch(`/api/ai-infra/providers/${id}`, {
+   584→        method: 'PUT',
+   585→        body: JSON.stringify({ isActive: true }),
+   586→      });
+   587→      toast.success('Provider activated');
+   588→      fetchProviders();
+   589→    } catch (e: unknown) {
+   590→      toast.error(e instanceof Error ? e.message : 'Failed');
+   591→    }
+   592→  };
+   593→
+   594→  const handleRefreshModels = async (id: string) => {
+   595→    setRefreshingId(id);
+   596→    try {
+   597→      await apiFetch(`/api/ai-infra/providers/${id}/refresh`, { method: 'POST' });
+   598→      toast.success('Models refreshed');
+   599→      fetchProviders();
+   600→      fetchModels();
+   601→    } catch (e: unknown) {
+   602→      toast.error(e instanceof Error ? e.message : 'Refresh failed');
+   603→    } finally {
+   604→      setRefreshingId(null);
+   605→    }
+   606→  };
+   607→
+   608→  const handleDeleteProvider = async (id: string) => {
+   609→    try {
+   610→      await apiFetch(`/api/ai-infra/providers/${id}`, { method: 'DELETE' });
+   611→      toast.success('Provider deleted');
+   612→      fetchProviders();
+   613→    } catch (e: unknown) {
+   614→      toast.error(e instanceof Error ? e.message : 'Delete failed');
+   615→    }
+   616→  };
+   617→
+   618→  const handleEditProvider = (p: ProviderRecord) => {
+   619→    setEditingProvider(p);
+   620→    setFormName(p.name);
+   621→    setFormType(p.providerType);
+   622→    setFormBaseUrl(p.baseUrl);
+   623→    setFormOrgId(p.orgId || '');
+   624→    setFormProjectId(p.projectId || '');
+   625→    setFormRegion(p.region || '');
+   626→    setFormTimeout(p.timeout || 30000);
+   627→    setFormRetryCount(p.retryCount || 3);
+   628→    setShowEditDialog(true);
+   629→  };
+   630→
+   631→  const handleSaveEditProvider = async () => {
+   632→    if (!editingProvider) return;
+   633→    setSavingProvider(true);
+   634→    try {
+   635→      await apiFetch(`/api/ai-infra/providers/${editingProvider.id}`, {
+   636→        method: 'PUT',
+   637→        body: JSON.stringify({
+   638→          name: formName, baseUrl: formBaseUrl, orgId: formOrgId,
+   639→          projectId: formProjectId, region: formRegion,
+   640→          timeout: formTimeout, retryCount: formRetryCount,
+   641→        }),
+   642→      });
+   643→      toast.success('Provider updated');
+   644→      setShowEditDialog(false);
+   645→      setEditingProvider(null);
+   646→      fetchProviders();
+   647→    } catch (e: unknown) {
+   648→      toast.error(e instanceof Error ? e.message : 'Update failed');
+   649→    } finally {
+   650→      setSavingProvider(false);
+   651→    }
+   652→  };
+   653→
+   654→  // ═══════════════════════════════════════════════════════════════════════════════
+   655→  // Model handlers
+   656→  // ═══════════════════════════════════════════════════════════════════════════════
+   657→
+   658→  const handleToggleModel = async (model: ModelRecord) => {
+   659→    setTogglingModel(model.id);
+   660→    try {
+   661→      await apiFetch('/api/ai-infra/models', {
+   662→        method: 'PUT',
+   663→        body: JSON.stringify({ id: model.id, enabled: !model.enabled }),
+   664→      });
+   665→      toast.success(`Model ${model.enabled ? 'disabled' : 'enabled'}`);
+   666→      fetchModels();
+   667→    } catch (e: unknown) {
+   668→      toast.error(e instanceof Error ? e.message : 'Failed');
+   669→    } finally {
+   670→      setTogglingModel(null);
+   671→    }
+   672→  };
+   673→
+   674→  const handleToggleFavorite = async (model: ModelRecord) => {
+   675→    try {
+   676→      await apiFetch('/api/ai-infra/models', {
+   677→        method: 'PUT',
+   678→        body: JSON.stringify({ id: model.id, favorite: !model.favorite }),
+   679→      });
+   680→      fetchModels();
+   681→    } catch (e: unknown) {
+   682→      toast.error(e instanceof Error ? e.message : 'Failed');
+   683→    }
+   684→  };
+   685→
+   686→  const handleSetDefaultModel = async (model: ModelRecord) => {
+   687→    try {
+   688→      await apiFetch('/api/ai-infra/models', {
+   689→        method: 'PUT',
+   690→        body: JSON.stringify({ id: model.id, isDefault: true }),
+   691→      });
+   692→      toast.success(`${model.modelId} set as default`);
+   693→      fetchModels();
+   694→    } catch (e: unknown) {
+   695→      toast.error(e instanceof Error ? e.message : 'Failed');
+   696→    }
+   697→  };
+   698→
+   699→  // ═══════════════════════════════════════════════════════════════════════════════
+   700→  // Defaults handlers
+   701→  // ═══════════════════════════════════════════════════════════════════════════════
+   702→
+   703→  const handleSaveDefault = async (useCase: string, modelId: string, providerId: string) => {
+   704→    setSavingDefault(useCase);
+   705→    try {
+   706→      await apiFetch('/api/ai-infra/defaults', {
+   707→        method: 'PUT',
+   708→        body: JSON.stringify({ useCase, modelId, providerId }),
+   709→      });
+   710→      toast.success(`Default updated for ${useCase}`);
+   711→      fetchDefaults();
+   712→    } catch (e: unknown) {
+   713→      toast.error(e instanceof Error ? e.message : 'Failed');
+   714→    } finally {
+   715→      setSavingDefault(null);
+   716→    }
+   717→  };
+   718→
+   719→  // ═══════════════════════════════════════════════════════════════════════════════
+   720→  // Routing handlers
+   721→  // ═══════════════════════════════════════════════════════════════════════════════
+   722→
+   723→  const handleSaveRule = async () => {
+   724→    setSavingRule(true);
+   725→    try {
+   726→      if (editingRule) {
+   727→        await apiFetch(`/api/ai-infra/routing/${editingRule.id}`, {
+   728→          method: 'PUT',
+   729→          body: JSON.stringify({
+   730→            useCase: ruleFormUseCase, primaryModel: ruleFormPrimary,
+   731→            fallbackModel: ruleFormFallback, priority: ruleFormPriority,
+   732→          }),
+   733→        });
+   734→        toast.success('Rule updated');
+   735→      } else {
+   736→        await apiFetch('/api/ai-infra/routing', {
+   737→          method: 'POST',
+   738→          body: JSON.stringify({
+   739→            useCase: ruleFormUseCase, primaryModel: ruleFormPrimary,
+   740→            fallbackModel: ruleFormFallback, priority: ruleFormPriority,
+   741→          }),
+   742→        });
+   743→        toast.success('Rule created');
+   744→      }
+   745→      setShowAddRule(false);
+   746→      setEditingRule(null);
+   747→      fetchRouting();
+   748→    } catch (e: unknown) {
+   749→      toast.error(e instanceof Error ? e.message : 'Failed');
+   750→    } finally {
+   751→      setSavingRule(false);
+   752→    }
+   753→  };
+   754→
+   755→  const handleDeleteRule = async (id: string) => {
+   756→    try {
+   757→      await apiFetch(`/api/ai-infra/routing/${id}`, { method: 'DELETE' });
+   758→      toast.success('Rule deleted');
+   759→      fetchRouting();
+   760→    } catch (e: unknown) {
+   761→      toast.error(e instanceof Error ? e.message : 'Failed');
+   762→    }
+   763→  };
+   764→
+   765→  const handleToggleRule = async (rule: RoutingRule) => {
+   766→    try {
+   767→      await apiFetch(`/api/ai-infra/routing/${rule.id}`, {
+   768→        method: 'PUT',
+   769→        body: JSON.stringify({ active: !rule.active }),
+   770→      });
+   771→      fetchRouting();
+   772→    } catch (e: unknown) {
+   773→      toast.error(e instanceof Error ? e.message : 'Failed');
+   774→    }
+   775→  };
+   776→
+   777→  // ═══════════════════════════════════════════════════════════════════════════════
+   778→  // Limits handlers
+   779→  // ═══════════════════════════════════════════════════════════════════════════════
+   780→
+   781→  const handleSaveLimits = async () => {
+   782→    setSavingLimits(true);
+   783→    try {
+   784→      await apiFetch('/api/ai-infra/limits', {
+   785→        method: 'PUT',
+   786→        body: JSON.stringify(limits),
+   787→      });
+   788→      toast.success('Limits saved');
+   789→    } catch (e: unknown) {
+   790→      toast.error(e instanceof Error ? e.message : 'Failed');
+   791→    } finally {
+   792→      setSavingLimits(false);
+   793→    }
+   794→  };
+   795→
+   796→  // ═══════════════════════════════════════════════════════════════════════════════
+   797→  // Logs handlers
+   798→  // ═══════════════════════════════════════════════════════════════════════════════
+   799→
+   800→  const handleClearLogs = async () => {
+   801→    try {
+   802→      await apiFetch('/api/ai-infra/logs', {
+   803→        method: 'DELETE',
+   804→        body: JSON.stringify({ olderThanDays: 30 }),
+   805→      });
+   806→      toast.success('Old logs cleared');
+   807→      fetchLogs(1);
+   808→    } catch (e: unknown) {
+   809→      toast.error(e instanceof Error ? e.message : 'Failed');
+   810→    }
+   811→  };
+   812→
+   813→  const handleExportCsv = () => {
+   814→    const header = 'Time,Provider,Model,Type,Tokens,Cost ($),Duration (ms),Status\n';
+   815→    const rows = logs.map(l =>
+   816→      `${l.timestamp},${l.provider},${l.model},${l.type},${l.tokens},${l.cost.toFixed(4)},${l.duration},${l.success ? 'success' : 'fail'}`
+   817→    ).join('\n');
+   818→    const blob = new Blob([header + rows], { type: 'text/csv' });
+   819→    const url = URL.createObjectURL(blob);
+   820→    const a = document.createElement('a');
+   821→    a.href = url;
+   822→    a.download = `ai-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+   823→    a.click();
+   824→    URL.revokeObjectURL(url);
+   825→    toast.success('CSV exported');
+   826→  };
+   827→
+   828→  // ═══════════════════════════════════════════════════════════════════════════════
+   829→  // Health handlers
+   830→  // ═══════════════════════════════════════════════════════════════════════════════
+   831→
+   832→  const handleCheckAllHealth = async () => {
+   833→    setCheckingAllHealth(true);
+   834→    try {
+   835→      await apiFetch('/api/ai-infra/health', { method: 'POST' });
+   836→      toast.success('Health checks initiated');
+   837→      setTimeout(fetchHealth, 2000);
+   838→    } catch (e: unknown) {
+   839→      toast.error(e instanceof Error ? e.message : 'Failed');
+   840→    } finally {
+   841→      setCheckingAllHealth(false);
+   842→    }
+   843→  };
+   844→
+   845→  const handleCheckProviderHealth = async (pId: string) => {
+   846→    setCheckingProviderHealth(pId);
+   847→    try {
+   848→      await apiFetch('/api/ai-infra/health', {
+   849→        method: 'POST',
+   850→        body: JSON.stringify({ providerId: pId }),
+   851→      });
+   852→      toast.success('Health check triggered');
+   853→      setTimeout(fetchHealth, 1500);
+   854→    } catch (e: unknown) {
+   855→      toast.error(e instanceof Error ? e.message : 'Failed');
+   856→    } finally {
+   857→      setCheckingProviderHealth(null);
+   858→    }
+   859→  };
+   860→
+   861→  // ═══════════════════════════════════════════════════════════════════════════════
+   862→  // Credential handlers
+   863→  // ═══════════════════════════════════════════════════════════════════════════════
+   864→
+   865→  const handleRevealKey = (id: string) => {
+   866→    if (revealTimer.current) clearTimeout(revealTimer.current);
+   867→    setRevealedKey(id);
+   868→    revealTimer.current = setTimeout(() => setRevealedKey(null), 5000);
+   869→  };
+   870→
+   871→  const handleRotateKey = async (p: ProviderRecord) => {
+   872→    try {
+   873→      const newKey = prompt(`Enter new API key for ${p.name}:`);
+   874→      if (!newKey) return;
+   875→      await apiFetch(`/api/ai-infra/providers/${p.id}`, {
+   876→        method: 'PUT',
+   877→        body: JSON.stringify({ apiKey: newKey }),
+   878→      });
+   879→      toast.success('API key rotated');
+   880→      fetchProviders();
+   881→    } catch (e: unknown) {
+   882→      toast.error(e instanceof Error ? e.message : 'Failed');
+   883→    }
+   884→  };
+   885→
+   886→  const handleCopyKey = (key: string) => {
+   887→    navigator.clipboard.writeText(key);
+   888→    toast.success('Copied to clipboard');
+   889→  };
+   890→
+   891→  // ═══════════════════════════════════════════════════════════════════════════════
+   892→  // Loading Spinner helper
+   893→  // ═══════════════════════════════════════════════════════════════════════════════
+   894→
+   895→  const Spin = ({ className }: { className?: string }) => (
+   896→    <Loader2 className={`w-4 h-4 animate-spin ${className || ''}`} />
+   897→  );
+   898→
+   899→  // ═══════════════════════════════════════════════════════════════════════════════
+   900→  // Tab 1: Providers
+   901→  // ═══════════════════════════════════════════════════════════════════════════════
+   902→
+   903→  const renderProviders = () => {
+   904→    if (providersLoading) {
+   905→      return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>;
+   906→    }
+   907→
+   908→    const total = providers.length;
+   909→    const active = providers.filter(p => p.isActive).length;
+   910→    const withModels = providers.filter(p => p.modelCount > 0).length;
+   911→    const needsAttention = providers.filter(p => !p.isActive || (p.lastTestedAt && p.lastTestLatency && p.lastTestLatency > 5000)).length;
+   912→
+   913→    return (
+   914→      <div className="space-y-6">
+   915→        {/* Stats */}
+   916→        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+   917→          {[
+   918→            { label: 'Total Providers', value: total, icon: Plug, color: 'text-bh' },
+   919→            { label: 'Active', value: active, icon: CheckCircle2, color: 'text-emerald-500' },
+   920→            { label: 'With Models', value: withModels, icon: Cpu, color: 'text-blue-500' },
+   921→            { label: 'Needs Attention', value: needsAttention, icon: AlertTriangle, color: 'text-amber-500' },
+   922→          ].map(s => (
+   923→            <Card key={s.label} className="py-4">
+   924→              <CardContent className="flex items-center gap-3">
+   925→                <div className={`p-2 rounded-lg bg-muted ${s.color}`}><s.icon className="w-5 h-5" /></div>
+   926→                <div>
+   927→                  <p className="text-2xl font-bold">{s.value}</p>
+   928→                  <p className="text-xs text-muted-foreground">{s.label}</p>
+   929→                </div>
+   930→              </CardContent>
+   931→            </Card>
+   932→          ))}
+   933→        </div>
+   934→
+   935→        {/* Actions */}
+   936→        <div className="flex items-center justify-between">
+   937→          <h3 className="text-sm font-semibold">Providers</h3>
+   938→          <Button size="sm" onClick={openAddProvider} disabled={!isAdmin}><Plus className="w-4 h-4 mr-1.5" />Add Provider</Button>
+   939→        </div>
+   940→
+   941→        {/* Provider list */}
+   942→        {providers.length === 0 ? (
+   943→          <Card className="py-8">
+   944→            <CardContent className="text-center text-muted-foreground text-sm">
+   945→              <Plug className="w-8 h-8 mx-auto mb-2 opacity-40" />
+   946→              <p>No providers configured yet. Add your first provider to get started.</p>
+   947→            </CardContent>
+   948→          </Card>
+   949→        ) : (
+   950→          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+   951→            {providers.map(p => {
+   952→              const def = PROVIDERS[p.providerType];
+   953→              return (
+   954→                <Card key={p.id} className="py-4">
+   955→                  <CardContent className="space-y-3">
+   956→                    <div className="flex items-start justify-between">
+   957→                      <div className="flex items-center gap-2">
+   958→                        <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: def?.color || '#64748b' }} />
+   959→                        <div>
+   960→                          <p className="font-medium text-sm">{p.name}</p>
+   961→                          <p className="text-xs text-muted-foreground">{def?.name || p.providerType}</p>
+   962→                        </div>
+   963→                      </div>
+   964→                      <div className="flex items-center gap-1.5">
+   965→                        {p.isActive ? <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/20 text-[10px] px-1.5">Active</Badge> : <Badge variant="secondary" className="text-[10px] px-1.5">Inactive</Badge>}
+   966→                      </div>
+   967→                    </div>
+   968→                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
+   969→                      <span className="flex items-center gap-1"><Cpu className="w-3 h-3" />{p.modelCount} models</span>
+   970→                      {p.lastTestLatency != null && <span className="flex items-center gap-1"><Zap className="w-3 h-3" />{p.lastTestLatency}ms</span>}
+   971→                      {p.lastTestedAt && <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{fmtDate(p.lastTestedAt)}</span>}
+   972→                    </div>
+   973→                    <div className="flex items-center gap-1.5 pt-1">
+   974→                      {!p.isActive && (
+   975→                        <TooltipProvider><Tooltip><TooltipTrigger asChild>
+   976→                          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleSetActive(p.id)}><CheckCircle2 className="w-3 h-3 mr-1" />Activate</Button>
+   977→                        </TooltipTrigger><TooltipContent>Set as active</TooltipContent></Tooltip></TooltipProvider>
+   978→                      )}
+   979→                      <Button variant="outline" size="sm" className="h-7 text-xs" disabled={refreshingId === p.id} onClick={() => handleRefreshModels(p.id)}>
+   980→                        {refreshingId === p.id ? <Spin /> : <RefreshCw className="w-3 h-3 mr-1" />}Refresh
+   981→                      </Button>
+   982→                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleEditProvider(p)}><Pencil className="w-3 h-3 mr-1" />Edit</Button>
+   983→                      <AlertDialog>
+   984→                        <AlertDialogTrigger asChild><Button variant="outline" size="sm" className="h-7 text-xs text-destructive hover:bg-destructive/10"><Trash2 className="w-3 h-3 mr-1" />Delete</Button></AlertDialogTrigger>
+   985→                        <AlertDialogContent>
+   986→                          <AlertDialogHeader><AlertDialogTitle>Delete {p.name}?</AlertDialogTitle><AlertDialogDescription>This will remove the provider and all its model configurations. This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+   987→                          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => handleDeleteProvider(p.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter>
+   988→                        </AlertDialogContent>
+   989→                      </AlertDialog>
+   990→                    </div>
+   991→                  </CardContent>
+   992→                </Card>
+   993→              );
+   994→            })}
+   995→          </div>
+   996→        )}
+   997→
+   998→        {/* Add Provider Dialog */}
+   999→        <Dialog open={showAddProvider} onOpenChange={(open) => { if (!open) { setShowAddProvider(false); resetAddForm(); } }}>
+  1000→          <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+  1001→            <DialogHeader><DialogTitle>Add Provider</DialogTitle><DialogDescription>Configure a new AI provider in {addStep}/4</DialogDescription></DialogHeader>
+  1002→
+  1003→            {/* Step indicators */}
+  1004→            <div className="flex gap-2 mb-2">
+  1005→              {[1, 2, 3, 4].map(s => (
+  1006→                <div key={s} className={`h-1 flex-1 rounded-full ${s <= addStep ? 'bg-bh' : 'bg-muted'}`} />
+  1007→              ))}
+  1008→            </div>
+  1009→
+  1010→            <div className="space-y-4">
+  1011→              {/* Step 1: Name & Type */}
+  1012→              {addStep >= 1 && (
+  1013→                <div className="space-y-3">
+  1014→                  <div><Label className="text-xs">Provider Name</Label><Input value={formName} onChange={e => setFormName(e.target.value)} placeholder="e.g., My OpenAI" className="mt-1" /></div>
+  1015→                  <div>
+  1016→                    <Label className="text-xs">Provider Type</Label>
+  1017→                    <Select value={formType} onValueChange={handleTypeChange}>
+  1018→                      <SelectTrigger className="w-full mt-1"><SelectValue /></SelectTrigger>
+  1019→                      <SelectContent className="max-h-64">
+  1020→                        {PROVIDER_LIST.map(p => (
+  1021→                          <SelectItem key={p.id} value={p.id}>
+  1022→                            <div className="flex items-center gap-2"><div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} /><span>{p.name}</span><span className="text-xs text-muted-foreground">{p.description}</span></div>
+  1023→                          </SelectItem>
+  1024→                        ))}
+  1025→                      </SelectContent>
+  1026→                    </Select>
+  1027→                  </div>
+  1028→                </div>
+  1029→              )}
+  1030→
+  1031→              {/* Step 2: API Key & Base URL */}
+  1032→              {addStep >= 2 && (
+  1033→                <div className="space-y-3">
+  1034→                  <Separator />
+  1035→                  <div>
+  1036→                    <Label className="text-xs">API Key</Label>
+  1037→                    <div className="relative mt-1">
+  1038→                      <Input type={formShowKey ? 'text' : 'password'} value={formApiKey} onChange={e => setFormApiKey(e.target.value)} placeholder="sk-..." className="pr-10" />
+  1039→                      <Button variant="ghost" size="sm" className="absolute right-0 top-0 h-full px-2" onClick={() => setFormShowKey(!formShowKey)}>{formShowKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</Button>
+  1040→                    </div>
+  1041→                  </div>
+  1042→                  {PROVIDERS[formType]?.supportsCustomBaseUrl && (
+  1043→                    <div>
+  1044→                      <Label className="text-xs">Base URL</Label>
+  1045→                      <Input value={formBaseUrl} onChange={e => setFormBaseUrl(e.target.value)} placeholder="https://api.openai.com/v1" className="mt-1" />
+  1046→                    </div>
+  1047→                  )}
+  1048→                  <Button className="w-full" onClick={handleTestConnection} disabled={!formName || !formApiKey || testingConn}>
+  1049→                    {testingConn ? <><Spin className="mr-2" />Testing...</> : 'Test Connection'}
+  1050→                  </Button>
+  1051→                  {testResult && (
+  1052→                    <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 text-emerald-600 text-sm">
+  1053→                      <CheckCircle2 className="w-4 h-4" />
+  1054→                      Connected in {testResult.latency}ms — {testResult.modelCount} models found
+  1055→                    </div>
+  1056→                  )}
+  1057→                </div>
+  1058→              )}
+  1059→
+  1060→              {/* Step 3: Optional fields */}
+  1061→              {addStep >= 3 && (
+  1062→                <div className="space-y-3">
+  1063→                  <Separator />
+  1064→                  {PROVIDERS[formType]?.needsOrgId && (
+  1065→                    <div><Label className="text-xs">Organization ID</Label><Input value={formOrgId} onChange={e => setFormOrgId(e.target.value)} className="mt-1" /></div>
+  1066→                  )}
+  1067→                  {PROVIDERS[formType]?.needsProjectId && (
+  1068→                    <div><Label className="text-xs">Project ID</Label><Input value={formProjectId} onChange={e => setFormProjectId(e.target.value)} className="mt-1" /></div>
+  1069→                  )}
+  1070→                  {PROVIDERS[formType]?.needsRegion && (
+  1071→                    <div><Label className="text-xs">Region</Label><Input value={formRegion} onChange={e => setFormRegion(e.target.value)} placeholder="us-east-1" className="mt-1" /></div>
+  1072→                  )}
+  1073→                  <div className="grid grid-cols-2 gap-3">
+  1074→                    <div><Label className="text-xs">Timeout (ms)</Label><Input type="number" value={formTimeout} onChange={e => setFormTimeout(Number(e.target.value))} className="mt-1" /></div>
+  1075→                    <div><Label className="text-xs">Retry Count</Label><Input type="number" value={formRetryCount} onChange={e => setFormRetryCount(Number(e.target.value))} className="mt-1" /></div>
+  1076→                  </div>
+  1077→                </div>
+  1078→              )}
+  1079→
+  1080→              {/* Step 4: Default model */}
+  1081→              {addStep >= 4 && fetchedModels.length > 0 && (
+  1082→                <div className="space-y-3">
+  1083→                  <Separator />
+  1084→                  <div>
+  1085→                    <Label className="text-xs">Default Model</Label>
+  1086→                    <Select value={formDefaultModel} onValueChange={setFormDefaultModel}>
+  1087→                      <SelectTrigger className="w-full mt-1"><SelectValue placeholder="Select default model" /></SelectTrigger>
+  1088→                      <SelectContent className="max-h-64">
+  1089→                        {fetchedModels.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+  1090→                      </SelectContent>
+  1091→                    </Select>
+  1092→                  </div>
+  1093→                  <Button className="w-full" onClick={handleSaveProvider} disabled={!formName || savingProvider}>
+  1094→                    {savingProvider ? <><Spin className="mr-2" />Saving...</> : 'Save Provider'}
+  1095→                  </Button>
+  1096→                </div>
+  1097→              )}
+  1098→            </div>
+  1099→          </DialogContent>
+  1100→        </Dialog>
+  1101→
+  1102→        {/* Edit Provider Dialog */}
+  1103→        <Dialog open={showEditDialog} onOpenChange={(open) => { if (!open) setShowEditDialog(false); }}>
+  1104→          <DialogContent className="sm:max-w-lg">
+  1105→            <DialogHeader><DialogTitle>Edit Provider</DialogTitle><DialogDescription>Update provider settings</DialogDescription></DialogHeader>
+  1106→            <div className="space-y-4">
+  1107→              <div><Label className="text-xs">Name</Label><Input value={formName} onChange={e => setFormName(e.target.value)} className="mt-1" /></div>
+  1108→              {PROVIDERS[formType]?.supportsCustomBaseUrl && (
+  1109→                <div><Label className="text-xs">Base URL</Label><Input value={formBaseUrl} onChange={e => setFormBaseUrl(e.target.value)} className="mt-1" /></div>
+  1110→              )}
+  1111→              <div className="grid grid-cols-2 gap-3">
+  1112→                <div><Label className="text-xs">Timeout (ms)</Label><Input type="number" value={formTimeout} onChange={e => setFormTimeout(Number(e.target.value))} className="mt-1" /></div>
+  1113→                <div><Label className="text-xs">Retry Count</Label><Input type="number" value={formRetryCount} onChange={e => setFormRetryCount(Number(e.target.value))} className="mt-1" /></div>
+  1114→              </div>
+  1115→              <Button className="w-full" onClick={handleSaveEditProvider} disabled={savingProvider}>{savingProvider ? <><Spin className="mr-2" />Saving...</> : 'Update'}</Button>
+  1116→            </div>
+  1117→          </DialogContent>
+  1118→        </Dialog>
+  1119→      </div>
+  1120→    );
+  1121→  };
+  1122→
+  1123→  // ═══════════════════════════════════════════════════════════════════════════════
+  1124→  // Tab 2: Models
+  1125→  // ═══════════════════════════════════════════════════════════════════════════════
+  1126→
+  1127→  const renderModels = () => {
+  1128→    const enabledModels = models.filter(m => m.enabled);
+  1129→    const uniqueProviders = [...new Set(models.map(m => m.providerType))].sort();
+  1130→
+  1131→    const filtered = models.filter(m => {
+  1132→      if (modelSearch && !m.modelId.toLowerCase().includes(modelSearch.toLowerCase())) return false;
+  1133→      if (modelProviderFilter !== 'all' && m.providerType !== modelProviderFilter) return false;
+  1134→      if (modelCapabilityFilter !== 'all') {
+  1135→        if (modelCapabilityFilter === 'vision' && !m.vision) return false;
+  1136→        if (modelCapabilityFilter === 'reasoning' && !m.reasoning) return false;
+  1137→        if (modelCapabilityFilter === 'functionCalling' && !m.functionCalling) return false;
+  1138→      }
+  1139→      if (modelStatusFilter === 'enabled' && !m.enabled) return false;
+  1140→      if (modelStatusFilter === 'disabled' && m.enabled) return false;
+  1141→      return true;
+  1142→    });
+  1143→
+  1144→    return (
+  1145→      <div className="space-y-6">
+  1146→        {/* Stats */}
+  1147→        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+  1148→          {[
+  1149→            { label: 'Total Models', value: models.length },
+  1150→            { label: 'Enabled', value: enabledModels.length },
+  1151→            { label: 'Favorites', value: models.filter(m => m.favorite).length },
+  1152→          ].map(s => (
+  1153→            <Card key={s.label} className="py-4"><CardContent className="flex items-center gap-3"><div className="p-2 rounded-lg bg-muted text-bh"><Cpu className="w-5 h-5" /></div><div><p className="text-2xl font-bold">{s.value}</p><p className="text-xs text-muted-foreground">{s.label}</p></div></CardContent></Card>
+  1154→          ))}
+  1155→        </div>
+  1156→
+  1157→        {/* Filters */}
+  1158→        <div className="flex flex-col sm:flex-row gap-3">
+  1159→          <div className="relative flex-1">
+  1160→            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+  1161→            <Input placeholder="Search models..." value={modelSearch} onChange={e => setModelSearch(e.target.value)} className="pl-9" />
+  1162→          </div>
+  1163→          <Select value={modelProviderFilter} onValueChange={setModelProviderFilter}>
+  1164→            <SelectTrigger className="w-[160px]"><SelectValue placeholder="Provider" /></SelectTrigger>
+  1165→            <SelectContent>
+  1166→              <SelectItem value="all">All Providers</SelectItem>
+  1167→              {uniqueProviders.map(p => <SelectItem key={p} value={p}><div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: providerColor(p) }} />{providerName(p)}</div></SelectItem>)}
+  1168→            </SelectContent>
+  1169→          </Select>
+  1170→          <Select value={modelCapabilityFilter} onValueChange={setModelCapabilityFilter}>
+  1171→            <SelectTrigger className="w-[140px]"><SelectValue placeholder="Capability" /></SelectTrigger>
+  1172→            <SelectContent>
+  1173→              <SelectItem value="all">All</SelectItem>
+  1174→              <SelectItem value="vision">Vision</SelectItem>
+  1175→              <SelectItem value="reasoning">Reasoning</SelectItem>
+  1176→              <SelectItem value="functionCalling">Function Calling</SelectItem>
+  1177→            </SelectContent>
+  1178→          </Select>
+  1179→          <Select value={modelStatusFilter} onValueChange={setModelStatusFilter}>
+  1180→            <SelectTrigger className="w-[120px]"><SelectValue placeholder="Status" /></SelectTrigger>
+  1181→            <SelectContent>
+  1182→              <SelectItem value="all">All</SelectItem>
+  1183→              <SelectItem value="enabled">Enabled</SelectItem>
+  1184→              <SelectItem value="disabled">Disabled</SelectItem>
+  1185→            </SelectContent>
+  1186→          </Select>
+  1187→          <Button variant="outline" size="sm" onClick={() => { fetchModels(); }}><RefreshCw className="w-4 h-4 mr-1.5" />Refresh</Button>
+  1188→        </div>
+  1189→
+  1190→        {/* Table */}
+  1191→        {modelsLoading ? (
+  1192→          <Card className="py-4"><CardContent className="space-y-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</CardContent></Card>
+  1193→        ) : filtered.length === 0 ? (
+  1194→          <Card className="py-8"><CardContent className="text-center text-muted-foreground text-sm"><Cpu className="w-8 h-8 mx-auto mb-2 opacity-40" /><p>No models found</p></CardContent></Card>
+  1195→        ) : (
+  1196→          <Card className="py-0 overflow-hidden">
+  1197→            <Table>
+  1198→              <TableHeader><TableRow>
+  1199→                <TableHead>Model</TableHead>
+  1200→                <TableHead className="hidden sm:table-cell">Provider</TableHead>
+  1201→                <TableHead className="hidden md:table-cell">Context</TableHead>
+  1202→                <TableHead className="hidden lg:table-cell text-center">Vision</TableHead>
+  1203→                <TableHead className="hidden lg:table-cell text-center">FC</TableHead>
+  1204→                <TableHead className="hidden lg:table-cell text-center">Reasoning</TableHead>
+  1205→                <TableHead className="hidden md:table-cell text-center">Stream</TableHead>
+  1206→                <TableHead>Status</TableHead>
+  1207→                <TableHead className="text-right">Actions</TableHead>
+  1208→              </TableRow></TableHeader>
+  1209→              <TableBody>
+  1210→                {filtered.map(m => (
+  1211→                  <TableRow key={m.id}>
+  1212→                    <TableCell>
+  1213→                      <div className="flex items-center gap-2">
+  1214→                        <button onClick={() => handleToggleFavorite(m)} className="text-muted-foreground hover:text-amber-500 transition-colors">
+  1215→                          {m.favorite ? <Star className="w-4 h-4 fill-amber-500 text-amber-500" /> : <StarOff className="w-4 h-4" />}
+  1216→                        </button>
+  1217→                        <span className="font-medium text-sm">{m.modelId}</span>
+  1218→                        {m.isDefault && <Badge className="text-[9px] px-1 py-0">Default</Badge>}
+  1219→                      </div>
+  1220→                    </TableCell>
+  1221→                    <TableCell className="hidden sm:table-cell">
+  1222→                      <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: providerColor(m.providerType) }} /><span className="text-xs">{providerName(m.providerType)}</span></div>
+  1223→                    </TableCell>
+  1224→                    <TableCell className="hidden md:table-cell text-xs text-muted-foreground">{m.contextWindow ? `${fmt(m.contextWindow)}` : '—'}</TableCell>
+  1225→                    <TableCell className="hidden lg:table-cell text-center">{m.vision ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
+  1226→                    <TableCell className="hidden lg:table-cell text-center">{m.functionCalling ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
+  1227→                    <TableCell className="hidden lg:table-cell text-center">{m.reasoning ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
+  1228→                    <TableCell className="hidden md:table-cell text-center">{m.streaming ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <XCircle className="w-4 h-4 text-muted-foreground/40 mx-auto" />}</TableCell>
+  1229→                    <TableCell>{m.enabled ? <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/20 text-[10px] px-1.5">Enabled</Badge> : <Badge variant="secondary" className="text-[10px] px-1.5">Disabled</Badge>}</TableCell>
+  1230→                    <TableCell className="text-right">
+  1231→                      <div className="flex items-center justify-end gap-1">
+  1232→                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={togglingModel === m.id} onClick={() => handleToggleModel(m)}>
+  1233→                          {togglingModel === m.id ? <Spin /> : <Power className="w-3.5 h-3.5" />}
+  1234→                        </Button>
+  1235→                        {!m.isDefault && (
+  1236→                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
+  1237→                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleSetDefaultModel(m)}><Star className="w-3.5 h-3.5" /></Button>
+  1238→                          </TooltipTrigger><TooltipContent>Set as default</TooltipContent></Tooltip></TooltipProvider>
+  1239→                        )}
+  1240→                      </div>
+  1241→                    </TableCell>
+  1242→                  </TableRow>
+  1243→                ))}
+  1244→              </TableBody>
+  1245→            </Table>
+  1246→          </Card>
+  1247→        )}
+  1248→      </div>
+  1249→    );
+  1250→  };
+  1251→
+  1252→  // Helper component for Power icon since it's not in the list
+  1253→  const Power = ({ className }: { className?: string }) => (
+  1254→    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+  1255→  );
+  1256→
+  1257→  // ═══════════════════════════════════════════════════════════════════════════════
+  1258→  // Tab 3: Defaults
+  1259→  // ═══════════════════════════════════════════════════════════════════════════════
+  1260→
+  1261→  const renderDefaults = () => {
+  1262→    const enabledModels = models.filter(m => m.enabled);
+  1263→    return (
+  1264→      <div className="space-y-6">
+  1265→        <div className="flex items-center justify-between">
+  1266→          <div>
+  1267→            <h3 className="text-sm font-semibold">Use Case Defaults</h3>
+  1268→            <p className="text-xs text-muted-foreground">Assign a default model to each use case</p>
+  1269→          </div>
+  1270→          <Button variant="outline" size="sm" onClick={() => { fetchModels(); fetchDefaults(); }}><RefreshCw className="w-4 h-4 mr-1.5" />Refresh</Button>
+  1271→        </div>
+  1272→
+  1273→        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  1274→          {USE_CASES.map(uc => {
+  1275→            const Icon = USE_CASE_ICONS[uc.icon] || Settings;
+  1276→            const current = defaults[uc.id];
+  1277→            return (
+  1278→              <Card key={uc.id} className="py-4">
+  1279→                <CardContent className="space-y-3">
+  1280→                  <div className="flex items-center gap-2.5">
+  1281→                    <div className="p-2 rounded-lg bg-muted text-bh"><Icon className="w-4 h-4" /></div>
+  1282→                    <div>
+  1283→                      <p className="font-medium text-sm">{uc.label}</p>
+  1284→                      {current && (
+  1285→                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+  1286→                          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: providerColor(current.providerId) }} />
+  1287→                          {current.modelId}
+  1288→                        </p>
+  1289→                      )}
+  1290→                    </div>
+  1291→                  </div>
+  1292→                  <Select
+  1293→                    value={current?.modelId || ''}
+  1294→                    onValueChange={(v) => {
+  1295→                      const m = enabledModels.find(em => em.modelId === v);
+  1296→                      if (m) handleSaveDefault(uc.id, m.modelId, m.providerType);
+  1297→                    }}
+  1298→                    disabled={savingDefault === uc.id || defaultsLoading}
+  1299→                  >
+  1300→                    <SelectTrigger className="w-full"><SelectValue placeholder={defaultsLoading ? 'Loading...' : 'Select model'} /></SelectTrigger>
+  1301→                    <SelectContent className="max-h-64">
+  1302→                      {enabledModels.map(m => (
+  1303→                        <SelectItem key={m.modelId} value={m.modelId}>
+  1304→                          <div className="flex items-center gap-2">
+  1305→                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: providerColor(m.providerType) }} />
+  1306→                            <span>{m.modelId}</span>
+  1307→                            <span className="text-xs text-muted-foreground">{providerName(m.providerType)}</span>
+  1308→                          </div>
+  1309→                        </SelectItem>
+  1310→                      ))}
+  1311→                    </SelectContent>
+  1312→                  </Select>
+  1313→                  {savingDefault === uc.id && <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><Spin />Saving...</div>}
+  1314→                </CardContent>
+  1315→              </Card>
+  1316→            );
+  1317→          })}
+  1318→        </div>
+  1319→      </div>
+  1320→    );
+  1321→  };
+  1322→
+  1323→  // ═══════════════════════════════════════════════════════════════════════════════
+  1324→  // Tab 4: Usage
+  1325→  // ═══════════════════════════════════════════════════════════════════════════════
+  1326→
+  1327→  const renderUsage = () => {
+  1328→    const u = usage || {
+  1329→      totalRequests: 0, totalTokens: 0, totalCost: 0, errorRate: 0, avgLatency: 0,
+  1330→      streamingRequests: 0, imageRequests: 0, videoRequests: 0,
+  1331→      costByModel: [], costByProvider: [], dailyRequests: [],
+  1332→    };
+  1333→
+  1334→    const statsCards = [
+  1335→      { label: 'Total Requests', value: fmt(u.totalRequests), change: pctChange(u.totalRequests, u.prevTotalRequests) },
+  1336→      { label: 'Total Tokens', value: fmt(u.totalTokens), change: pctChange(u.totalTokens, u.prevTotalTokens) },
+  1337→      { label: 'Total Cost', value: fmtCost(u.totalCost), change: pctChange(u.totalCost, u.prevTotalCost) },
+  1338→      { label: 'Error Rate', value: `${u.errorRate.toFixed(1)}%`, change: u.prevErrorRate != null ? { value: Math.abs(u.errorRate - u.prevErrorRate).toFixed(1) as unknown as number, up: u.errorRate > u.prevErrorRate } : null },
+  1339→      { label: 'Avg Latency', value: fmtDuration(u.avgLatency), change: pctChange(u.avgLatency, u.prevAvgLatency) },
+  1340→      { label: 'Streaming Requests', value: fmt(u.streamingRequests) },
+  1341→      { label: 'Image Requests', value: fmt(u.imageRequests) },
+  1342→      { label: 'Video Requests', value: fmt(u.videoRequests) },
+  1343→    ];
+  1344→
+  1345→    return (
+  1346→      <div className="space-y-6">
+  1347→        {/* Period selector */}
+  1348→        <div className="flex items-center gap-2">
+  1349→          {PERIODS.map(p => (
+  1350→            <Button key={p.value} variant={usagePeriod === p.value ? 'default' : 'outline'} size="sm" className="text-xs" onClick={() => setUsagePeriod(p.value)}>{p.label}</Button>
+  1351→          ))}
+  1352→        </div>
+  1353→
+  1354→        {/* Stats */}
+  1355→        {usageLoading ? (
+  1356→          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>
+  1357→        ) : (
+  1358→          <>
+  1359→            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+  1360→              {statsCards.map(s => (
+  1361→                <Card key={s.label} className="py-4">
+  1362→                  <CardContent className="space-y-1">
+  1363→                    <p className="text-xs text-muted-foreground">{s.label}</p>
+  1364→                    <p className="text-xl font-bold">{s.value}</p>
+  1365→                    {s.change && (
+  1366→                      <p className={`text-xs flex items-center gap-0.5 ${s.label === 'Error Rate' ? (s.change.up ? 'text-red-500' : 'text-emerald-500') : (s.change.up ? 'text-emerald-500' : 'text-red-500')}`}>
+  1367→                        {s.change.up ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+  1368→                        {s.change.value}% vs prev
+  1369→                      </p>
+  1370→                    )}
+  1371→                  </CardContent>
+  1372→                </Card>
+  1373→              ))}
+  1374→            </div>
+  1375→
+  1376→            {/* Cost breakdown */}
+  1377→            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+  1378→              <Card className="py-4">
+  1379→                <CardHeader className="pb-2"><CardTitle className="text-sm">Cost by Model</CardTitle></CardHeader>
+  1380→                <CardContent>
+  1381→                  {u.costByModel.length === 0 ? (
+  1382→                    <p className="text-xs text-muted-foreground text-center py-4">No cost data yet</p>
+  1383→                  ) : (
+  1384→                    <div className="space-y-2 max-h-64 overflow-y-auto">
+  1385→                      {u.costByModel.slice(0, 10).map((item, i) => {
+  1386→                        const maxCost = Math.max(...u.costByModel.map(c => c.cost), 0.01);
+  1387→                        return (
+  1388→                          <div key={i} className="space-y-1">
+  1389→                            <div className="flex items-center justify-between text-xs">
+  1390→                              <span className="truncate mr-2">{item.model}</span>
+  1391→                              <span className="shrink-0 font-medium">{fmtCost(item.cost)}</span>
+  1392→                            </div>
+  1393→                            <div className="h-2 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-bh" style={{ width: `${Math.max(2, (item.cost / maxCost) * 100)}%` }} /></div>
+  1394→                          </div>
+  1395→                        );
+  1396→                      })}
+  1397→                    </div>
+  1398→                  )}
+  1399→                </CardContent>
+  1400→              </Card>
+  1401→              <Card className="py-4">
+  1402→                <CardHeader className="pb-2"><CardTitle className="text-sm">Cost by Provider</CardTitle></CardHeader>
+  1403→                <CardContent>
+  1404→                  {u.costByProvider.length === 0 ? (
+  1405→                    <p className="text-xs text-muted-foreground text-center py-4">No cost data yet</p>
+  1406→                  ) : (
+  1407→                    <div className="space-y-2 max-h-64 overflow-y-auto">
+  1408→                      {u.costByProvider.slice(0, 10).map((item, i) => {
+  1409→                        const maxCost = Math.max(...u.costByProvider.map(c => c.cost), 0.01);
+  1410→                        return (
+  1411→                          <div key={i} className="space-y-1">
+  1412→                            <div className="flex items-center justify-between text-xs">
+  1413→                              <span className="truncate mr-2 flex items-center gap-1.5"><div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: providerColor(item.provider) }} />{providerName(item.provider)}</span>
+  1414→                              <span className="shrink-0 font-medium">{fmtCost(item.cost)}</span>
+  1415→                            </div>
+  1416→                            <div className="h-2 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-bh" style={{ width: `${Math.max(2, (item.cost / maxCost) * 100)}%` }} /></div>
+  1417→                          </div>
+  1418→                        );
+  1419→                      })}
+  1420→                    </div>
+  1421→                  )}
+  1422→                </CardContent>
+  1423→              </Card>
+  1424→            </div>
+  1425→
+  1426→            {/* Daily requests */}
+  1427→            <Card className="py-4">
+  1428→              <CardHeader className="pb-2"><CardTitle className="text-sm">Daily Requests</CardTitle></CardHeader>
+  1429→              <CardContent>
+  1430→                {u.dailyRequests.length === 0 ? (
+  1431→                  <p className="text-xs text-muted-foreground text-center py-4">No usage data yet — requests will appear here once you start using AI models</p>
+  1432→                ) : (
+  1433→                  <div className="space-y-2 max-h-72 overflow-y-auto">
+  1434→                    {u.dailyRequests.map((d, i) => {
+  1435→                      const maxCount = Math.max(...u.dailyRequests.map(dd => dd.count), 1);
+  1436→                      return (
+  1437→                        <div key={i} className="flex items-center gap-3 text-xs">
+  1438→                          <span className="w-20 shrink-0 text-muted-foreground">{d.date}</span>
+  1439→                          <div className="flex-1 h-4 rounded bg-muted overflow-hidden"><div className="h-full rounded bg-bh/70 transition-all" style={{ width: `${Math.max(1, (d.count / maxCount) * 100)}%` }} /></div>
+  1440→                          <span className="w-12 text-right font-medium">{fmt(d.count)}</span>
+  1441→                        </div>
+  1442→                      );
+  1443→                    })}
+  1444→                  </div>
+  1445→                )}
+  1446→              </CardContent>
+  1447→            </Card>
+  1448→          </>
+  1449→        )}
+  1450→      </div>
+  1451→    );
+  1452→  };
+  1453→
+  1454→  // ═══════════════════════════════════════════════════════════════════════════════
+  1455→  // Tab 5: Routing
+  1456→  // ═══════════════════════════════════════════════════════════════════════════════
+  1457→
+  1458→  const renderRouting = () => {
+  1459→    return (
+  1460→      <div className="space-y-6">
+  1461→        <div className="flex items-center justify-between">
+  1462→          <div>
+  1463→            <h3 className="text-sm font-semibold">Routing Rules</h3>
+  1464→            <p className="text-xs text-muted-foreground">Define fallback routing for use cases</p>
+  1465→          </div>
+  1466→          <Button size="sm" onClick={() => { setEditingRule(null); setRuleFormUseCase(''); setRuleFormPrimary(''); setRuleFormFallback(''); setRuleFormPriority(1); setShowAddRule(true); }} disabled={!isAdmin}><Plus className="w-4 h-4 mr-1.5" />Add Rule</Button>
+  1467→        </div>
+  1468→
+  1469→        {routingLoading ? (
+  1470→          <Skeleton className="h-48" />
+  1471→        ) : routingRules.length === 0 ? (
+  1472→          <Card className="py-8"><CardContent className="text-center text-muted-foreground text-sm"><Route className="w-8 h-8 mx-auto mb-2 opacity-40" /><p>No routing rules configured</p></CardContent></Card>
+  1473→        ) : (
+  1474→          <Card className="py-0 overflow-hidden">
+  1475→            <Table>
+  1476→              <TableHeader><TableRow>
+  1477→                <TableHead>Use Case</TableHead>
+  1478→                <TableHead>Primary Model</TableHead>
+  1479→                <TableHead>Fallback Model</TableHead>
+  1480→                <TableHead>Priority</TableHead>
+  1481→                <TableHead>Status</TableHead>
+  1482→                <TableHead className="text-right">Actions</TableHead>
+  1483→              </TableRow></TableHeader>
+  1484→              <TableBody>
+  1485→                {routingRules.map(r => (
+  1486→                  <TableRow key={r.id}>
+  1487→                    <TableCell><Badge variant="outline" className="text-xs capitalize">{r.useCase}</Badge></TableCell>
+  1488→                    <TableCell className="font-mono text-xs">{r.primaryModel}</TableCell>
+  1489→                    <TableCell className="font-mono text-xs text-muted-foreground">{r.fallbackModel || '—'}</TableCell>
+  1490→                    <TableCell className="text-xs">{r.priority}</TableCell>
+  1491→                    <TableCell>
+  1492→                      <Switch checked={r.active} onCheckedChange={() => handleToggleRule(r)} disabled={!isAdmin} />
+  1493→                    </TableCell>
+  1494→                    <TableCell className="text-right">
+  1495→                      <div className="flex items-center justify-end gap-1">
+  1496→                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => {
+  1497→                          setEditingRule(r); setRuleFormUseCase(r.useCase); setRuleFormPrimary(r.primaryModel);
+  1498→                          setRuleFormFallback(r.fallbackModel); setRuleFormPriority(r.priority); setShowAddRule(true);
+  1499→                        }}><Pencil className="w-3.5 h-3.5" /></Button>
+  1500→                        <AlertDialog>
+  1501→                          <AlertDialogTrigger asChild><Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive"><Trash2 className="w-3.5 h-3.5" /></Button></AlertDialogTrigger>
+  1502→                          <AlertDialogContent>
+  1503→                            <AlertDialogHeader><AlertDialogTitle>Delete rule?</AlertDialogTitle><AlertDialogDescription>This routing rule will be permanently removed.</AlertDialogDescription></AlertDialogHeader>
+  1504→                            <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => handleDeleteRule(r.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter>
+  1505→                          </AlertDialogContent>
+  1506→                        </AlertDialog>
+  1507→                      </div>
+  1508→                    </TableCell>
+  1509→                  </TableRow>
+  1510→                ))}
+  1511→              </TableBody>
+  1512→            </Table>
+  1513→          </Card>
+  1514→        )}
+  1515→
+  1516→        {/* Add/Edit Rule Dialog */}
+  1517→        <Dialog open={showAddRule} onOpenChange={setShowAddRule}>
+  1518→          <DialogContent className="sm:max-w-md">
+  1519→            <DialogHeader><DialogTitle>{editingRule ? 'Edit Rule' : 'Add Rule'}</DialogTitle><DialogDescription>Configure routing behavior</DialogDescription></DialogHeader>
+  1520→            <div className="space-y-4">
+  1521→              <div>
+  1522→                <Label className="text-xs">Use Case</Label>
+  1523→                <Select value={ruleFormUseCase} onValueChange={setRuleFormUseCase}>
+  1524→                  <SelectTrigger className="w-full mt-1"><SelectValue placeholder="Select use case" /></SelectTrigger>
+  1525→                  <SelectContent>{USE_CASES.map(uc => <SelectItem key={uc.id} value={uc.id}>{uc.label}</SelectItem>)}</SelectContent>
+  1526→                </Select>
+  1527→              </div>
+  1528→              <div>
+  1529→                <Label className="text-xs">Primary Model</Label>
+  1530→                <Select value={ruleFormPrimary} onValueChange={setRuleFormPrimary}>
+  1531→                  <SelectTrigger className="w-full mt-1"><SelectValue placeholder="Select model" /></SelectTrigger>
+  1532→                  <SelectContent className="max-h-64">{models.filter(m => m.enabled).map(m => <SelectItem key={m.modelId} value={m.modelId}>{m.modelId}</SelectItem>)}</SelectContent>
+  1533→                </Select>
+  1534→              </div>
+  1535→              <div>
+  1536→                <Label className="text-xs">Fallback Model</Label>
+  1537→                <Select value={ruleFormFallback} onValueChange={setRuleFormFallback}>
+  1538→                  <SelectTrigger className="w-full mt-1"><SelectValue placeholder="Optional fallback" /></SelectTrigger>
+  1539→                  <SelectContent className="max-h-64">{models.filter(m => m.enabled).map(m => <SelectItem key={m.modelId} value={m.modelId}>{m.modelId}</SelectItem>)}</SelectContent>
+  1540→                </Select>
+  1541→              </div>
+  1542→              <div>
+  1543→                <Label className="text-xs">Priority</Label>
+  1544→                <Input type="number" value={ruleFormPriority} onChange={e => setRuleFormPriority(Number(e.target.value))} className="mt-1" />
+  1545→              </div>
+  1546→              <Button className="w-full" onClick={handleSaveRule} disabled={!ruleFormUseCase || !ruleFormPrimary || savingRule}>
+  1547→                {savingRule ? <><Spin className="mr-2" />Saving...</> : (editingRule ? 'Update Rule' : 'Create Rule')}
+  1548→              </Button>
+  1549→            </div>
+  1550→          </DialogContent>
+  1551→        </Dialog>
+  1552→      </div>
+  1553→    );
+  1554→  };
+  1555→
+  1556→  // ═══════════════════════════════════════════════════════════════════════════════
+  1557→  // Tab 6: Credentials
+  1558→  // ═══════════════════════════════════════════════════════════════════════════════
+  1559→
+  1560→  const renderCredentials = () => {
+  1561→    return (
+  1562→      <div className="space-y-6">
+  1563→        {/* Security banner */}
+  1564→        <div className="flex items-start gap-3 p-4 rounded-lg bg-emerald-500/5 border border-emerald-500/20">
+  1565→          <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+  1566→          <div className="text-xs space-y-1">
+  1567→            <p className="font-medium text-emerald-600">API keys are encrypted at rest using AES-256-GCM</p>
+  1568→            <p className="text-muted-foreground">Keys are never stored in plaintext. All connections use TLS 1.3.</p>
+  1569→          </div>
+  1570→        </div>
+  1571→
+  1572→        {providersLoading ? (
+  1573→          <div className="space-y-4">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-32" />)}</div>
+  1574→        ) : providers.length === 0 ? (
+  1575→          <Card className="py-8"><CardContent className="text-center text-muted-foreground text-sm"><KeyRound className="w-8 h-8 mx-auto mb-2 opacity-40" /><p>No credentials stored yet</p></CardContent></Card>
+  1576→        ) : (
+  1577→          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+  1578→            {providers.map(p => {
+  1579→              const def = PROVIDERS[p.providerType];
+  1580→              const isRevealed = revealedKey === p.id;
+  1581→              return (
+  1582→                <Card key={p.id} className="py-4">
+  1583→                  <CardContent className="space-y-3">
+  1584→                    <div className="flex items-center gap-2">
+  1585→                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: def?.color || '#64748b' }} />
+  1586→                      <p className="font-medium text-sm">{p.name}</p>
+  1587→                    </div>
+  1588→                    <div className="space-y-2">
+  1589→                      <div className="flex items-center gap-2">
+  1590→                        <span className="text-xs text-muted-foreground shrink-0">API Key:</span>
+  1591→                        <code className="flex-1 text-xs bg-muted px-2 py-1 rounded font-mono truncate">{isRevealed ? p.apiKey : maskKey(p.apiKey)}</code>
+  1592→                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 shrink-0" onClick={() => handleCopyKey(p.apiKey)}><Copy className="w-3 h-3" /></Button>
+  1593→                      </div>
+  1594→                      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+  1595→                        <span>Created: {fmtDate(p.createdAt)}</span>
+  1596→                        <span>Last used: {fmtDate(p.lastTestedAt)}</span>
+  1597→                      </div>
+  1598→                    </div>
+  1599→                    <div className="flex items-center gap-1.5 pt-1">
+  1600→                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleRevealKey(p.id)}>
+  1601→                        {isRevealed ? <><EyeOff className="w-3 h-3 mr-1" />Hide</> : <><Eye className="w-3 h-3 mr-1" />Reveal</>}
+  1602→                        {isRevealed && <span className="text-[10px] text-amber-500">5s</span>}
+  1603→                      </Button>
+  1604→                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleRotateKey(p)}><RotateCw className="w-3 h-3 mr-1" />Rotate</Button>
+  1605→                    </div>
+  1606→                  </CardContent>
+  1607→                </Card>
+  1608→              );
+  1609→            })}
+  1610→          </div>
+  1611→        )}
+  1612→      </div>
+  1613→    );
+  1614→  };
+  1615→
+  1616→  // ═══════════════════════════════════════════════════════════════════════════════
+  1617→  // Tab 7: Limits
+  1618→  // ═══════════════════════════════════════════════════════════════════════════════
+  1619→
+  1620→  const renderLimits = () => {
+  1621→    const fields: Array<{ key: keyof LimitsConfig; label: string; desc: string; prefix?: string; suffix?: string }> = [
+  1622→      { key: 'monthlyBudget', label: 'Monthly Budget', desc: 'Max spend per month ($)', prefix: '$' },
+  1623→      { key: 'dailyBudget', label: 'Daily Budget', desc: 'Max spend per day ($)', prefix: '$' },
+  1624→      { key: 'monthlyTokens', label: 'Monthly Tokens', desc: 'Max tokens per month' },
+  1625→      { key: 'dailyTokens', label: 'Daily Tokens', desc: 'Max tokens per day' },
+  1626→      { key: 'monthlyRequests', label: 'Monthly Requests', desc: 'Max requests per month' },
+  1627→      { key: 'dailyRequests', label: 'Daily Requests', desc: 'Max requests per day' },
+  1628→      { key: 'concurrentRequests', label: 'Concurrent Requests', desc: 'Max parallel requests' },
+  1629→      { key: 'perUserDailyRequests', label: 'Per-User Daily Requests', desc: 'Max daily requests per user' },
+  1630→      { key: 'perProjectDailyRequests', label: 'Per-Project Daily Requests', desc: 'Max daily requests per project' },
+  1631→      { key: 'perAgentDailyRequests', label: 'Per-Agent Daily Requests', desc: 'Max daily requests per agent' },
+  1632→    ];
+  1633→
+  1634→    return (
+  1635→      <div className="space-y-6">
+  1636→        {/* Current usage cards */}
+  1637→        {usage && (
+  1638→          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+  1639→            <Card className="py-4"><CardContent><p className="text-xs text-muted-foreground">Spend this month</p><p className="text-lg font-bold">{fmtCost(usage.totalCost)}</p></CardContent></Card>
+  1640→            <Card className="py-4"><CardContent><p className="text-xs text-muted-foreground">Requests today</p><p className="text-lg font-bold">{fmt(usage.totalRequests)}</p></CardContent></Card>
+  1641→            <Card className="py-4"><CardContent><p className="text-xs text-muted-foreground">Tokens used</p><p className="text-lg font-bold">{fmt(usage.totalTokens)}</p></CardContent></Card>
+  1642→            <Card className="py-4"><CardContent><p className="text-xs text-muted-foreground">Error rate</p><p className="text-lg font-bold">{usage.errorRate.toFixed(1)}%</p></CardContent></Card>
+  1643→          </div>
+  1644→        )}
+  1645→
+  1646→        <Card className="py-4">
+  1647→          <CardHeader className="pb-2">
+  1648→            <CardTitle className="text-sm">Rate & Budget Limits</CardTitle>
+  1649→            <CardDescription>Set limits to control API usage. Set to 0 for unlimited.</CardDescription>
+  1650→          </CardHeader>
+  1651→          <CardContent>
+  1652→            {limitsLoading ? (
+  1653→              <div className="space-y-4">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+  1654→            ) : (
+  1655→              <div className="space-y-4">
+  1656→                {fields.map(f => (
+  1657→                  <div key={f.key} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+  1658→                    <div className="flex-1 min-w-0">
+  1659→                      <Label className="text-xs font-medium">{f.label}</Label>
+  1660→                      <p className="text-[11px] text-muted-foreground">{f.desc}</p>
+  1661→                    </div>
+  1662→                    <div className="relative w-full sm:w-40">
+  1663→                      {f.prefix && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{f.prefix}</span>}
+  1664→                      <Input
+  1665→                        type="number"
+  1666→                        value={limits[f.key] || 0}
+  1667→                        onChange={e => setLimits({ ...limits, [f.key]: Number(e.target.value) })}
+  1668→                        className={f.prefix ? 'pl-7' : ''}
+  1669→                        min={0}
+  1670→                      />
+  1671→                    </div>
+  1672→                  </div>
+  1673→                ))}
+  1674→              </div>
+  1675→            )}
+  1676→          </CardContent>
+  1677→        </Card>
+  1678→
+  1679→        <Button onClick={handleSaveLimits} disabled={savingLimits || !isAdmin}>
+  1680→          {savingLimits ? <><Spin className="mr-2" />Saving...</> : 'Save Limits'}
+  1681→        </Button>
+  1682→      </div>
+  1683→    );
+  1684→  };
+  1685→
+  1686→  // ═══════════════════════════════════════════════════════════════════════════════
+  1687→  // Tab 8: Logs
+  1688→  // ═══════════════════════════════════════════════════════════════════════════════
+  1689→
+  1690→  const renderLogs = () => {
+  1691→    const uniqueLogProviders = [...new Set(logs.map(l => l.providerType))].sort();
+  1692→
+  1693→    return (
+  1694→      <div className="space-y-6">
+  1695→        {/* Filters */}
+  1696→        <div className="flex flex-col sm:flex-row gap-3 flex-wrap">
+  1697→          <div className="relative flex-1 min-w-[200px]">
+  1698→            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+  1699→            <Input placeholder="Search models..." value={logModelSearch} onChange={e => setLogModelSearch(e.target.value)} className="pl-9" />
+  1700→          </div>
+  1701→          <Select value={logProviderFilter} onValueChange={v => { setLogProviderFilter(v); setLogsPage(1); }}>
+  1702→            <SelectTrigger className="w-[160px]"><SelectValue placeholder="Provider" /></SelectTrigger>
+  1703→            <SelectContent>
+  1704→              <SelectItem value="all">All Providers</SelectItem>
+  1705→              {uniqueLogProviders.map(p => <SelectItem key={p} value={p}>{providerName(p)}</SelectItem>)}
+  1706→            </SelectContent>
+  1707→          </Select>
+  1708→          <Select value={logTypeFilter} onValueChange={v => { setLogTypeFilter(v); setLogsPage(1); }}>
+  1709→            <SelectTrigger className="w-[130px]"><SelectValue placeholder="Type" /></SelectTrigger>
+  1710→            <SelectContent>
+  1711→              <SelectItem value="all">All Types</SelectItem>
+  1712→              {REQUEST_TYPES.map(t => <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}
+  1713→            </SelectContent>
+  1714→          </Select>
+  1715→          <div className="flex items-center gap-2">
+  1716→            {(['all', 'success', 'fail'] as const).map(s => (
+  1717→              <Button key={s} variant={logStatusFilter === s ? 'default' : 'outline'} size="sm" className="text-xs capitalize h-8" onClick={() => { setLogStatusFilter(s); setLogsPage(1); }}>{s}</Button>
+  1718→            ))}
+  1719→          </div>
+  1720→        </div>
+  1721→
+  1722→        {/* Actions */}
+  1723→        <div className="flex items-center gap-2">
+  1724→          <Button variant="outline" size="sm" onClick={handleExportCsv}><Download className="w-4 h-4 mr-1.5" />Export CSV</Button>
+  1725→          <AlertDialog>
+  1726→            <AlertDialogTrigger asChild><Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10"><Trash2 className="w-4 h-4 mr-1.5" />Clear Old Logs</Button></AlertDialogTrigger>
+  1727→            <AlertDialogContent>
+  1728→              <AlertDialogHeader><AlertDialogTitle>Clear old logs?</AlertDialogTitle><AlertDialogDescription>This will permanently delete logs older than 30 days.</AlertDialogDescription></AlertDialogHeader>
+  1729→              <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={handleClearLogs} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Clear</AlertDialogAction></AlertDialogFooter>
+  1730→            </AlertDialogContent>
+  1731→          </AlertDialog>
+  1732→        </div>
+  1733→
+  1734→        {/* Table */}
+  1735→        {logsLoading ? (
+  1736→          <Skeleton className="h-48" />
+  1737→        ) : logs.length === 0 ? (
+  1738→          <Card className="py-8"><CardContent className="text-center text-muted-foreground text-sm"><ScrollText className="w-8 h-8 mx-auto mb-2 opacity-40" /><p>No log entries found</p></CardContent></Card>
+  1739→        ) : (
+  1740→          <Card className="py-0 overflow-hidden">
+  1741→            <Table>
+  1742→              <TableHeader><TableRow>
+  1743→                <TableHead className="hidden sm:table-cell">Time</TableHead>
+  1744→                <TableHead>Provider</TableHead>
+  1745→                <TableHead>Model</TableHead>
+  1746→                <TableHead className="hidden md:table-cell">Type</TableHead>
+  1747→                <TableHead className="hidden lg:table-cell">Tokens</TableHead>
+  1748→                <TableHead className="hidden lg:table-cell">Cost</TableHead>
+  1749→                <TableHead className="hidden md:table-cell">Duration</TableHead>
+  1750→                <TableHead>Status</TableHead>
+  1751→              </TableRow></TableHeader>
+  1752→              <TableBody>
+  1753→                {logs.map(l => (
+  1754→                  <TableRow key={l.id}>
+  1755→                    <TableCell className="hidden sm:table-cell text-xs text-muted-foreground whitespace-nowrap">{fmtDate(l.timestamp)}</TableCell>
+  1756→                    <TableCell>
+  1757→                      <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: providerColor(l.providerType) }} /><span className="text-xs">{providerName(l.providerType)}</span></div>
+  1758→                    </TableCell>
+  1759→                    <TableCell className="font-mono text-xs">{l.model}</TableCell>
+  1760→                    <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] px-1.5 capitalize">{l.type}</Badge></TableCell>
+  1761→                    <TableCell className="hidden lg:table-cell text-xs">{fmt(l.tokens)}</TableCell>
+  1762→                    <TableCell className="hidden lg:table-cell text-xs">{fmtCost(l.cost)}</TableCell>
+  1763→                    <TableCell className="hidden md:table-cell text-xs">{fmtDuration(l.duration)}</TableCell>
+  1764→                    <TableCell>{l.success ? <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/20 text-[10px] px-1.5">OK</Badge> : <Badge className="bg-red-500/15 text-red-600 border-red-500/20 text-[10px] px-1.5">Fail</Badge>}</TableCell>
+  1765→                  </TableRow>
+  1766→                ))}
+  1767→              </TableBody>
+  1768→            </Table>
+  1769→          </Card>
+  1770→        )}
+  1771→
+  1772→        {/* Pagination */}
+  1773→        {logsTotalPages > 1 && (
+  1774→          <div className="flex items-center justify-center gap-2">
+  1775→            <Button variant="outline" size="sm" className="h-8 w-8 p-0" disabled={logsPage <= 1} onClick={() => fetchLogs(logsPage - 1)}><ChevronLeft className="w-4 h-4" /></Button>
+  1776→            <span className="text-xs text-muted-foreground">Page {logsPage} of {logsTotalPages}</span>
+  1777→            <Button variant="outline" size="sm" className="h-8 w-8 p-0" disabled={logsPage >= logsTotalPages} onClick={() => fetchLogs(logsPage + 1)}><ChevronRight className="w-4 h-4" /></Button>
+  1778→          </div>
+  1779→        )}
+  1780→      </div>
+  1781→    );
+  1782→  };
+  1783→
+  1784→  // ═══════════════════════════════════════════════════════════════════════════════
+  1785→  // Tab 9: Health
+  1786→  // ═══════════════════════════════════════════════════════════════════════════════
+  1787→
+  1788→  const renderHealth = () => {
+  1789→    const total = healthData.length;
+  1790→    const healthy = healthData.filter(h => h.status === 'healthy').length;
+  1791→    const degraded = healthData.filter(h => h.status === 'degraded').length;
+  1792→    const down = healthData.filter(h => h.status === 'down').length;
+  1793→
+  1794→    return (
+  1795→      <div className="space-y-6">
+  1796→        {/* Summary */}
+  1797→        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+  1798→          {[
+  1799→            { label: 'Total', value: total, color: 'text-foreground', bg: 'bg-muted' },
+  1800→            { label: 'Healthy', value: healthy, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+  1801→            { label: 'Degraded', value: degraded, color: 'text-amber-500', bg: 'bg-amber-500/10' },
+  1802→            { label: 'Down', value: down, color: 'text-red-500', bg: 'bg-red-500/10' },
+  1803→          ].map(s => (
+  1804→            <Card key={s.label} className="py-4"><CardContent className="flex items-center gap-3"><div className={`p-2 rounded-lg ${s.bg} ${s.color}`}><HeartPulse className="w-5 h-5" /></div><div><p className="text-2xl font-bold">{s.value}</p><p className="text-xs text-muted-foreground">{s.label}</p></div></CardContent></Card>
+  1805→          ))}
+  1806→        </div>
+  1807→
+  1808→        {/* Actions */}
+  1809→        <div className="flex items-center justify-between">
+  1810→          <p className="text-xs text-muted-foreground">Auto-refreshing every 60 seconds</p>
+  1811→          <Button size="sm" onClick={handleCheckAllHealth} disabled={checkingAllHealth}>
+  1812→            {checkingAllHealth ? <><Spin className="mr-2" />Checking...</> : <><Activity className="w-4 h-4 mr-1.5" />Check All</>}
+  1813→          </Button>
+  1814→        </div>
+  1815→
+  1816→        {/* Health table */}
+  1817→        {healthLoading ? (
+  1818→          <Skeleton className="h-48" />
+  1819→        ) : healthData.length === 0 ? (
+  1820→          <Card className="py-8"><CardContent className="text-center text-muted-foreground text-sm"><HeartPulse className="w-8 h-8 mx-auto mb-2 opacity-40" /><p>No providers to check. Add providers first.</p></CardContent></Card>
+  1821→        ) : (
+  1822→          <Card className="py-0 overflow-hidden">
+  1823→            <Table>
+  1824→              <TableHeader><TableRow>
+  1825→                <TableHead>Provider</TableHead>
+  1826→                <TableHead>Status</TableHead>
+  1827→                <TableHead className="hidden sm:table-cell">Last Success</TableHead>
+  1828→                <TableHead className="hidden md:table-cell">Last Failure</TableHead>
+  1829→                <TableHead className="hidden md:table-cell">Failures</TableHead>
+  1830→                <TableHead className="hidden lg:table-cell">Avg Latency</TableHead>
+  1831→                <TableHead className="hidden lg:table-cell">Last Checked</TableHead>
+  1832→                <TableHead className="text-right">Action</TableHead>
+  1833→              </TableRow></TableHeader>
+  1834→              <TableBody>
+  1835→                {healthData.map(h => (
+  1836→                  <TableRow key={h.providerId}>
+  1837→                    <TableCell>
+  1838→                      <div className="flex items-center gap-2">
+  1839→                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: providerColor(h.providerType) }} />
+  1840→                        <span className="font-medium text-sm">{h.providerName || providerName(h.providerType)}</span>
+  1841→                      </div>
+  1842→                    </TableCell>
+  1843→                    <TableCell>{statusBadge(h.status)}</TableCell>
+  1844→                    <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{fmtDate(h.lastSuccess)}</TableCell>
+  1845→                    <TableCell className="hidden md:table-cell text-xs text-muted-foreground">{fmtDate(h.lastFailure)}</TableCell>
+  1846→                    <TableCell className="hidden md:table-cell text-xs">{h.consecutiveFailures > 0 ? <span className="text-red-500 font-medium">{h.consecutiveFailures}</span> : <span className="text-muted-foreground">0</span>}</TableCell>
+  1847→                    <TableCell className="hidden lg:table-cell text-xs">{h.avgLatency > 0 ? `${h.avgLatency}ms` : '—'}</TableCell>
+  1848→                    <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">{fmtDate(h.lastChecked)}</TableCell>
+  1849→                    <TableCell className="text-right">
+  1850→                      <Button variant="outline" size="sm" className="h-7 text-xs" disabled={checkingProviderHealth === h.providerId} onClick={() => handleCheckProviderHealth(h.providerId)}>
+  1851→                        {checkingProviderHealth === h.providerId ? <Spin /> : <Activity className="w-3 h-3 mr-1" />}Check
+  1852→                      </Button>
+  1853→                    </TableCell>
+  1854→                  </TableRow>
+  1855→                ))}
+  1856→              </TableBody>
+  1857→            </Table>
+  1858→          </Card>
+  1859→        )}
+  1860→      </div>
+  1861→    );
+  1862→  };
+  1863→
+  1864→  // ═══════════════════════════════════════════════════════════════════════════════
+  1865→  // Main render
+  1866→  // ═══════════════════════════════════════════════════════════════════════════════
+  1867→
+  1868→  return (
+  1869→    <div className="flex-1 min-h-0 flex flex-col">
+  1870→      {/* Sub-tabs navigation */}
+  1871→      <div className="shrink-0 border-b border-border bg-background/80 backdrop-blur-sm">
+  1872→        <div className="px-6">
+  1873→          <nav className="flex items-center gap-1 -mb-px overflow-x-auto" role="tablist">
+  1874→            {TABS.map((tab) => {
+  1875→              const isActive = activeTab === tab.id;
+  1876→              const Icon = tab.icon;
+  1877→              return (
+  1878→                <button
+  1879→                  key={tab.id}
+  1880→                  role="tab"
+  1881→                  aria-selected={isActive}
+  1882→                  onClick={() => setActiveTab(tab.id)}
+  1883→                  className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+  1884→                    isActive
+  1885→                      ? 'border-bh text-bh'
+  1886→                      : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
+  1887→                  }`}
+  1888→                >
+  1889→                  <Icon className="w-4 h-4" />
+  1890→                  {tab.label}
+  1891→                </button>
+  1892→              );
+  1893→            })}
+  1894→          </nav>
+  1895→        </div>
+  1896→      </div>
+  1897→
+  1898→      {/* Tab content */}
+  1899→      <ScrollArea className="flex-1 min-h-0">
+  1900→        <div className="p-6 max-w-5xl mx-auto">
+  1901→          <AnimatePresence mode="wait">
+  1902→            <motion.div
+  1903→              key={activeTab}
+  1904→              initial={{ opacity: 0, y: 8 }}
+  1905→              animate={{ opacity: 1, y: 0 }}
+  1906→              exit={{ opacity: 0, y: -4 }}
+  1907→              transition={{ duration: 0.15 }}
+  1908→            >
+  1909→              {activeTab === 'providers' && renderProviders()}
+  1910→              {activeTab === 'models' && renderModels()}
+  1911→              {activeTab === 'defaults' && renderDefaults()}
+  1912→              {activeTab === 'usage' && renderUsage()}
+  1913→              {activeTab === 'routing' && renderRouting()}
+  1914→              {activeTab === 'credentials' && renderCredentials()}
+  1915→              {activeTab === 'limits' && renderLimits()}
+  1916→              {activeTab === 'logs' && renderLogs()}
+  1917→              {activeTab === 'health' && renderHealth()}
+  1918→            </motion.div>
+  1919→          </AnimatePresence>
+  1920→        </div>
+  1921→      </ScrollArea>
+  1922→    </div>
+  1923→  );
+  1924→}
+  1925→

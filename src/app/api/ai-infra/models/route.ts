@@ -8,6 +8,7 @@ import { requirePermission, logAuditEvent } from '@/lib/permissions';
 // ---------------------------------------------------------------------------
 
 const VALID_MODEL_STATUSES = ['active', 'disabled', 'deprecated'] as const;
+const VALID_PROVIDER_STATUSES = ['available', 'unavailable', 'deprecated', 'disabled', 'preview', 'beta', 'private'] as const;
 
 const VALID_SORT_FIELDS = [
   'createdAt',
@@ -32,36 +33,7 @@ function isValidModelStatus(value: string): boolean {
 }
 
 /** Format a discovered model for API response */
-function formatModel(m: {
-  id: string;
-  workspaceId: string;
-  providerId: string;
-  providerType: string;
-  modelId: string;
-  modelName: string;
-  contextWindow: number;
-  inputCost: number;
-  outputCost: number;
-  maxOutputTokens: number;
-  visionSupport: boolean;
-  functionCalling: boolean;
-  reasoning: boolean;
-  streaming: boolean;
-  isFavorite: boolean;
-  isEnabled: boolean;
-  isDefault: boolean;
-  status: string;
-  lastRefreshedAt: Date;
-  createdAt: Date;
-  updatedAt: Date;
-  provider?: {
-    id: string;
-    name: string;
-    provider: string;
-    status: string;
-    isActive: boolean;
-  } | null;
-}) {
+function formatModel(m: Record<string, unknown>) {
   return {
     id: m.id,
     workspaceId: m.workspaceId,
@@ -78,21 +50,31 @@ function formatModel(m: {
       functionCalling: m.functionCalling,
       reasoning: m.reasoning,
       streaming: m.streaming,
+      json: m.jsonSupport,
+      image: m.imageSupport,
+      video: m.videoSupport,
+      audio: m.audioSupport,
+      embedding: m.embeddingSupport,
     },
     isFavorite: m.isFavorite,
     isEnabled: m.isEnabled,
     isDefault: m.isDefault,
     status: m.status,
-    lastRefreshedAt: m.lastRefreshedAt.toISOString(),
-    createdAt: m.createdAt.toISOString(),
-    updatedAt: m.updatedAt.toISOString(),
+    providerStatus: m.providerStatus,
+    health: m.health,
+    providerVerified: m.providerVerified,
+    lastTestedAt: m.lastTestedAt ? new Date(m.lastTestedAt as string).toISOString() : null,
+    latencyMs: m.latencyMs,
+    lastRefreshedAt: new Date(m.lastRefreshedAt as string).toISOString(),
+    createdAt: new Date(m.createdAt as string).toISOString(),
+    updatedAt: new Date(m.updatedAt as string).toISOString(),
     provider: m.provider
       ? {
-          id: m.provider.id,
-          name: m.provider.name,
-          providerType: m.provider.provider,
-          status: m.provider.status,
-          isActive: m.provider.isActive,
+          id: (m.provider as Record<string, unknown>).id,
+          name: (m.provider as Record<string, unknown>).name,
+          providerType: (m.provider as Record<string, unknown>).provider,
+          status: (m.provider as Record<string, unknown>).status,
+          isActive: (m.provider as Record<string, unknown>).isActive,
         }
       : null,
   };
@@ -446,6 +428,21 @@ export async function PUT(request: NextRequest) {
       });
     }
 
+    // If disabling, also clear default
+    if (isEnabled === false && existing.isEnabled && existing.isDefault) {
+      updateData.isDefault = false;
+    }
+
+    // If enabling, verify the model is available (not unavailable/deprecated)
+    if (isEnabled === true && !existing.isEnabled) {
+      if (existing.providerStatus === 'unavailable' || existing.providerStatus === 'deprecated' || existing.providerStatus === 'private') {
+        return NextResponse.json(
+          { error: `Cannot enable model: providerStatus is "${existing.providerStatus}". Unavailable models cannot be enabled.` },
+          { status: 400 },
+        );
+      }
+    }
+
     // --- Build update data ---
     const updateData: Record<string, unknown> = {};
     if (modelName !== undefined) updateData.modelName = modelName.trim();
@@ -479,15 +476,27 @@ export async function PUT(request: NextRequest) {
       },
     });
 
-    // Build audit details from changed fields
-    const changedFields = Object.keys(updateData);
+    // Build audit details — specific action names for toggles
+    let auditAction = 'ai_model:update';
+    let auditDetails = `Updated model "${updated.modelId}" — changed: ${Object.keys(updateData).join(', ')}`;
+    if ('isEnabled' in updateData) {
+      auditAction = updateData.isEnabled ? 'ai_model:enable' : 'ai_model:disable';
+      auditDetails = `${updateData.isEnabled ? 'Enabled' : 'Disabled'} model "${updated.modelId}" — excluded from routing: ${!updateData.isEnabled}`;
+    } else if ('isDefault' in updateData) {
+      auditAction = 'ai_model:set_default';
+      auditDetails = `Set "${updated.modelId}" as default model`;
+    } else if ('isFavorite' in updateData) {
+      auditAction = 'ai_model:toggle_favorite';
+      auditDetails = `${updateData.isFavorite ? 'Favorited' : 'Unfavorited'} model "${updated.modelId}"`;
+    }
+
     await logAuditEvent({
       userId: result.session.user.id,
       workspaceId,
-      action: 'ai_model:update',
+      action: auditAction,
       resource: 'ai_discovered_model',
       resourceId: id,
-      details: `Updated model "${updated.modelId}" — changed: ${changedFields.join(', ')}`,
+      details: auditDetails,
       ip: request.headers.get('x-forwarded-for') || undefined,
       userAgent: request.headers.get('user-agent') || undefined,
       status: 'success',
