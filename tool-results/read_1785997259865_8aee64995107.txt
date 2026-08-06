@@ -1,0 +1,1111 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+     4→     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→     5→import {
+     6→     6→  Plus, Search, Sparkles, Pin, PinOff, Trash2, Pencil,
+     7→     7→  MoreHorizontal, Send, Square, Copy, Check, ChevronDown,
+     8→     8→  MessageSquare, Menu, Loader2, X, PanelLeftClose, PanelLeft,
+     9→     9→} from 'lucide-react';
+    10→    10→import { Input } from '@/components/ui/input';
+    11→    11→import { Button } from '@/components/ui/button';
+    12→    12→import { Badge } from '@/components/ui/badge';
+    13→    13→import { Textarea } from '@/components/ui/textarea';
+    14→    14→import { ScrollArea } from '@/components/ui/scroll-area';
+    15→    15→import {
+    16→    16→  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+    17→    17→  DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel,
+    18→    18→} from '@/components/ui/dropdown-menu';
+    19→    19→import {
+    20→    20→  AlertDialog, AlertDialogAction, AlertDialogCancel,
+    21→    21→  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+    22→    22→  AlertDialogHeader, AlertDialogTitle,
+    23→    23→} from '@/components/ui/alert-dialog';
+    24→    24→import {
+    25→    25→  Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
+    26→    26→} from '@/components/ui/sheet';
+    27→    27→import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+    28→    28→import { authHeaders } from '@/hooks/use-auth-headers';
+    29→    29→import { useAppStore } from '@/lib/store';
+    30→    30→import { ASSISTANT_TEMPLATES } from '@/lib/constants';
+    31→    31→import { AI_MODELS, type AIModel } from '@/lib/types';
+    32→    32→import { cn, formatRelativeTime } from '@/lib/utils';
+    33→    33→import { toast } from 'sonner';
+    34→    34→
+    35→    35→// ── Types ──
+    36→    36→interface ThreadItem {
+    37→    37→  id: string;
+    38→    38→  title: string;
+    39→    39→  model: string;
+    40→    40→  isPinned: boolean;
+    41→    41→  createdAt: string;
+    42→    42→  updatedAt: string;
+    43→    43→  _count: { messages: number };
+    44→    44→  lastMessage?: string;
+    45→    45→}
+    46→    46→
+    47→    47→interface ThreadMessage {
+    48→    48→  id: string;
+    49→    49→  role: 'user' | 'assistant' | 'system';
+    50→    50→  content: string;
+    51→    51→  createdAt: string;
+    52→    52→}
+    53→    53→
+    54→    54→interface ThreadDetail extends Omit<ThreadItem, 'lastMessage'> {
+    55→    55→  messages: ThreadMessage[];
+    56→    56→}
+    57→    57→
+    58→    58→// ── Markdown Renderer ──
+    59→    59→function renderMarkdown(text: string): ReactNode {
+    60→    60→  const parts: ReactNode[] = [];
+    61→    61→  // Split by code blocks first
+    62→    62→  const codeBlockRegex = /```(\w*)\n?([\s\S]*?)```/g;
+    63→    63→  let lastIndex = 0;
+    64→    64→  let match: RegExpExecArray | null;
+    65→    65→  let keyIdx = 0;
+    66→    66→
+    67→    67→  while ((match = codeBlockRegex.exec(text)) !== null) {
+    68→    68→    // Text before code block
+    69→    69→    if (match.index > lastIndex) {
+    70→    70→      parts.push(renderInline(text.slice(lastIndex, match.index), keyIdx++));
+    71→    71→    }
+    72→    72→    const lang = match[1];
+    73→    73→    const code = match[2].trim();
+    74→    74→    parts.push(
+    75→    75→      <div key={`cb-${keyIdx++}`} className="my-2 rounded-lg bg-zinc-900 dark:bg-zinc-800 overflow-hidden">
+    76→    76→        {lang && (
+    77→    77→          <div className="px-3 py-1.5 text-[11px] text-zinc-400 bg-zinc-800 dark:bg-zinc-700 border-b border-zinc-700">
+    78→    78→            {lang}
+    79→    79→          </div>
+    80→    80→        )}
+    81→    81→        <pre className="p-3 overflow-x-auto">
+    82→    82→          <code className="text-[13px] leading-relaxed text-zinc-100 font-mono whitespace-pre">{code}</code>
+    83→    83→        </pre>
+    84→    84→      </div>
+    85→    85→    );
+    86→    86→    lastIndex = match.index + match[0].length;
+    87→    87→  }
+    88→    88→
+    89→    89→  // Remaining text after last code block
+    90→    90→  if (lastIndex < text.length) {
+    91→    91→    parts.push(renderInline(text.slice(lastIndex), keyIdx++));
+    92→    92→  }
+    93→    93→
+    94→    94→  return parts.length === 1 ? parts[0] : <>{parts}</>;
+    95→    95→}
+    96→    96→
+    97→    97→function renderInline(text: string, keyBase: number): ReactNode {
+    98→    98→  // Process line by line for list support
+    99→    99→  const lines = text.split('\n');
+   100→   100→  const result: ReactNode[] = [];
+   101→   101→  let i = 0;
+   102→   102→
+   103→   103→  while (i < lines.length) {
+   104→   104→    const line = lines[i];
+   105→   105→
+   106→   106→    // Unordered list
+   107→   107→    if (line.match(/^[-*]\s+/)) {
+   108→   108→      const listItems: ReactNode[] = [];
+   109→   109→      while (i < lines.length && lines[i].match(/^[-*]\s+/)) {
+   110→   110→        listItems.push(
+   111→   111→          <li key={`li-${keyBase}-${i}`} className="ml-4 list-disc">
+   112→   112→            {renderFormatted(lines[i].replace(/^[-*]\s+/, ''))}
+   113→   113→          </li>
+   114→   114→        );
+   115→   115→        i++;
+   116→   116→      }
+   117→   117→      result.push(<ul key={`ul-${keyBase}-${i}`} className="my-1 space-y-0.5">{listItems}</ul>);
+   118→   118→      continue;
+   119→   119→    }
+   120→   120→
+   121→   121→    // Ordered list
+   122→   122→    if (line.match(/^\d+\.\s+/)) {
+   123→   123→      const listItems: ReactNode[] = [];
+   124→   124→      while (i < lines.length && lines[i].match(/^\d+\.\s+/)) {
+   125→   125→        listItems.push(
+   126→   126→          <li key={`oli-${keyBase}-${i}`} className="ml-4 list-decimal">
+   127→   127→            {renderFormatted(lines[i].replace(/^\d+\.\s+/, ''))}
+   128→   128→          </li>
+   129→   129→        );
+   130→   130→        i++;
+   131→   131→      }
+   132→   132→      result.push(<ol key={`ol-${keyBase}-${i}`} className="my-1 space-y-0.5">{listItems}</ol>);
+   133→   133→      continue;
+   134→   134→    }
+   135→   135→
+   136→   136→    // Empty line = paragraph break
+   137→   137→    if (line.trim() === '') {
+   138→   138→      result.push(<br key={`br-${keyBase}-${i}`} />);
+   139→   139→      i++;
+   140→   140→      continue;
+   141→   141→    }
+   142→   142→
+   143→   143→    result.push(
+   144→   144→      <p key={`p-${keyBase}-${i}`} className="my-0.5">{renderFormatted(line)}</p>
+   145→   145→    );
+   146→   146→    i++;
+   147→   147→  }
+   148→   148→
+   149→   149→  return <>{result}</>;
+   150→   150→}
+   151→   151→
+   152→   152→function renderFormatted(text: string): ReactNode {
+   153→   153→  // Inline code
+   154→   154→  const parts: ReactNode[] = [];
+   155→   155→  const inlineCodeRegex = /`([^`]+)`/g;
+   156→   156→  let lastIdx = 0;
+   157→   157→  let m: RegExpExecArray | null;
+   158→   158→  let k = 0;
+   159→   159→
+   160→   160→  while ((m = inlineCodeRegex.exec(text)) !== null) {
+   161→   161→    if (m.index > lastIdx) {
+   162→   162→      parts.push(renderBoldItalic(text.slice(lastIdx, m.index), k++));
+   163→   163→    }
+   164→   164→    parts.push(
+   165→   165→      <code
+   166→   166→        key={`ic-${k++}`}
+   167→   167→        className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-700 text-[13px] font-mono"
+   168→   168→      >
+   169→   169→        {m[1]}
+   170→   170→      </code>
+   171→   171→    );
+   172→   172→    lastIdx = m.index + m[0].length;
+   173→   173→  }
+   174→   174→  if (lastIdx < text.length) {
+   175→   175→    parts.push(renderBoldItalic(text.slice(lastIdx), k++));
+   176→   176→  }
+   177→   177→
+   178→   178→  return parts.length === 1 ? parts[0] : <>{parts}</>;
+   179→   179→}
+   180→   180→
+   181→   181→function renderBoldItalic(text: string, baseKey: number): ReactNode {
+   182→   182→  // Process bold + italic
+   183→   183→  const tokens: ReactNode[] = [];
+   184→   184→  // Match bold, italic, and links in one pass
+   185→   185→  const combinedRegex = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)]+)\)/g;
+   186→   186→  let lastI = 0;
+   187→   187→  let cm: RegExpExecArray | null;
+   188→   188→  let ck = 0;
+   189→   189→
+   190→   190→  while ((cm = combinedRegex.exec(text)) !== null) {
+   191→   191→    if (cm.index > lastI) {
+   192→   192→      tokens.push(<span key={`t-${baseKey}-${ck++}`}>{text.slice(lastI, cm.index)}</span>);
+   193→   193→    }
+   194→   194→    if (cm[1] !== undefined) {
+   195→   195→      // Bold
+   196→   196→      tokens.push(<strong key={`b-${baseKey}-${ck++}`}>{cm[1]}</strong>);
+   197→   197→    } else if (cm[2] !== undefined) {
+   198→   198→      // Italic
+   199→   199→      tokens.push(<em key={`i-${baseKey}-${ck++}`}>{cm[2]}</em>);
+   200→   200→    } else if (cm[3] !== undefined && cm[4] !== undefined) {
+   201→   201→      // Link
+   202→   202→      tokens.push(
+   203→   203→        <a
+   204→   204→          key={`a-${baseKey}-${ck++}`}
+   205→   205→          href={cm[4]}
+   206→   206→          target="_blank"
+   207→   207→          rel="noopener noreferrer"
+   208→   208→          className="text-bh underline underline-offset-2 hover:opacity-80"
+   209→   209→        >
+   210→   210→          {cm[3]}
+   211→   211→        </a>
+   212→   212→      );
+   213→   213→    }
+   214→   214→    lastI = cm.index + cm[0].length;
+   215→   215→  }
+   216→   216→  if (lastI < text.length) {
+   217→   217→    tokens.push(<span key={`t-${baseKey}-${ck++}`}>{text.slice(lastI)}</span>);
+   218→   218→  }
+   219→   219→
+   220→   220→  return tokens.length === 1 ? tokens[0] : <>{tokens}</>;
+   221→   221→}
+   222→   222→
+   223→   223→// ── Model Selector ──
+   224→   224→function ModelSelector({
+   225→   225→  model,
+   226→   226→  onChange,
+   227→   227→}: {
+   228→   228→  model: string;
+   229→   229→  onChange: (id: string) => void;
+   230→   230→}) {
+   231→   231→  const currentModel = AI_MODELS.find((m) => m.id === model);
+   232→   232→  const providers = [...new Set(AI_MODELS.map((m) => m.provider))];
+   233→   233→
+   234→   234→  return (
+   235→   235→    <DropdownMenu>
+   236→   236→      <DropdownMenuTrigger asChild>
+   237→   237→        <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs shrink-0 max-w-[180px]">
+   238→   238→          <span className="truncate">{currentModel?.name || 'Select Model'}</span>
+   239→   239→          <ChevronDown className="w-3 h-3 shrink-0" />
+   240→   240→        </Button>
+   241→   241→      </DropdownMenuTrigger>
+   242→   242→      <DropdownMenuContent align="start" className="w-72 max-h-80 overflow-y-auto">
+   243→   243→        {providers.map((provider) => (
+   244→   244→          <div key={provider}>
+   245→   245→            <DropdownMenuLabel className="text-[10px] text-muted-foreground uppercase tracking-wider px-2">
+   246→   246→              {provider}
+   247→   247→            </DropdownMenuLabel>
+   248→   248→            {AI_MODELS.filter((m) => m.provider === provider).map((m) => (
+   249→   249→              <DropdownMenuItem
+   250→   250→                key={m.id}
+   251→   251→                onClick={() => onChange(m.id)}
+   252→   252→                className={cn(
+   253→   253→                  'flex items-center gap-2 py-1.5 cursor-pointer',
+   254→   254→                  m.id === model && 'bg-bh/5'
+   255→   255→                )}
+   256→   256→              >
+   257→   257→                <span className="flex-1 text-sm">{m.name}</span>
+   258→   258→                {m.id === model && <Check className="w-3.5 h-3.5 text-bh" />}
+   259→   259→              </DropdownMenuItem>
+   260→   260→            ))}
+   261→   261→            <DropdownMenuSeparator />
+   262→   262→          </div>
+   263→   263→        ))}
+   264→   264→      </DropdownMenuContent>
+   265→   265→    </DropdownMenu>
+   266→   266→  );
+   267→   267→}
+   268→   268→
+   269→   269→// ── Nova Sparkle Icon ──
+   270→   270→function NovaIcon({ className, size = 24 }: { className?: string; size?: number }) {
+   271→   271→  return (
+   272→   272→    <svg
+   273→   273→      width={size}
+   274→   274→      height={size}
+   275→   275→      viewBox="0 0 24 24"
+   276→   276→      fill="none"
+   277→   277→      className={className}
+   278→   278→    >
+   279→   279→      <path
+   280→   280→        d="M12 2L14.09 8.26L20.18 8.63L15.54 12.54L17.12 19.02L12 15.77L6.88 19.02L8.46 12.54L3.82 8.63L9.91 8.26L12 2Z"
+   281→   281→        fill="currentColor"
+   282→   282→        opacity="0.9"
+   283→   283→      />
+   284→   284→      <path
+   285→   285→        d="M12 5L13.39 9.18L17.79 9.42L14.33 12.19L15.42 16.53L12 14.31L8.58 16.53L9.67 12.19L6.21 9.42L10.61 9.18L12 5Z"
+   286→   286→        fill="currentColor"
+   287→   287→      />
+   288→   288→    </svg>
+   289→   289→  );
+   290→   290→}
+   291→   291→
+   292→   292→// ── Animation Variants ──
+   293→   293→const containerVariants = {
+   294→   294→  hidden: { opacity: 0 },
+   295→   295→  visible: {
+   296→   296→    opacity: 1,
+   297→   297→    transition: { staggerChildren: 0.04 },
+   298→   298→  },
+   299→   299→};
+   300→   300→
+   301→   301→const itemVariants = {
+   302→   302→  hidden: { opacity: 0, y: 8 },
+   303→   303→  visible: { opacity: 1, y: 0 },
+   304→   304→};
+   305→   305→
+   306→   306→// ── Main Component ──
+   307→   307→export function NovaChat() {
+   308→   308→  const { user, currentModel, setCurrentModel } = useAppStore();
+   309→   309→
+   310→   310→  // Thread list state
+   311→   311→  const [threads, setThreads] = useState<ThreadItem[]>([]);
+   312→   312→  const [threadsLoading, setThreadsLoading] = useState(true);
+   313→   313→  const [search, setSearch] = useState('');
+   314→   314→
+   315→   315→  // Active thread state
+   316→   316→  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+   317→   317→  const [activeThread, setActiveThread] = useState<ThreadDetail | null>(null);
+   318→   318→  const [messages, setMessages] = useState<ThreadMessage[]>([]);
+   319→   319→  const [messagesLoading, setMessagesLoading] = useState(false);
+   320→   320→
+   321→   321→  // Chat input state
+   322→   322→  const [input, setInput] = useState('');
+   323→   323→  const [isStreaming, setIsStreaming] = useState(false);
+   324→   324→  const [showTyping, setShowTyping] = useState(false);
+   325→   325→
+   326→   326→  // UI state
+   327→   327→  const [sidebarOpen, setSidebarOpen] = useState(true);
+   328→   328→  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+   329→   329→  const [renameId, setRenameId] = useState<string | null>(null);
+   330→   330→  const [renameValue, setRenameValue] = useState('');
+   331→   331→  const [deleteId, setDeleteId] = useState<string | null>(null);
+   332→   332→
+   333→   333→  // Refs
+   334→   334→  const messagesEndRef = useRef<HTMLDivElement>(null);
+   335→   335→  const textareaRef = useRef<HTMLTextAreaElement>(null);
+   336→   336→  const messagesContainerRef = useRef<HTMLDivElement>(null);
+   337→   337→
+   338→   338→  // ── Load threads ──
+   339→   339→  const loadThreads = useCallback(async () => {
+   340→   340→    setThreadsLoading(true);
+   341→   341→    try {
+   342→   342→      const res = await fetch('/api/assistant', { headers: authHeaders() });
+   343→   343→      if (res.ok) {
+   344→   344→        const data = await res.json();
+   345→   345→        const items: ThreadItem[] = (Array.isArray(data) ? data : []).map(
+   346→   346→          (t: Record<string, unknown>) => ({
+   347→   347→            id: t.id as string,
+   348→   348→            title: t.title as string,
+   349→   349→            model: t.model as string,
+   350→   350→            isPinned: t.isPinned as boolean,
+   351→   351→            createdAt: t.createdAt as string,
+   352→   352→            updatedAt: t.updatedAt as string,
+   353→   353→            _count: (t._count as { messages: number }) || { messages: 0 },
+   354→   354→            lastMessage: undefined,
+   355→   355→          })
+   356→   356→        );
+   357→   357→        setThreads(items);
+   358→   358→      }
+   359→   359→    } catch {
+   360→   360→      // silent
+   361→   361→    }
+   362→   362→    setThreadsLoading(false);
+   363→   363→  }, []);
+   364→   364→
+   365→   365→  // ── Load thread messages ──
+   366→   366→  const loadThread = useCallback(async (threadId: string) => {
+   367→   367→    setMessagesLoading(true);
+   368→   368→    setActiveThreadId(threadId);
+   369→   369→    setMobileSheetOpen(false);
+   370→   370→    try {
+   371→   371→      const res = await fetch(`/api/assistant/${threadId}`, { headers: authHeaders() });
+   372→   372→      if (res.ok) {
+   373→   373→        const data = await res.json();
+   374→   374→        setActiveThread(data as ThreadDetail);
+   375→   375→        setMessages(data.messages || []);
+   376→   376→      }
+   377→   377→    } catch {
+   378→   378→      // silent
+   379→   379→    }
+   380→   380→    setMessagesLoading(false);
+   381→   381→  }, []);
+   382→   382→
+   383→   383→  // ── Create new thread ──
+   384→   384→  const createThread = useCallback(
+   385→   385→    async (title: string, prefill?: string) => {
+   386→   386→      try {
+   387→   387→        const res = await fetch('/api/assistant', {
+   388→   388→          method: 'POST',
+   389→   389→          headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   390→   390→          body: JSON.stringify({ model: currentModel, title }),
+   391→   391→        });
+   392→   392→        if (res.ok) {
+   393→   393→          const data = await res.json();
+   394→   394→          await loadThreads();
+   395→   395→          await loadThread(data.id);
+   396→   396→          if (prefill) {
+   397→   397→            setInput(prefill);
+   398→   398→            setTimeout(() => textareaRef.current?.focus(), 100);
+   399→   399→          }
+   400→   400→        }
+   401→   401→      } catch {
+   402→   402→        toast.error('Failed to create thread');
+   403→   403→      }
+   404→   404→    },
+   405→   405→    [currentModel, loadThreads, loadThread]
+   406→   406→  );
+   407→   407→
+   408→   408→  // ── Send message ──
+   409→   409→  const sendMessage = useCallback(async () => {
+   410→   410→    const trimmed = input.trim();
+   411→   411→    if (!trimmed || isStreaming || !activeThreadId) return;
+   412→   412→
+   413→   413→    const userMsg: ThreadMessage = {
+   414→   414→      id: `temp-user-${Date.now()}`,
+   415→   415→      role: 'user',
+   416→   416→      content: trimmed,
+   417→   417→      createdAt: new Date().toISOString(),
+   418→   418→    };
+   419→   419→
+   420→   420→    const updatedMessages = [...messages, userMsg];
+   421→   421→    setMessages(updatedMessages);
+   422→   422→    setInput('');
+   423→   423→    setIsStreaming(true);
+   424→   424→    setShowTyping(true);
+   425→   425→
+   426→   426→    // Auto-resize textarea back
+   427→   427→    if (textareaRef.current) {
+   428→   428→      textareaRef.current.style.height = 'auto';
+   429→   429→    }
+   430→   430→
+   431→   431→    try {
+   432→   432→      const chatMessages = updatedMessages.map((m) => ({
+   433→   433→        role: m.role,
+   434→   434→        content: m.content,
+   435→   435→      }));
+   436→   436→
+   437→   437→      const res = await fetch('/api/ai/chat?stream=true', {
+   438→   438→        method: 'POST',
+   439→   439→        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   440→   440→        body: JSON.stringify({ messages: chatMessages, model: currentModel }),
+   441→   441→      });
+   442→   442→
+   443→   443→      if (!res.ok) {
+   444→   444→        toast.error('Failed to get AI response');
+   445→   445→        setIsStreaming(false);
+   446→   446→        setShowTyping(false);
+   447→   447→        return;
+   448→   448→      }
+   449→   449→
+   450→   450→      const aiMsg: ThreadMessage = {
+   451→   451→        id: `temp-ai-${Date.now()}`,
+   452→   452→        role: 'assistant',
+   453→   453→        content: '',
+   454→   454→        createdAt: new Date().toISOString(),
+   455→   455→      };
+   456→   456→
+   457→   457→      const newMessages = [...updatedMessages, aiMsg];
+   458→   458→      setMessages(newMessages);
+   459→   459→      setShowTyping(false);
+   460→   460→
+   461→   461→      const reader = res.body!.getReader();
+   462→   462→      const decoder = new TextDecoder();
+   463→   463→      let buffer = '';
+   464→   464→      let fullContent = '';
+   465→   465→
+   466→   466→      while (true) {
+   467→   467→        const { done, value } = await reader.read();
+   468→   468→        if (done) break;
+   469→   469→        buffer += decoder.decode(value, { stream: true });
+   470→   470→        const lines = buffer.split('\n');
+   471→   471→        buffer = lines.pop() || '';
+   472→   472→
+   473→   473→        for (const line of lines) {
+   474→   474→          if (line.startsWith('data: ')) {
+   475→   475→            const data = line.slice(6);
+   476→   476→            if (data === '[DONE]') break;
+   477→   477→            try {
+   478→   478→              const parsed = JSON.parse(data);
+   479→   479→              if (parsed.error) {
+   480→   480→                toast.error(parsed.error);
+   481→   481→              } else if (parsed.content) {
+   482→   482→                fullContent += parsed.content;
+   483→   483→                setMessages((prev) => {
+   484→   484→                  const updated = [...prev];
+   485→   485→                  const last = updated[updated.length - 1];
+   486→   486→                  if (last && last.role === 'assistant') {
+   487→   487→                    updated[updated.length - 1] = {
+   488→   488→                      ...last,
+   489→   489→                      content: fullContent,
+   490→   490→                    };
+   491→   491→                  }
+   492→   492→                  return updated;
+   493→   493→                });
+   494→   494→              }
+   495→   495→            } catch {
+   496→   496→              // skip malformed JSON
+   497→   497→            }
+   498→   498→          }
+   499→   499→        }
+   500→   500→      }
+   501→   501→
+   502→   502→      // Refresh thread list to get updated timestamps
+   503→   503→      loadThreads();
+   504→   504→    } catch {
+   505→   505→      toast.error('Connection error');
+   506→   506→    } finally {
+   507→   507→      setIsStreaming(false);
+   508→   508→      setShowTyping(false);
+   509→   509→    }
+   510→   510→  }, [input, isStreaming, activeThreadId, messages, currentModel, loadThreads]);
+   511→   511→
+   512→   512→  // ── Pin/Unpin ──
+   513→   513→  const togglePin = useCallback(
+   514→   514→    async (threadId: string, pinned: boolean) => {
+   515→   515→      try {
+   516→   516→        await fetch(`/api/assistant/${threadId}`, {
+   517→   517→          method: 'PUT',
+   518→   518→          headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   519→   519→          body: JSON.stringify({ isPinned: !pinned }),
+   520→   520→        });
+   521→   521→        loadThreads();
+   522→   522→        if (activeThreadId === threadId && activeThread) {
+   523→   523→          setActiveThread({ ...activeThread, isPinned: !pinned });
+   524→   524→        }
+   525→   525→      } catch {
+   526→   526→        toast.error('Failed to update thread');
+   527→   527→      }
+   528→   528→    },
+   529→   529→    [loadThreads, activeThreadId, activeThread]
+   530→   530→  );
+   531→   531→
+   532→   532→  // ── Rename ──
+   533→   533→  const handleRename = useCallback(async () => {
+   534→   534→    if (!renameId || !renameValue.trim()) return;
+   535→   535→    try {
+   536→   536→      await fetch(`/api/assistant/${renameId}`, {
+   537→   537→        method: 'PUT',
+   538→   538→        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+   539→   539→        body: JSON.stringify({ title: renameValue.trim() }),
+   540→   540→      });
+   541→   541→      loadThreads();
+   542→   542→      if (activeThreadId === renameId && activeThread) {
+   543→   543→        setActiveThread({ ...activeThread, title: renameValue.trim() });
+   544→   544→      }
+   545→   545→    } catch {
+   546→   546→      toast.error('Failed to rename thread');
+   547→   547→    }
+   548→   548→    setRenameId(null);
+   549→   549→    setRenameValue('');
+   550→   550→  }, [renameId, renameValue, loadThreads, activeThreadId, activeThread]);
+   551→   551→
+   552→   552→  // ── Delete ──
+   553→   553→  const handleDelete = useCallback(async () => {
+   554→   554→    if (!deleteId) return;
+   555→   555→    try {
+   556→   556→      await fetch(`/api/assistant/${deleteId}`, {
+   557→   557→        method: 'DELETE',
+   558→   558→        headers: authHeaders(),
+   559→   559→      });
+   560→   560→      if (activeThreadId === deleteId) {
+   561→   561→        setActiveThreadId(null);
+   562→   562→        setActiveThread(null);
+   563→   563→        setMessages([]);
+   564→   564→      }
+   565→   565→      loadThreads();
+   566→   566→      toast.success('Thread deleted');
+   567→   567→    } catch {
+   568→   568→      toast.error('Failed to delete thread');
+   569→   569→    }
+   570→   570→    setDeleteId(null);
+   571→   571→  }, [deleteId, activeThreadId, loadThreads]);
+   572→   572→
+   573→   573→  // ── Effects ──
+   574→   574→  useEffect(() => {
+   575→   575→    loadThreads();
+   576→   576→  }, [loadThreads]);
+   577→   577→
+   578→   578→  // Auto-scroll on new messages
+   579→   579→  useEffect(() => {
+   580→   580→    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+   581→   581→  }, [messages, showTyping]);
+   582→   582→
+   583→   583→  // Keyboard shortcut
+   584→   584→  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+   585→   585→    if (e.key === 'Enter' && !e.shiftKey) {
+   586→   586→      e.preventDefault();
+   587→   587→      sendMessage();
+   588→   588→    }
+   589→   589→  };
+   590→   590→
+   591→   591→  // Auto-resize textarea
+   592→   592→  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+   593→   593→    setInput(e.target.value);
+   594→   594→    const ta = e.target;
+   595→   595→    ta.style.height = 'auto';
+   596→   596→    ta.style.height = `${Math.min(ta.scrollHeight, 144)}px`;
+   597→   597→  };
+   598→   598→
+   599→   599→  // ── Filtered threads ──
+   600→   600→  const filteredThreads = threads
+   601→   601→    .filter((t) => !search || t.title.toLowerCase().includes(search.toLowerCase()))
+   602→   602→    .sort((a, b) => {
+   603→   603→      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+   604→   604→      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+   605→   605→    });
+   606→   606→
+   607→   607→  // ── Copy message ──
+   608→   608→  const copyMessage = (content: string) => {
+   609→   609→    navigator.clipboard.writeText(content);
+   610→   610→    toast.success('Copied to clipboard');
+   611→   611→  };
+   612→   612→
+   613→   613→  // ── Get user initials ──
+   614→   614→  const userInitials = user?.name
+   615→   615→    ? user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+   616→   616→    : 'U';
+   617→   617→
+   618→   618→  // ── Thread sidebar content (shared between desktop + mobile) ──
+   619→   619→  const threadSidebar = (
+   620→   620→    <div className="flex flex-col h-full">
+   621→   621→      {/* New chat button */}
+   622→   622→      <div className="p-3">
+   623→   623→        <Button
+   624→   624→          onClick={() => createThread('New Chat')}
+   625→   625→          className="w-full bg-bh hover:bg-bh/90 text-white gap-2"
+   626→   626→          size="sm"
+   627→   627→        >
+   628→   628→          <Plus className="w-4 h-4" />
+   629→   629→          New Chat
+   630→   630→        </Button>
+   631→   631→      </div>
+   632→   632→
+   633→   633→      {/* Search */}
+   634→   634→      <div className="px-3 pb-2">
+   635→   635→        <div className="relative">
+   636→   636→          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+   637→   637→          <Input
+   638→   638→            placeholder="Search threads..."
+   639→   639→            value={search}
+   640→   640→            onChange={(e) => setSearch(e.target.value)}
+   641→   641→            className="pl-8 h-8 text-sm"
+   642→   642→          />
+   643→   643→        </div>
+   644→   644→      </div>
+   645→   645→
+   646→   646→      {/* Thread list */}
+   647→   647→      <div className="flex-1 overflow-y-auto px-2">
+   648→   648→        {threadsLoading ? (
+   649→   649→          <div className="flex items-center justify-center py-12">
+   650→   650→            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+   651→   651→          </div>
+   652→   652→        ) : filteredThreads.length === 0 ? (
+   653→   653→          <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+   654→   654→            <Sparkles className="w-8 h-8 text-muted-foreground/30 mb-3" />
+   655→   655→            <p className="text-sm font-medium text-muted-foreground">
+   656→   656→              Start a conversation with Nova
+   657→   657→            </p>
+   658→   658→            <p className="text-xs text-muted-foreground mt-1">
+   659→   659→              Your AI chats will appear here
+   660→   660→            </p>
+   661→   661→          </div>
+   662→   662→        ) : (
+   663→   663→          <motion.div
+   664→   664→            variants={containerVariants}
+   665→   665→            initial="hidden"
+   666→   666→            animate="visible"
+   667→   667→            className="space-y-0.5 pb-2"
+   668→   668→          >
+   669→   669→            {filteredThreads.map((thread) => (
+   670→   670→              <motion.div key={thread.id} variants={itemVariants}>
+   671→   671→                {renameId === thread.id ? (
+   672→   672→                  <div className="p-2">
+   673→   673→                    <Input
+   674→   674→                      value={renameValue}
+   675→   675→                      onChange={(e) => setRenameValue(e.target.value)}
+   676→   676→                      onKeyDown={(e) => {
+   677→   677→                        if (e.key === 'Enter') handleRename();
+   678→   678→                        if (e.key === 'Escape') { setRenameId(null); setRenameValue(''); }
+   679→   679→                      }}
+   680→   680→                      autoFocus
+   681→   681→                      className="h-8 text-sm"
+   682→   682→                      onBlur={() => { setRenameId(null); setRenameValue(''); }}
+   683→   683→                    />
+   684→   684→                  </div>
+   685→   685→                ) : (
+   686→   686→                  <div
+   687→   687→                    className={cn(
+   688→   688→                      'group relative flex items-start gap-2 rounded-lg px-2.5 py-2.5 cursor-pointer transition-colors',
+   689→   689→                      activeThreadId === thread.id
+   690→   690→                        ? 'bg-bh/10 text-foreground'
+   691→   691→                        : 'hover:bg-muted/60 text-foreground'
+   692→   692→                    )}
+   693→   693→                    onClick={() => loadThread(thread.id)}
+   694→   694→                  >
+   695→   695→                    {thread.isPinned && (
+   696→   696→                      <Pin className="w-3 h-3 text-bh mt-0.5 shrink-0" />
+   697→   697→                    )}
+   698→   698→                    <div className="flex-1 min-w-0">
+   699→   699→                      <div className="flex items-center gap-1.5">
+   700→   700→                        <p className="text-sm font-medium truncate">{thread.title}</p>
+   701→   701→                      </div>
+   702→   702→                      <div className="flex items-center gap-1.5 mt-0.5">
+   703→   703→                        <Badge
+   704→   704→                          variant="secondary"
+   705→   705→                          className="text-[9px] px-1 py-0 h-3.5 border-0 bg-muted text-muted-foreground shrink-0"
+   706→   706→                        >
+   707→   707→                          {AI_MODELS.find((m) => m.id === thread.model)?.name || thread.model.split('/').pop()}
+   708→   708→                        </Badge>
+   709→   709→                        <span className="text-[10px] text-muted-foreground">
+   710→   710→                          {thread._count.messages > 0 && `${thread._count.messages} msg${thread._count.messages > 1 ? 's' : ''}`}
+   711→   711→                        </span>
+   712→   712→                        <span className="text-[10px] text-muted-foreground">·</span>
+   713→   713→                        <span className="text-[10px] text-muted-foreground">
+   714→   714→                          {formatRelativeTime(thread.updatedAt)}
+   715→   715→                        </span>
+   716→   716→                      </div>
+   717→   717→                    </div>
+   718→   718→                    {/* 3-dot menu */}
+   719→   719→                    <DropdownMenu>
+   720→   720→                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+   721→   721→                        <Button
+   722→   722→                          variant="ghost"
+   723→   723→                          size="sm"
+   724→   724→                          className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 shrink-0"
+   725→   725→                        >
+   726→   726→                          <MoreHorizontal className="w-3.5 h-3.5" />
+   727→   727→                        </Button>
+   728→   728→                      </DropdownMenuTrigger>
+   729→   729→                      <DropdownMenuContent align="end">
+   730→   730→                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setRenameId(thread.id); setRenameValue(thread.title); }}>
+   731→   731→                          <Pencil className="w-3.5 h-3.5 mr-2" />
+   732→   732→                          Rename
+   733→   733→                        </DropdownMenuItem>
+   734→   734→                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); togglePin(thread.id, thread.isPinned); }}>
+   735→   735→                          {thread.isPinned ? (
+   736→   736→                            <><PinOff className="w-3.5 h-3.5 mr-2" /> Unpin</>
+   737→   737→                          ) : (
+   738→   738→                            <><Pin className="w-3.5 h-3.5 mr-2" /> Pin</>
+   739→   739→                          )}
+   740→   740→                        </DropdownMenuItem>
+   741→   741→                        <DropdownMenuSeparator />
+   742→   742→                        <DropdownMenuItem
+   743→   743→                          onClick={(e) => { e.stopPropagation(); setDeleteId(thread.id); }}
+   744→   744→                          className="text-destructive focus:text-destructive"
+   745→   745→                        >
+   746→   746→                          <Trash2 className="w-3.5 h-3.5 mr-2" />
+   747→   747→                          Delete
+   748→   748→                        </DropdownMenuItem>
+   749→   749→                      </DropdownMenuContent>
+   750→   750→                    </DropdownMenu>
+   751→   751→                  </div>
+   752→   752→                )}
+   753→   753→              </motion.div>
+   754→   754→            ))}
+   755→   755→          </motion.div>
+   756→   756→        )}
+   757→   757→      </div>
+   758→   758→    </div>
+   759→   759→  );
+   760→   760→
+   761→   761→  // ── Welcome Screen ──
+   762→   762→  const welcomeScreen = (
+   763→   763→    <div className="flex-1 flex items-center justify-center p-4 relative overflow-hidden">
+   764→   764→      {/* Subtle background pattern */}
+   765→   765→      <div className="absolute inset-0 opacity-[0.03]">
+   766→   766→        <div className="absolute top-20 left-20 w-72 h-72 rounded-full bg-bh blur-3xl" />
+   767→   767→        <div className="absolute bottom-20 right-20 w-96 h-96 rounded-full bg-bh blur-3xl" />
+   768→   768→      </div>
+   769→   769→
+   770→   770→      <div className="relative z-10 text-center max-w-xl">
+   771→   771→        <motion.div
+   772→   772→          initial={{ scale: 0.8, opacity: 0 }}
+   773→   773→          animate={{ scale: 1, opacity: 1 }}
+   774→   774→          transition={{ type: 'spring' as const, stiffness: 200, damping: 20 }}
+   775→   775→        >
+   776→   776→          <div className="w-16 h-16 rounded-2xl bg-bh/10 flex items-center justify-center mx-auto mb-4">
+   777→   777→            <NovaIcon className="text-bh" size={32} />
+   778→   778→          </div>
+   779→   779→        </motion.div>
+   780→   780→        <motion.h2
+   781→   781→          initial={{ opacity: 0, y: 8 }}
+   782→   782→          animate={{ opacity: 1, y: 0 }}
+   783→   783→          transition={{ delay: 0.1 }}
+   784→   784→          className="text-2xl font-bold tracking-tight mb-2"
+   785→   785→        >
+   786→   786→          How can I help you today?
+   787→   787→        </motion.h2>
+   788→   788→        <motion.p
+   789→   789→          initial={{ opacity: 0, y: 8 }}
+   790→   790→          animate={{ opacity: 1, y: 0 }}
+   791→   791→          transition={{ delay: 0.15 }}
+   792→   792→          className="text-muted-foreground text-sm mb-8"
+   793→   793→        >
+   794→   794→          Start a conversation with Nova AI or choose a suggestion below
+   795→   795→        </motion.p>
+   796→   796→
+   797→   797→        <motion.div
+   798→   798→          variants={containerVariants}
+   799→   799→          initial="hidden"
+   800→   800→          animate="visible"
+   801→   801→          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+   802→   802→        >
+   803→   803→          {ASSISTANT_TEMPLATES.map((template) => (
+   804→   804→            <motion.button
+   805→   805→              key={template.label}
+   806→   806→              variants={itemVariants}
+   807→   807→              onClick={() => createThread(template.label, template.prompt)}
+   808→   808→              className="group text-left p-4 rounded-xl border border-border/60 bg-card hover:bg-muted/40 hover:border-bh/30 transition-all duration-200"
+   809→   809→            >
+   810→   810→              <div className="flex items-start gap-3">
+   811→   811→                <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center shrink-0 group-hover:bg-bh/20 transition-colors">
+   812→   812→                  <Sparkles className="w-4 h-4 text-bh" />
+   813→   813→                </div>
+   814→   814→                <div>
+   815→   815→                  <p className="text-sm font-medium">{template.label}</p>
+   816→   816→                  <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+   817→   817→                    {template.prompt}
+   818→   818→                  </p>
+   819→   819→                </div>
+   820→   820→              </div>
+   821→   821→            </motion.button>
+   822→   822→          ))}
+   823→   823→        </motion.div>
+   824→   824→      </div>
+   825→   825→    </div>
+   826→   826→  );
+   827→   827→
+   828→   828→  // ── Message Bubble ──
+   829→   829→  const renderMessage = (msg: ThreadMessage) => {
+   830→   830→    const isUser = msg.role === 'user';
+   831→   831→    return (
+   832→   832→      <motion.div
+   833→   833→        key={msg.id}
+   834→   834→        initial={{ opacity: 0, y: 6 }}
+   835→   835→        animate={{ opacity: 1, y: 0 }}
+   836→   836→        className={cn('flex gap-2.5 group', isUser ? 'flex-row-reverse' : 'flex-row')}
+   837→   837→      >
+   838→   838→        {/* Avatar */}
+   839→   839→        <div
+   840→   840→          className={cn(
+   841→   841→            'w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5',
+   842→   842→            isUser ? 'bg-secondary' : 'bg-bh/10'
+   843→   843→          )}
+   844→   844→        >
+   845→   845→          {isUser ? (
+   846→   846→            <span className="text-[11px] font-semibold text-foreground">{userInitials}</span>
+   847→   847→          ) : (
+   848→   848→            <NovaIcon className="text-bh" size={14} />
+   849→   849→          )}
+   850→   850→        </div>
+   851→   851→
+   852→   852→        {/* Content */}
+   853→   853→        <div
+   854→   854→          className={cn(
+   855→   855→            'relative max-w-[80%] sm:max-w-[70%] px-3.5 py-2.5 text-sm leading-relaxed break-words',
+   856→   856→            isUser
+   857→   857→              ? 'bg-bh text-white rounded-2xl rounded-br-md'
+   858→   858→              : 'bg-muted rounded-2xl rounded-bl-md'
+   859→   859→          )}
+   860→   860→        >
+   861→   861→          {isUser ? msg.content : renderMarkdown(msg.content)}
+   862→   862→
+   863→   863→          {/* Timestamp on hover */}
+   864→   864→          <div
+   865→   865→            className={cn(
+   866→   866→              'text-[10px] mt-1 opacity-0 group-hover:opacity-100 transition-opacity',
+   867→   867→              isUser ? 'text-white/60' : 'text-muted-foreground'
+   868→   868→            )}
+   869→   869→          >
+   870→   870→            {formatRelativeTime(msg.createdAt)}
+   871→   871→          </div>
+   872→   872→
+   873→   873→          {/* Copy button for AI messages */}
+   874→   874→          {!isUser && msg.content && (
+   875→   875→            <Tooltip>
+   876→   876→              <TooltipTrigger asChild>
+   877→   877→                <button
+   878→   878→                  onClick={() => copyMessage(msg.content)}
+   879→   879→                  className="absolute -bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md bg-background border shadow-xs hover:bg-muted"
+   880→   880→                >
+   881→   881→                  <Copy className="w-3 h-3 text-muted-foreground" />
+   882→   882→                </button>
+   883→   883→              </TooltipTrigger>
+   884→   884→              <TooltipContent side="top" className="text-xs">Copy</TooltipContent>
+   885→   885→            </Tooltip>
+   886→   886→          )}
+   887→   887→        </div>
+   888→   888→      </motion.div>
+   889→   889→    );
+   890→   890→  };
+   891→   891→
+   892→   892→  // ── Chat area (thread selected) ──
+   893→   893→  const chatArea = activeThreadId ? (
+   894→   894→    <div className="flex flex-col h-full">
+   895→   895→      {/* Chat header */}
+   896→   896→      <div className="flex items-center gap-2 px-4 py-2.5 border-b shrink-0">
+   897→   897→        {/* Mobile sidebar toggle */}
+   898→   898→        <Button
+   899→   899→          variant="ghost"
+   900→   900→          size="sm"
+   901→   901→          className="lg:hidden h-8 w-8 p-0"
+   902→   902→          onClick={() => setMobileSheetOpen(true)}
+   903→   903→        >
+   904→   904→          <Menu className="w-4 h-4" />
+   905→   905→        </Button>
+   906→   906→
+   907→   907→        <div className="flex-1 min-w-0">
+   908→   908→          <p className="text-sm font-semibold truncate">{activeThread?.title || 'Chat'}</p>
+   909→   909→          <div className="flex items-center gap-1.5 mt-0.5">
+   910→   910→            <Badge
+   911→   911→              variant="secondary"
+   912→   912→              className="text-[9px] px-1.5 py-0 h-3.5 border-0"
+   913→   913→            >
+   914→   914→              {AI_MODELS.find((m) => m.id === activeThread?.model)?.name || activeThread?.model}
+   915→   915→            </Badge>
+   916→   916→            <span className="text-[10px] text-muted-foreground">
+   917→   917→              {messages.length} messages
+   918→   918→            </span>
+   919→   919→          </div>
+   920→   920→        </div>
+   921→   921→
+   922→   922→        {/* Desktop sidebar toggle */}
+   923→   923→        <Button
+   924→   924→          variant="ghost"
+   925→   925→          size="sm"
+   926→   926→          className="hidden lg:flex h-8 w-8 p-0"
+   927→   927→          onClick={() => setSidebarOpen((p) => !p)}
+   928→   928→        >
+   929→   929→          {sidebarOpen ? (
+   930→   930→            <PanelLeftClose className="w-4 h-4" />
+   931→   931→          ) : (
+   932→   932→            <PanelLeft className="w-4 h-4" />
+   933→   933→          )}
+   934→   934→        </Button>
+   935→   935→      </div>
+   936→   936→
+   937→   937→      {/* Messages */}
+   938→   938→      <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+   939→   939→        {messagesLoading ? (
+   940→   940→          <div className="flex items-center justify-center h-full">
+   941→   941→            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+   942→   942→          </div>
+   943→   943→        ) : (
+   944→   944→          <>
+   945→   945→            {messages.map(renderMessage)}
+   946→   946→            {/* Typing indicator */}
+   947→   947→            {showTyping && (
+   948→   948→              <motion.div
+   949→   949→                initial={{ opacity: 0, y: 6 }}
+   950→   950→                animate={{ opacity: 1, y: 0 }}
+   951→   951→                className="flex gap-2.5"
+   952→   952→              >
+   953→   953→                <div className="w-7 h-7 rounded-full bg-bh/10 flex items-center justify-center shrink-0">
+   954→   954→                  <NovaIcon className="text-bh" size={14} />
+   955→   955→                </div>
+   956→   956→                <div className="bg-muted rounded-2xl rounded-bl-md px-4 py-3">
+   957→   957→                  <div className="flex gap-1.5">
+   958→   958→                    <span className="w-2 h-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: '0ms' }} />
+   959→   959→                    <span className="w-2 h-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: '150ms' }} />
+   960→   960→                    <span className="w-2 h-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: '300ms' }} />
+   961→   961→                  </div>
+   962→   962→                </div>
+   963→   963→              </motion.div>
+   964→   964→            )}
+   965→   965→            {/* Blinking cursor during streaming */}
+   966→   966→            {isStreaming && !showTyping && messages.length > 0 && messages[messages.length - 1].role === 'assistant' && messages[messages.length - 1].content && (
+   967→   967→              <span className="inline-block w-2 h-4 bg-bh animate-pulse ml-1" />
+   968→   968→            )}
+   969→   969→            <div ref={messagesEndRef} />
+   970→   970→          </>
+   971→   971→        )}
+   972→   972→      </div>
+   973→   973→
+   974→   974→      {/* Input area */}
+   975→   975→      <div className="border-t p-3 shrink-0">
+   976→   976→        <div className="flex items-end gap-2 max-w-3xl mx-auto">
+   977→   977→          <ModelSelector model={currentModel} onChange={setCurrentModel} />
+   978→   978→
+   979→   979→          <div className="flex-1 relative">
+   980→   980→            <Textarea
+   981→   981→              ref={textareaRef}
+   982→   982→              value={input}
+   983→   983→              onChange={handleTextareaChange}
+   984→   984→              onKeyDown={handleKeyDown}
+   985→   985→              placeholder="Type a message..."
+   986→   986→              className="min-h-[40px] max-h-[144px] resize-none pr-12 text-sm rounded-xl"
+   987→   987→              rows={1}
+   988→   988→              disabled={isStreaming}
+   989→   989→            />
+   990→   990→            <div className="absolute right-2 bottom-2 flex items-center gap-1">
+   991→   991→              {isStreaming ? (
+   992→   992→                <Button
+   993→   993→                  size="sm"
+   994→   994→                  variant="ghost"
+   995→   995→                  className="h-7 w-7 p-0 rounded-full"
+   996→   996→                  onClick={() => toast.info('Coming soon')}
+   997→   997→                >
+   998→   998→                  <Square className="w-3.5 h-3.5" fill="currentColor" />
+   999→   999→                </Button>
+  1000→  1000→              ) : (
+  1001→  1001→                <Button
+  1002→  1002→                  size="sm"
+  1003→  1003→                  className="h-7 w-7 p-0 rounded-full bg-bh hover:bg-bh/90 text-white"
+  1004→  1004→                  onClick={sendMessage}
+  1005→  1005→                  disabled={!input.trim()}
+  1006→  1006→                >
+  1007→  1007→                  <Send className="w-3.5 h-3.5" />
+  1008→  1008→                </Button>
+  1009→  1009→              )}
+  1010→  1010→            </div>
+  1011→  1011→          </div>
+  1012→  1012→        </div>
+  1013→  1013→        {/* Character count near limit */}
+  1014→  1014→        {input.length > 3000 && (
+  1015→  1015→          <p className={cn(
+  1016→  1016→            'text-[10px] text-right mt-1 max-w-3xl mx-auto',
+  1017→  1017→            input.length > 4000 ? 'text-destructive' : 'text-muted-foreground'
+  1018→  1018→          )}>
+  1019→  1019→            {input.length} / 4000
+  1020→  1020→          </p>
+  1021→  1021→        )}
+  1022→  1022→      </div>
+  1023→  1023→    </div>
+  1024→  1024→  ) : (
+  1025→  1025→    // No thread selected — show welcome
+  1026→  1026→    <div className="flex flex-col h-full">
+  1027→  1027→      <div className="flex items-center gap-2 px-4 py-2.5 border-b shrink-0">
+  1028→  1028→        {/* Mobile sidebar toggle */}
+  1029→  1029→        <Button
+  1030→  1030→          variant="ghost"
+  1031→  1031→          size="sm"
+  1032→  1032→          className="lg:hidden h-8 w-8 p-0"
+  1033→  1033→          onClick={() => setMobileSheetOpen(true)}
+  1034→  1034→        >
+  1035→  1035→          <Menu className="w-4 h-4" />
+  1036→  1036→        </Button>
+  1037→  1037→        <div className="flex-1">
+  1038→  1038→          <p className="text-sm font-semibold">Nova Chat</p>
+  1039→  1039→        </div>
+  1040→  1040→        {/* Desktop sidebar toggle */}
+  1041→  1041→        <Button
+  1042→  1042→          variant="ghost"
+  1043→  1043→          size="sm"
+  1044→  1044→          className="hidden lg:flex h-8 w-8 p-0"
+  1045→  1045→          onClick={() => setSidebarOpen((p) => !p)}
+  1046→  1046→        >
+  1047→  1047→          {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
+  1048→  1048→        </Button>
+  1049→  1049→      </div>
+  1050→  1050→      {welcomeScreen}
+  1051→  1051→    </div>
+  1052→  1052→  );
+  1053→  1053→
+  1054→  1054→  return (
+  1055→  1055→    <div className="flex h-[calc(100vh-8rem)] md:h-[calc(100vh-6rem)] overflow-hidden">
+  1056→  1056→      {/* Desktop sidebar */}
+  1057→  1057→      <AnimatePresence>
+  1058→  1058→        {sidebarOpen && (
+  1059→  1059→          <motion.div
+  1060→  1060→            initial={{ width: 0, opacity: 0 }}
+  1061→  1061→            animate={{ width: 280, opacity: 1 }}
+  1062→  1062→            exit={{ width: 0, opacity: 0 }}
+  1063→  1063→            transition={{ duration: 0.2 }}
+  1064→  1064→            className="hidden lg:flex flex-col border-r bg-card shrink-0 overflow-hidden"
+  1065→  1065→          >
+  1066→  1066→            <div className="w-[280px] h-full flex flex-col">
+  1067→  1067→              {threadSidebar}
+  1068→  1068→            </div>
+  1069→  1069→          </motion.div>
+  1070→  1070→        )}
+  1071→  1071→      </AnimatePresence>
+  1072→  1072→
+  1073→  1073→      {/* Main chat area */}
+  1074→  1074→      <div className="flex-1 flex flex-col min-w-0">
+  1075→  1075→        {chatArea}
+  1076→  1076→      </div>
+  1077→  1077→
+  1078→  1078→      {/* Mobile sidebar sheet */}
+  1079→  1079→      <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
+  1080→  1080→        <SheetContent side="left" className="w-[280px] p-0">
+  1081→  1081→          <SheetHeader className="p-3 pb-0">
+  1082→  1082→            <SheetTitle className="text-sm">Chats</SheetTitle>
+  1083→  1083→          </SheetHeader>
+  1084→  1084→          {threadSidebar}
+  1085→  1085→        </SheetContent>
+  1086→  1086→      </Sheet>
+  1087→  1087→
+  1088→  1088→      {/* Delete confirmation dialog */}
+  1089→  1089→      <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
+  1090→  1090→        <AlertDialogContent>
+  1091→  1091→          <AlertDialogHeader>
+  1092→  1092→            <AlertDialogTitle>Delete Chat</AlertDialogTitle>
+  1093→  1093→            <AlertDialogDescription>
+  1094→  1094→              Are you sure you want to delete this chat? This action cannot be undone.
+  1095→  1095→            </AlertDialogDescription>
+  1096→  1096→          </AlertDialogHeader>
+  1097→  1097→          <AlertDialogFooter>
+  1098→  1098→            <AlertDialogCancel onClick={() => setDeleteId(null)}>Cancel</AlertDialogCancel>
+  1099→  1099→            <AlertDialogAction
+  1100→  1100→              onClick={handleDelete}
+  1101→  1101→              className="bg-destructive text-white hover:bg-destructive/90"
+  1102→  1102→            >
+  1103→  1103→              Delete
+  1104→  1104→            </AlertDialogAction>
+  1105→  1105→          </AlertDialogFooter>
+  1106→  1106→        </AlertDialogContent>
+  1107→  1107→      </AlertDialog>
+  1108→  1108→    </div>
+  1109→  1109→  );
+  1110→  1110→}
+  1111→  1111→

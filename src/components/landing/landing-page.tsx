@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef, type LucideIcon } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';

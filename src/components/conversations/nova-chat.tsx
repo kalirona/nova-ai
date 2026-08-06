@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, Sparkles, Pin, PinOff, Trash2, Pencil,
   MoreHorizontal, Send, Square, Copy, Check, ChevronDown,
-  MessageSquare, Menu, Loader2, X, PanelLeftClose, PanelLeft,
+  MessageSquare, Menu, Loader2, PanelLeftClose, PanelLeft,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -22,13 +22,13 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
-  Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
+  Sheet, SheetContent, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { authHeaders } from '@/hooks/use-auth-headers';
 import { useAppStore } from '@/lib/store';
 import { ASSISTANT_TEMPLATES } from '@/lib/constants';
-import { AI_MODELS, type AIModel } from '@/lib/types';
+import { AI_MODELS } from '@/lib/types';
 import { cn, formatRelativeTime } from '@/lib/utils';
 import { toast } from 'sonner';
 
