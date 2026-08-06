@@ -19,7 +19,8 @@ export type Section =
   | 'workflows'
   | 'marketplace'
   | 'api-keys'
-  | 'activity';
+  | 'activity'
+  | 'ai-infra';
 
 export interface User {
   id: string;

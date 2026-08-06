@@ -13,17 +13,18 @@ import {
   LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle, Sparkles, LogOut, Moon, Sun, ChevronLeft, Zap,
   ShieldCheck, FlaskConical, Video, Workflow, Store, KeyRound, Activity as ActivityIcon,
+  Cpu,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 
-type Section = typeof SIDEBAR_SECTIONS[number]['id'] | typeof BOTTOM_SECTIONS[number]['id'];
+type Section = typeof SIDEBAR_SECTIONS[number]['id'] | typeof BOTTOM_SECTIONS[number]['id'] | 'ai-infra';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Inbox, Bot, Building2, Globe, BookOpen, Image, MessageSquareCode,
   CreditCard, Settings, HelpCircle, ShieldCheck,
-  FlaskConical, Video, Workflow, Store, KeyRound, Activity: ActivityIcon,
+  FlaskConical, Video, Workflow, Store, KeyRound, Activity: ActivityIcon, Cpu,
 };
 
 const MORE_TOOLS: Array<{ id: string; label: string; icon: string }> = [
@@ -31,6 +32,7 @@ const MORE_TOOLS: Array<{ id: string; label: string; icon: string }> = [
   { id: 'videos', label: 'Video Studio', icon: 'Video' },
   { id: 'workflows', label: 'Workflows', icon: 'Workflow' },
   { id: 'marketplace', label: 'Marketplace', icon: 'Store' },
+  { id: 'ai-infra', label: 'AI Infrastructure', icon: 'Cpu' },
   { id: 'activity', label: 'Activity Log', icon: 'Activity' },
 ];
 

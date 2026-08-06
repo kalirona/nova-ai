@@ -407,19 +407,159 @@ model WidgetConversation {
 }
 
 model AiProvider {
-  id           String   @id @default(cuid())
-  workspaceId  String
-  name         String
-  provider     String
-  apiKey       String
-  baseUrl      String   @default("")
-  selectedModel String  @default("")
-  isActive     Boolean  @default(false)
-  models       String   @default("[]")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id              String   @id @default(cuid())
+  workspaceId     String
+  name            String
+  provider        String   // openai, anthropic, google, xai, deepseek, groq, mistral, cohere, ollama, lm-studio, azure-openai, aws-bedrock, together, fireworks, cerebras, openrouter, openai-compatible
+  apiKey          String   // encrypted
+  baseUrl         String   @default("")
+  selectedModel   String   @default("")
+  isActive        Boolean  @default(false)
+  models          String   @default("[]") // JSON: cached model list
+  organizationId  String   @default("")
+  projectId       String   @default("")
+  region          String   @default("")
+  timeout         Int      @default(30000) // ms
+  retryCount      Int      @default(3)
+  streamingSupport    Boolean @default(true)
+  visionSupport       Boolean @default(false)
+  embeddingSupport    Boolean @default(false)
+  audioSupport        Boolean @default(false)
+  imageGenSupport     Boolean @default(false)
+  videoGenSupport     Boolean @default(false)
+  reasoningSupport    Boolean @default(false)
+  status          String   @default("active") // active, inactive, error
+  lastTestAt      DateTime?
+  lastTestResult  String   @default("") // JSON: test result
+  lastError       String   @default("")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  models_registry AiDiscoveredModel[]
   @@index([workspaceId])
+}
+
+model AiDiscoveredModel {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  providerId      String
+  providerType    String   // openai, anthropic, etc.
+  modelId         String   // e.g. gpt-4o, claude-sonnet-4
+  modelName       String   // display name
+  contextWindow   Int      @default(0)
+  inputCost       Float    @default(0) // per 1M tokens
+  outputCost      Float    @default(0) // per 1M tokens
+  maxOutputTokens Int      @default(0)
+  visionSupport   Boolean  @default(false)
+  functionCalling Boolean  @default(false)
+  reasoning       Boolean  @default(false)
+  streaming       Boolean  @default(true)
+  isFavorite      Boolean  @default(false)
+  isEnabled       Boolean  @default(true)
+  isDefault       Boolean  @default(false)
+  status          String   @default("active") // active, disabled, deprecated
+  lastRefreshedAt DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  provider        AiProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  @@unique([providerId, modelId])
+  @@index([workspaceId])
+  @@index([providerType])
+  @@index([modelId])
+}
+
+model AiUsageLog {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  userId          String
+  providerId      String?
+  providerType    String   @default("")
+  modelId         String   @default("")
+  requestType     String   @default("chat") // chat, embedding, image, video, audio, moderation
+  promptTokens    Int      @default(0)
+  completionTokens Int     @default(0)
+  totalTokens     Int      @default(0)
+  costUsd         Float    @default(0)
+  durationMs      Int      @default(0)
+  success         Boolean  @default(true)
+  errorMessage    String   @default("")
+  metadata        String   @default("{}") // JSON
+  createdAt       DateTime @default(now())
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([providerType])
+  @@index([modelId])
+  @@index([createdAt])
+  @@index([requestType])
+  @@index([success])
+}
+
+model AiRoutingRule {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  name            String
+  useCase         String   // chat, reasoning, coding, writing, research, vision, image, video, audio, embeddings, moderation, employees, workflows
+  providerId      String?
+  modelId         String
+  priority        Int      @default(0) // lower = higher priority
+  fallbackProviderId String?
+  fallbackModelId   String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@unique([workspaceId, useCase])
+  @@index([workspaceId])
+  @@index([useCase])
+}
+
+model AiDefaultModel {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  useCase         String   // chat, reasoning, coding, writing, research, vision, image, video, audio, embeddings, moderation, employees, workflows
+  providerId      String?
+  modelId         String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@unique([workspaceId, useCase])
+  @@index([workspaceId])
+}
+
+model AiWorkspaceLimit {
+  id              String   @id @default(cuid())
+  workspaceId     String   @unique
+  monthlyBudget   Float    @default(100) // USD
+  dailyBudget     Float    @default(20) // USD
+  monthlyTokens   Int      @default(10000000)
+  dailyTokens     Int      @default(500000)
+  monthlyRequests Int      @default(100000)
+  dailyRequests   Int      @default(5000)
+  concurrentRequests Int    @default(10)
+  perUserDailyRequests Int  @default(1000)
+  perProjectDailyRequests Int @default(500)
+  perAgentDailyRequests Int  @default(200)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model AiHealthCheck {
+  id                  String   @id @default(cuid())
+  workspaceId         String
+  providerId          String
+  providerType        String
+  status              String   // healthy, degraded, down, unknown
+  lastSuccessAt       DateTime?
+  lastFailureAt       DateTime?
+  consecutiveFailures Int      @default(0)
+  averageLatencyMs    Int      @default(0)
+  uptimePercent       Float    @default(0)
+  currentRateLimit    String   @default("") // JSON
+  remainingQuota      String   @default("") // JSON
+  lastCheckedAt       DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  @@unique([workspaceId, providerId])
+  @@index([workspaceId])
+  @@index([providerType])
 }
 
 model WidgetMessage {

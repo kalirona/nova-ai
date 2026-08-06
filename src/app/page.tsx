@@ -49,6 +49,7 @@ const MarketplaceView = dynamic(() => import('@/components/marketplace/marketpla
 const ApiKeysView = dynamic(() => import('@/components/apikeys/api-keys-view').then(m => ({ default: m.ApiKeysView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 const PlatformAdminView = dynamic(() => import('@/components/platform-admin/platform-admin-view').then(m => ({ default: m.PlatformAdminView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 const ActivityView = dynamic(() => import('@/components/activity/activity-view').then(m => ({ default: m.ActivityView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+const AiInfraView = dynamic(() => import('@/components/ai-infra/ai-infra-view').then(m => ({ default: m.AiInfraView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 
 // ---------------------------------------------------------------------------
@@ -189,6 +190,7 @@ export default function Home() {
       case 'api-keys': return <ApiKeysView />;
       case 'platform-admin': return <PlatformAdminView />;
       case 'activity': return <ActivityView />;
+      case 'ai-infra': return <AiInfraView />;
       default: return <DashboardView />;
     }
   };

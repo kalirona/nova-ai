@@ -18,6 +18,7 @@ import {
   FilePlus,
   Sparkles,
   Activity,
+  Cpu,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -58,6 +59,7 @@ const NAV_SECTIONS: NavSection[] = [
   { id: 'settings', label: 'Settings', icon: Settings },
   { id: 'support', label: 'Support', icon: HelpCircle },
   { id: 'activity', label: 'Activity Log', icon: Activity },
+  { id: 'ai-infra', label: 'AI Infrastructure', icon: Cpu },
 ];
 
 const groupVariants = {

@@ -1,0 +1,814 @@
+    30→
+    31→type ProviderType = (typeof VALID_PROVIDERS)[number];
+    32→
+    33→const VALID_STATUS_VALUES = ['active', 'inactive', 'error'] as const;
+    34→
+    35→default:
+    36→// Default base URLs per provider type (used when none supplied)
+    37→const PROVIDER_DEFAULTS: Partial<Record<ProviderType, { baseUrl: string }>> = {
+    38→  openai:           { baseUrl: 'https://api.openai.com/v1' },
+    39→  anthropic:        { baseUrl: 'https://api.anthropic.com/v1' },
+    40→  google:           { baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
+    41→  xai:              { baseUrl: 'https://api.x.ai/v1' },
+    42→  deepseek:         { baseUrl: 'https://api.deepseek.com/v1' },
+    43→  groq:             { baseUrl: 'https://api.groq.com/openai/v1' },
+    44→  mistral:          { baseUrl: 'https://api.mistral.ai/v1' },
+    45→  cohere:           { baseUrl: 'https://api.cohere.ai/v1' },
+    46→  ollama:           { baseUrl: 'http://localhost:11434/v1' },
+    47→  'lm-studio':      { baseUrl: 'http://localhost:1234/v1' },
+    48→  together:         { baseUrl: 'https://api.together.xyz/v1' },
+    49→  fireworks:        { baseUrl: 'https://api.fireworks.ai/inference/v1' },
+    50→  cerebras:         { baseUrl: 'https://api.cerebras.ai/v1' },
+    51→  openrouter:       { baseUrl: 'https://openrouter.ai/api/v1' },
+    52→  'openai-compatible': { baseUrl: '' },
+    53→};
+    54→
+    55→/** Maximum number of providers allowed per workspace */
+    56→const MAX_PROVIDERS_PER_WORKSPACE = 50;
+    57→
+    58→// ---------------------------------------------------------------------------
+    59→// Helpers
+    60→// ---------------------------------------------------------------------------
+    61→
+    62→/** Mask API key: show first 3 + ... + last 4 */
+    63→function maskApiKey(key: string): string {
+    64→  if (!key || key.length <= 8) return '****';
+    65→  return `${key.slice(0, 3)}...${key.slice(-4)}`;
+    66→}
+    67→
+    68→/** Validate that a provider type string is known */
+    69→function isValidProvider(value: string): value is ProviderType {
+    70→  return (VALID_PROVIDERS as readonly string[]).includes(value);
+    71→}
+    72→
+    73→/** Validate status value */
+    74→function isValidStatus(value: string): boolean {
+    75→  return (VALID_STATUS_VALUES as readonly string[]).includes(value);
+    76→}
+    77→
+    78→/** Safely parse JSON fields that might arrive as string or object */
+    79→function toJsonString(value: unknown): string {
+    80→  if (value === undefined || value === null) return '[]';
+    81→  if (typeof value === 'string') return value;
+    82→  try {
+    83→    return JSON.stringify(value);
+    84→  } catch {
+    85→    return '[]';
+    86→  }
+    87→}
+    88→
+    89→/** Clamp an integer between min and max */
+    90→function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+    91→  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
+    92→  return Math.max(min, Math.min(max, n));
+    93→}
+    94→
+    95→/** Format a provider for API response — masks sensitive fields */
+    96→function formatProvider(p: {
+    97→  id: string;
+    98→  workspaceId: string;
+    99→  name: string;
+   100→  provider: string;
+   101→  apiKey: string;
+   102→  baseUrl: string;
+   103→  selectedModel: string;
+   104→  isActive: boolean;
+   105→  models: string;
+   106→  organizationId: string;
+   107→  projectId: string;
+   108→  region: string;
+   109→  timeout: number;
+   110→  retryCount: number;
+   111→  streamingSupport: boolean;
+   112→  visionSupport: boolean;
+   113→  embeddingSupport: boolean;
+   114→  audioSupport: boolean;
+   115→  imageGenSupport: boolean;
+   116→  videoGenSupport: boolean;
+   117→  reasoningSupport: boolean;
+   118→  status: string;
+   119→  lastTestAt: Date | null;
+   120→  lastTestResult: string;
+   121→  lastError: string;
+   122→  createdAt: Date;
+   123→  updatedAt: Date;
+   124→  _count?: { models_registry: number };
+   125→}) {
+   126→  return {
+   127→    id: p.id,
+   128→    workspaceId: p.workspaceId,
+   129→    name: p.name,
+   130→    provider: p.provider,
+   131→    apiKey: maskApiKey(p.apiKey),
+   132→    hasApiKey: !!p.apiKey && p.apiKey.length > 0,
+   133→    baseUrl: p.baseUrl,
+   134→    selectedModel: p.selectedModel,
+   135→    isActive: p.isActive,
+   136→    models: p.models,
+   137→    modelCount: p._count?.models_registry ?? 0,
+   138→    organizationId: p.organizationId,
+   139→    projectId: p.projectId,
+   140→    region: p.region,
+   141→    timeout: p.timeout,
+   142→    retryCount: p.retryCount,
+   143→  streamingSupport: p.streamingSupport,
+   144→  visionSupport: p.visionSupport,
+   145→  embeddingSupport: p.embeddingSupport,
+   146→  audioSupport: p.audioSupport,
+   147→  imageGenSupport: p.imageGenSupport,
+   148→  videoGenSupport: p.videoGenSupport,
+   149→  reasoningSupport: p.reasoningSupport,
+   150→  status: p.status,
+   151→    lastTestAt: p.lastTestAt?.toISOString() ?? null,
+   152→  lastTestResult: p.lastTestResult || null,
+   153→    lastError: p.lastError || null,
+   154→  createdAt: p.createdAt.toISOString(),
+   155→  updatedAt: p.updatedAt.toISOString(),
+   156→  };
+   157→}
+   158→
+   159→/** Extract and validate session, return error response or session */
+   160→async function getSession(request: NextRequest) {
+   161→  const token = request.headers.get('authorization')?.replace('Bearer ', '');
+   162→  if (!token) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+   163→  const session = await validateSession(token);
+   164→  if (!session) return { error: NextResponse.json({ error: 'Invalid session' }, { status: 401 }) };
+   165→  return { session };
+   166→}
+   167→
+   168→// ---------------------------------------------------------------------------
+   169→// GET — List providers with filtering, sorting, and pagination
+   170→// ---------------------------------------------------------------------------
+   171→
+   172→export async function GET(request: NextRequest) {
+   173→  try {
+   174→    const result = await getSession(request);
+   175→    if ('error' in result) return result.error;
+   176→
+   177→    const permCheck = requirePermission(result.session, 'settings:read');
+   178→    if (!permCheck.allowed) return permCheck.response;
+   179→
+   180→    const { searchParams } = new URL(request.url);
+   181→    const workspaceId = result.session.workspaceId;
+   182→
+   183→    // --- Query params ---
+   184→  const providerType   = searchParams.get('provider') || undefined;
+   185→  const status         = searchParams.get('status') || undefined;
+   186→  const isActive       = searchParams.get('isActive');
+   187→  const search         = searchParams.get('search')?.trim() || undefined;
+   188→  const sortBy         = searchParams.get('sortBy') || 'createdAt';
+   189→  const sortOrder      = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+   190→  const page           = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+   191→  const limit          = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50));
+   192→  const includeUsage   = searchParams.get('includeUsage') === 'true';
+   193→
+   194→    // --- Build where clause ---
+   195→    const where: Record<string, unknown> = { workspaceId };
+   196→
+   197→    if (providerType && isValidProvider(providerType)) {
+   198→      where.provider = providerType;
+   199→    }
+   200→    if (status && isValidStatus(status)) {
+   201→      where.status = status;
+   202→    }
+   203→    if (isActive === 'true') {
+   204→      where.isActive = true;
+   205→    } else if (isActive === 'false') {
+   206→      where.isActive = false;
+   207→    }
+   208→    if (search) {
+   209→      where.name = { contains: search };
+   210→    }
+   211→
+   212→    // --- Validate sort field ---
+   213→    const allowedSortFields = ['createdAt', 'updatedAt', 'name', 'provider', 'status', 'lastTestAt', 'timeout'];
+   214→    const orderBy = allowedSortFields.includes(sortBy)
+   215→      ? { [sortBy]: sortOrder }
+   216→      : { createdAt: 'desc' as const };
+   217→
+   218→    // --- Execute queries ---
+   219→    const [providers, total] = await Promise.all([
+   220→      db.aiProvider.findMany({
+   221→        where,
+   222→        orderBy,
+   223→        skip: (page - 1) * limit,
+   224→        take: limit,
+   225→        include: {
+   226→          _count: { select: { models_registry: true } },
+   227→        },
+   228→      }),
+   229→      db.aiProvider.count({ where }),
+   230→    ]);
+   231→
+   232→    // --- Optionally include usage stats for each provider ---
+   233→    let usageMap: Record<string, { totalRequests: number; totalTokens: number; totalCost: number; successRate: number }> = {};
+   234→    if (includeUsage && providers.length > 0) {
+   235→      const providerIds = providers.map((p) => p.id);
+   236→      const usageRows = await db.aiUsageLog.groupBy({
+   237→        by: ['providerId'],
+   238→        where: { providerId: { in: providerIds } },
+   239→        _sum: { totalTokens: true, costUsd: true },
+   240→        _count: { id: true },
+   241→      });
+   242→
+   243→      // Also get success count per provider
+   244→      const successRows = await db.aiUsageLog.groupBy({
+   245→        by: ['providerId'],
+   246→        where: { providerId: { in: providerIds }, success: true },
+   247→        _count: { id: true },
+   248→      });
+   249→
+   250→      const successMap: Record<string, number> = {};
+   251→      for (const row of successRows) {
+   252→        successMap[row.providerId] = row._count.id;
+   253→      }
+   254→
+   255→      for (const row of usageRows) {
+   256→        const totalReqs = row._count.id;
+   257→        usageMap[row.providerId] = {
+   258→          totalRequests: totalReqs,
+   259→          totalTokens: row._sum.totalTokens ?? 0,
+   260→          totalCost: row._sum.costUsd ?? 0,
+   261→          successRate: totalReqs > 0 ? (successMap[row.providerId] ?? 0) / totalReqs : 0,
+   262→        };
+   263→      }
+   264→    }
+   265→
+   266→    // --- Include health check status ---
+   267→    const healthChecks = providers.length > 0
+   268→      ? await db.aiHealthCheck.findMany({
+   269→          where: { workspaceId, providerId: { in: providers.map((p) => p.id) } },
+   270→        })
+   271→      : [];
+   272→    const healthMap: Record<string, { status: string; averageLatencyMs: number; uptimePercent: number; lastCheckedAt: string | null }> = {};
+   273→    for (const hc of healthChecks) {
+   274→      healthMap[hc.providerId] = {
+   275→        status: hc.status,
+   276→        averageLatencyMs: hc.averageLatencyMs,
+   277→        uptimePercent: hc.uptimePercent,
+   278→        lastCheckedAt: hc.lastCheckedAt?.toISOString() ?? null,
+   279→      };
+   280→    }
+   281→
+   282→    // --- Format response ---
+   283→    const formatted = providers.map((p) => ({
+   284→      ...formatProvider(p),
+   285→      usage: includeUsage ? (usageMap[p.id] ?? { totalRequests: 0, totalTokens: 0, totalCost: 0, successRate: 0 }) : undefined,
+   286→      health: healthMap[p.id] ?? null,
+   287→    }));
+   288→
+   289→    return NextResponse.json({
+   290→      providers: formatted,
+   291→      pagination: {
+   292→        page,
+   293→        limit,
+   294→        total,
+   295→        totalPages: Math.ceil(total / limit),
+   296→      },
+   297→    });
+   298→  } catch (error) {
+   299→    console.error('AI Infra Providers GET error:', error);
+   300→    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+   301→  }
+   302→}
+   303→
+   304→// ---------------------------------------------------------------------------
+   305→// POST — Create a new AI provider
+   306→// ---------------------------------------------------------------------------
+   307→
+   308→export async function POST(request: NextRequest) {
+   309→  try {
+   310→    const result = await getSession(request);
+   311→    if ('error' in result) return result.error;
+   312→
+   313→    const permCheck = requirePermission(result.session, 'settings:update');
+   314→    if (!permCheck.allowed) return permCheck.response;
+   315→
+   316→    const workspaceId = result.session.workspaceId;
+   317→    const body = await request.json();
+   318→
+   319→    const {
+   320→      name,
+   321→      provider,
+   322→      apiKey,
+   323→      baseUrl,
+   324→      selectedModel,
+   325→      models,
+   326→      organizationId,
+   327→      projectId,
+   328→      region,
+   329→      timeout,
+   330→      retryCount,
+   331→      streamingSupport,
+   332→      visionSupport,
+   333→      embeddingSupport,
+   334→      audioSupport,
+   335→      imageGenSupport,
+   336→      videoGenSupport,
+   337→      reasoningSupport,
+   338→      isActive,
+   339→    } = body;
+   340→
+   341→    // --- Validation ---
+   342→    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+   343→      return NextResponse.json({ error: 'Provider name is required' }, { status: 400 });
+   344→    }
+   345→    if (name.length > 100) {
+   346→      return NextResponse.json({ error: 'Provider name must be 100 characters or less' }, { status: 400 });
+   347→    }
+   348→    if (!provider || !isValidProvider(provider)) {
+   349→      return NextResponse.json(
+   350→        { error: `Invalid provider type. Must be one of: ${VALID_PROVIDERS.join(', ')}` },
+   351→        { status: 400 },
+   352→      );
+   353→    }
+   354→    if (!apiKey || typeof apiKey !== 'string' || apiKey.trim().length === 0) {
+   355→      return NextResponse.json({ error: 'API key is required' }, { status: 400 });
+   356→    }
+   357→    if (apiKey.length > 2000) {
+   358→      return NextResponse.json({ error: 'API key is too long' }, { status: 400 });
+   359→    }
+   360→
+   361→    // Check workspace provider limit
+   362→    const providerCount = await db.aiProvider.count({ where: { workspaceId } });
+   363→    if (providerCount >= MAX_PROVIDERS_PER_WORKSPACE) {
+   364→      return NextResponse.json(
+   365→        { error: `Maximum of ${MAX_PROVIDERS_PER_WORKSPACE} providers per workspace reached` },
+   366→        { status: 400 },
+   367→      );
+   368→    }
+   369→
+   370→    // Check for duplicate name within workspace
+   371→    const existingWithName = await db.aiProvider.findFirst({
+   372→      where: { workspaceId, name: name.trim() },
+   373→    });
+   374→    if (existingWithName) {
+   375→      return NextResponse.json({ error: 'A provider with this name already exists in this workspace' }, { status: 409 });
+   376→    }
+   377→
+   378→    // Default base URL if not provided
+   379→    const resolvedBaseUrl = baseUrl?.trim() || PROVIDER_DEFAULTS[provider]?.baseUrl || '';
+   380→
+   381→    // If this provider should be active, deactivate all others first
+   382→    if (isActive === true) {
+   383→      await db.aiProvider.updateMany({
+   384→        where: { workspaceId, id: { not: 'none' } },
+   385→        data: { isActive: false },
+   386→      });
+   387→    }
+   388→
+   389→    // --- Create provider ---
+   390→    const created = await db.aiProvider.create({
+   391→      data: {
+   392→        workspaceId,
+   393→        name: name.trim(),
+   394→        provider,
+   395→        apiKey: apiKey.trim(),
+   396→        baseUrl: resolvedBaseUrl,
+   397→        selectedModel: selectedModel?.trim() || '',
+   398→        models: toJsonString(models),
+   399→        organizationId: organizationId?.trim() || '',
+   400→        projectId: projectId?.trim() || '',
+   401→        region: region?.trim() || '',
+   402→        timeout: clampInt(timeout, 1000, 120000, 30000),
+   403→        retryCount: clampInt(retryCount, 0, 10, 3),
+   404→        streamingSupport: typeof streamingSupport === 'boolean' ? streamingSupport : true,
+   405→        visionSupport: typeof visionSupport === 'boolean' ? visionSupport : false,
+   406→        embeddingSupport: typeof embeddingSupport === 'boolean' ? embeddingSupport : false,
+   407→        audioSupport: typeof audioSupport === 'boolean' ? audioSupport : false,
+   408→        imageGenSupport: typeof imageGenSupport === 'boolean' ? imageGenSupport : false,
+   409→        videoGenSupport: typeof videoGenSupport === 'boolean' ? videoGenSupport : false,
+   410→        reasoningSupport: typeof reasoningSupport === 'boolean' ? reasoningSupport : false,
+   411→        isActive: isActive === true,
+   412→        status: 'active',
+   413→      },
+   414→      include: { _count: { select: { models_registry: true } } },
+   415→    });
+   416→
+   417→    await logAuditEvent({
+   418→      userId: result.session.user.id,
+   419→      workspaceId,
+   420→      action: 'ai_provider:create',
+   421→      resource: 'ai_provider',
+   422→      resourceId: created.id,
+   423→      details: `Created AI provider "${created.name}" (${created.provider})`,
+   424→      ip: request.headers.get('x-forwarded-for') || undefined,
+   425→      userAgent: request.headers.get('user-agent') || undefined,
+   426→      status: 'success',
+   427→    });
+   428→
+   429→    return NextResponse.json({ provider: formatProvider(created) }, { status: 201 });
+   430→  } catch (error) {
+   431→    console.error('AI Infra Providers POST error:', error);
+   432→    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+   433→  }
+   434→}
+   435→
+   436→// ---------------------------------------------------------------------------
+   437→// PUT — Update an existing AI provider
+   438→// ---------------------------------------------------------------------------
+   439→
+   440→export async function PUT(request: NextRequest) {
+   441→  try {
+   442→    const result = await getSession(request);
+   443→    if ('error' in result) return result.error;
+   444→
+   445→    const permCheck = requirePermission(result.session, 'settings:update');
+   446→    if (!permCheck.allowed) return permCheck.response;
+   447→
+   448→    const workspaceId = result.session.workspaceId;
+   449→    const body = await request.json();
+   450→    const { id, name, provider, apiKey, baseUrl, selectedModel, models, organizationId, projectId,
+   451→            region, timeout, retryCount, streamingSupport, visionSupport, embeddingSupport,
+   452→            audioSupport, imageGenSupport, videoGenSupport, reasoningSupport, isActive, status } = body;
+   453→
+   454→    if (!id || typeof id !== 'string') {
+   455→      return NextResponse.json({ error: 'Provider id is required' }, { status: 400 });
+   456→    }
+   457→
+   458→    // --- Verify ownership ---
+   459→    const existing = await db.aiProvider.findUnique({
+   460→      where: { id },
+   461→      include: { _count: { select: { models_registry: true } } },
+   462→    });
+   463→    if (!existing || existing.workspaceId !== workspaceId) {
+   464→      return NextResponse.json({ error: 'Provider not found' }, { status: 404 });
+   465→    }
+   466→
+   467→    // --- Validation ---
+   468→    if (name !== undefined) {
+   469→      if (typeof name !== 'string' || name.trim().length === 0) {
+   470→        return NextResponse.json({ error: 'Provider name cannot be empty' }, { status: 400 });
+   471→      }
+   472→      if (name.length > 100) {
+   473→        return NextResponse.json({ error: 'Provider name must be 100 characters or less' }, { status: 400 });
+   474→      }
+   475→      // Check duplicate name (excluding current)
+   476→      const duplicate = await db.aiProvider.findFirst({
+   477→        where: { workspaceId, name: name.trim(), id: { not: id } },
+   478→      });
+   479→      if (duplicate) {
+   480→        return NextResponse.json({ error: 'A provider with this name already exists' }, { status: 409 });
+   481→      }
+   482→    }
+   483→
+   484→    if (provider !== undefined && !isValidProvider(provider)) {
+   485→      return NextResponse.json(
+   486→        { error: `Invalid provider type. Must be one of: ${VALID_PROVIDERS.join(', ')}` },
+   487→        { status: 400 },
+   488→      );
+   489→    }
+   490→
+   491→    if (apiKey !== undefined) {
+   492→      if (typeof apiKey !== 'string' || (apiKey !== '' && apiKey.trim().length === 0)) {
+   493→        return NextResponse.json({ error: 'API key must be a non-empty string' }, { status: 400 });
+   494→      }
+   495→      if (apiKey.length > 2000) {
+   496→        return NextResponse.json({ error: 'API key is too long' }, { status: 400 });
+   497→      }
+   498→    }
+   499→
+   500→    if (status !== undefined && !isValidStatus(status)) {
+   501→      return NextResponse.json({ error: 'Status must be one of: active, inactive, error' }, { status: 400 });
+   502→    }
+   503→
+   504→    // --- Build update data ---
+   505→    const updateData: Record<string, unknown> = { updatedAt: new Date() };
+   506→
+   507→    if (name !== undefined) updateData.name = name.trim();
+   508→    if (provider !== undefined) updateData.provider = provider;
+   509→    if (apiKey !== undefined && apiKey !== '') updateData.apiKey = apiKey.trim();
+   510→    if (baseUrl !== undefined) updateData.baseUrl = baseUrl;
+   511→    if (selectedModel !== undefined) updateData.selectedModel = selectedModel;
+   512→    if (models !== undefined) updateData.models = toJsonString(models);
+   513→    if (organizationId !== undefined) updateData.organizationId = organizationId;
+   514→    if (projectId !== undefined) updateData.projectId = projectId;
+   515→    if (region !== undefined) updateData.region = region;
+   516→    if (timeout !== undefined) updateData.timeout = clampInt(timeout, 1000, 120000, existing.timeout);
+   517→    if (retryCount !== undefined) updateData.retryCount = clampInt(retryCount, 0, 10, existing.retryCount);
+   518→    if (streamingSupport !== undefined) updateData.streamingSupport = Boolean(streamingSupport);
+   519→    if (visionSupport !== undefined) updateData.visionSupport = Boolean(visionSupport);
+   520→    if (embeddingSupport !== undefined) updateData.embeddingSupport = Boolean(embeddingSupport);
+   521→    if (audioSupport !== undefined) updateData.audioSupport = Boolean(audioSupport);
+   522→    if (imageGenSupport !== undefined) updateData.imageGenSupport = Boolean(imageGenSupport);
+   523→    if (videoGenSupport !== undefined) updateData.videoGenSupport = Boolean(videoGenSupport);
+   524→    if (reasoningSupport !== undefined) updateData.reasoningSupport = Boolean(reasoningSupport);
+   525→    if (status !== undefined) updateData.status = status;
+   526→
+   527→    // Clear error state when status changes to active
+   528→    if (status === 'active') {
+   529→      updateData.lastError = '';
+   530→    }
+   531→
+   532→    // --- Handle isActive toggle (only one active at a time) ---
+   533→    if (isActive === true) {
+   534→      await db.aiProvider.updateMany({
+   535→        where: { workspaceId, id: { not: id } },
+   536→        data: { isActive: false },
+   537→      });
+   538→      updateData.isActive = true;
+   539→    } else if (isActive === false) {
+   540→      updateData.isActive = false;
+   541→    }
+   542→
+   543→    // --- Execute update ---
+   544→    const updated = await db.aiProvider.update({
+   545→      where: { id },
+   546→      data: updateData,
+   547→      include: { _count: { select: { models_registry: true } } },
+   548→    });
+   549→
+   550→    await logAuditEvent({
+   551→      userId: result.session.user.id,
+   552→      workspaceId,
+   553→      action: 'ai_provider:update',
+   554→      resource: 'ai_provider',
+   555→      resourceId: id,
+   556→      details: `Updated AI provider "${updated.name}" (${updated.provider})`,
+   557→      ip: request.headers.get('x-forwarded-for') || undefined,
+   558→      userAgent: request.headers.get('user-agent') || undefined,
+   559→      status: 'success',
+   560→    });
+   561→
+   562→    return NextResponse.json({ provider: formatProvider(updated) });
+   563→  } catch (error) {
+   564→    console.error('AI Infra Providers PUT error:', error);
+   565→    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+   566→  }
+   567→}
+   568→
+   569→// ---------------------------------------------------------------------------
+   570→// DELETE — Remove an AI provider
+   571→// ---------------------------------------------------------------------------
+   572→
+   573→export async function DELETE(request: NextRequest) {
+   574→  try {
+   575→    const result = await getSession(request);
+   576→    if ('error' in result) return result.error;
+   577→
+   578→    const permCheck = requirePermission(result.session, 'settings:update');
+   579→    if (!permCheck.allowed) return permCheck.response;
+   580→
+   581→    const workspaceId = result.session.workspaceId;
+   582→    const body = await request.json();
+   583→    const { id, ids } = body;
+   584→
+   585→    // --- Single delete ---
+   586→    if (id) {
+   587→      if (typeof id !== 'string') {
+   588→        return NextResponse.json({ error: 'Invalid provider id' }, { status: 400 });
+   589→      }
+   590→
+   591→      const existing = await db.aiProvider.findUnique({ where: { id } });
+   592→      if (!existing || existing.workspaceId !== workspaceId) {
+   593→        return NextResponse.json({ error: 'Provider not found' }, { status: 404 });
+   594→      }
+   595→
+   596→      // Clean up related records
+   597→      await Promise.all([
+   598→        db.aiDiscoveredModel.deleteMany({ where: { providerId: id } }),
+   599→        db.aiHealthCheck.deleteMany({ where: { providerId: id } }),
+   600→        db.aiRoutingRule.deleteMany({ where: { providerId: id } }),
+   601→        db.aiRoutingRule.deleteMany({ where: { fallbackProviderId: id } }),
+   602→        db.aiDefaultModel.deleteMany({ where: { providerId: id } }),
+   603→      ]);
+   604→
+   605→      await db.aiProvider.delete({ where: { id } });
+   606→
+   607→      await logAuditEvent({
+   608→        userId: result.session.user.id,
+   609→        workspaceId,
+   610→        action: 'ai_provider:delete',
+   611→        resource: 'ai_provider',
+   612→        resourceId: id,
+   613→        details: `Deleted AI provider "${existing.name}" (${existing.provider})`,
+   614→        ip: request.headers.get('x-forwarded-for') || undefined,
+   615→        userAgent: request.headers.get('user-agent') || undefined,
+   616→        status: 'success',
+   617→      });
+   618→
+   619→      return NextResponse.json({ success: true, deleted: id });
+   620→    }
+   621→
+   622→    // --- Bulk delete ---
+   623→    if (ids && Array.isArray(ids) && ids.length > 0) {
+   624→      if (ids.length > 50) {
+   625→        return NextResponse.json({ error: 'Cannot delete more than 50 providers at once' }, { status: 400 });
+   626→      }
+   627→
+   628→      // Verify all ids belong to this workspace
+   629→      const providers = await db.aiProvider.findMany({
+   630→        where: { id: { in: ids }, workspaceId },
+   631→        select: { id: true, name: true, provider: true },
+   632→      });
+   633→
+   634→      if (providers.length === 0) {
+   635→        return NextResponse.json({ error: 'No matching providers found' }, { status: 404 });
+   636→      }
+   637→
+   638→      const validIds = providers.map((p) => p.id);
+   639→
+   640→      // Clean up related records for all providers
+   641→      await Promise.all([
+   642→        db.aiDiscoveredModel.deleteMany({ where: { providerId: { in: validIds } } }),
+   643→        db.aiHealthCheck.deleteMany({ where: { providerId: { in: validIds } } }),
+   644→        db.aiRoutingRule.deleteMany({ where: { providerId: { in: validIds } } }),
+   645→        db.aiRoutingRule.deleteMany({ where: { fallbackProviderId: { in: validIds } } }),
+   646→        db.aiDefaultModel.deleteMany({ where: { providerId: { in: validIds } } }),
+   647→      ]);
+   648→
+   649→      const deleteResult = await db.aiProvider.deleteMany({
+   650→        where: { id: { in: validIds }, workspaceId },
+   651→      });
+   652→
+   653→      await logAuditEvent({
+   654→        userId: result.session.user.id,
+   655→        workspaceId,
+   656→        action: 'ai_provider:bulk_delete',
+   657→        resource: 'ai_provider',
+   658→        details: `Bulk deleted ${deleteResult.count} AI providers`,
+   659→        ip: request.headers.get('x-forwarded-for') || undefined,
+   660→        userAgent: request.headers.get('user-agent') || undefined,
+   661→        status: 'success',
+   662→      });
+   663→
+   664→      return NextResponse.json({
+   665→        success: true,
+   666→        deleted: validIds,
+   667→        count: deleteResult.count,
+   668→      });
+   669→    }
+   670→
+   671→    return NextResponse.json({ error: 'id or ids array is required' }, { status: 400 });
+   672→  } catch (error) {
+   673→    console.error('AI Infra Providers DELETE error:', error);
+   674→    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+   675→  }
+   676→}
+   677→
+   678→// ---------------------------------------------------------------------------
+   679→// PATCH — Bulk operations (toggle active, update status)
+   680→// ---------------------------------------------------------------------------
+   681→
+   682→export async function PATCH(request: NextRequest) {
+   683→  try {
+   684→    const result = await getSession(request);
+   685→    if ('error' in result) return result.error;
+   686→
+   687→    const permCheck = requirePermission(result.session, 'settings:update');
+   688→    if (!permCheck.allowed) return permCheck.response;
+   689→
+   690→    const workspaceId = result.session.workspaceId;
+   691→    const body = await request.json();
+   692→    const { ids, operation, ...payload } = body;
+   693→
+   694→    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+   695→      return NextResponse.json({ error: 'ids array is required' }, { status: 400 });
+   696→    }
+   697→    if (ids.length > 50) {
+   698→      return NextResponse.json({ error: 'Cannot operate on more than 50 providers at once' }, { status: 400 });
+   699→    }
+   700→    if (!operation || typeof operation !== 'string') {
+   701→      return NextResponse.json({ error: 'operation is required' }, { status: 400 });
+   702→    }
+   703→
+   704→    // Verify all ids belong to this workspace
+   705→    const providers = await db.aiProvider.findMany({
+   706→      where: { id: { in: ids }, workspaceId },
+   707→      select: { id: true, name: true, provider: true },
+   708→    });
+   709→
+   710→    if (providers.length === 0) {
+   711→      return NextResponse.json({ error: 'No matching providers found' }, { status: 404 });
+   712→    }
+   713→
+   714→    const validIds = providers.map((p) => p.id);
+   715→
+   716→    // --- Handle operations ---
+   717→    switch (operation) {
+   718→      case 'activate': {
+   719→        // Deactivate all other providers in workspace, then activate selected
+   720→        await db.aiProvider.updateMany({
+   721→          where: { workspaceId },
+   722→          data: { isActive: false },
+   723→        });
+   724→        // Activate only the first one (single-active policy)
+   725→        await db.aiProvider.update({
+   726→          where: { id: validIds[0] },
+   727→          data: { isActive: true, status: 'active' },
+   728→        });
+   729→
+   730→        await logAuditEvent({
+   731→          userId: result.session.user.id,
+   732→          workspaceId,
+   733→          action: 'ai_provider:activate',
+   734→          resource: 'ai_provider',
+   735→          resourceId: validIds[0],
+   736→          details: `Activated AI provider (ID: ${validIds[0]})`,
+   737→          ip: request.headers.get('x-forwarded-for') || undefined,
+   738→          userAgent: request.headers.get('user-agent') || undefined,
+   739→          status: 'success',
+   740→        });
+   741→
+   742→        return NextResponse.json({ success: true, activatedId: validIds[0] });
+   743→      }
+   744→
+   745→      case 'deactivate': {
+   746→        await db.aiProvider.updateMany({
+   747→          where: { id: { in: validIds }, workspaceId },
+   748→          data: { isActive: false },
+   749→        });
+   750→
+   751→        await logAuditEvent({
+   752→          userId: result.session.user.id,
+   753→          workspaceId,
+   754→          action: 'ai_provider:deactivate',
+   755→          resource: 'ai_provider',
+   756→          details: `Deactivated ${validIds.length} AI provider(s)`,
+   757→          ip: request.headers.get('x-forwarded-for') || undefined,
+   758→          userAgent: request.headers.get('user-agent') || undefined,
+   759→          status: 'success',
+   760→        });
+   761→
+   762→        return NextResponse.json({ success: true, deactivatedCount: validIds.length });
+   763→      }
+   764→
+   765→      case 'set_status': {
+   766→        const newStatus = payload.status;
+   767→        if (!newStatus || !isValidStatus(newStatus)) {
+   768→          return NextResponse.json(
+   769→            { error: 'Valid status value required (active, inactive, error)' },
+   770→            { status: 400 },
+   771→          );
+   772→        }
+   773→
+   774→        const updateData: Record<string, unknown> = { status: newStatus };
+   775→        if (newStatus === 'active') {
+   776→          updateData.lastError = '';
+   777→        }
+   778→
+   779→        await db.aiProvider.updateMany({
+   780→          where: { id: { in: validIds }, workspaceId },
+   781→          data: updateData,
+   782→        });
+   783→
+   784→        await logAuditEvent({
+   785→          userId: result.session.user.id,
+   786→          workspaceId,
+   787→          action: 'ai_provider:set_status',
+   788→          resource: 'ai_provider',
+   789→          details: `Set status to "${newStatus}" for ${validIds.length} provider(s)`,
+   790→          ip: request.headers.get('x-forwarded-for') || undefined,
+   791→          userAgent: request.headers.get('user-agent') || undefined,
+   792→          status: 'success',
+   793→        });
+   794→
+   795→        return NextResponse.json({ success: true, updatedCount: validIds.length, status: newStatus });
+   796→      }
+   797→
+   798→      case 'update_capabilities': {
+   799→        const { streamingSupport, visionSupport, embeddingSupport, audioSupport,
+   800→                imageGenSupport, videoGenSupport, reasoningSupport } = payload;
+   801→        const capUpdateData: Record<string, unknown> = {};
+   802→        if (streamingSupport !== undefined) capUpdateData.streamingSupport = Boolean(streamingSupport);
+   803→        if (visionSupport !== undefined) capUpdateData.visionSupport = Boolean(visionSupport);
+   804→        if (embeddingSupport !== undefined) capUpdateData.embeddingSupport = Boolean(embeddingSupport);
+   805→        if (audioSupport !== undefined) capUpdateData.audioSupport = Boolean(audioSupport);
+   806→        if (imageGenSupport !== undefined) capUpdateData.imageGenSupport = Boolean(imageGenSupport);
+   807→        if (videoGenSupport !== undefined) capUpdateData.videoGenSupport = Boolean(videoGenSupport);
+   808→        if (reasoningSupport !== undefined) capUpdateData.reasoningSupport = Boolean(reasoningSupport);
+   809→
+   810→        if (Object.keys(capUpdateData).length === 0) {
+   811→          return NextResponse.json({ error: 'No capabilities to update' }, { status: 400 });
+   812→        }
+   813→
+   814→        await db.aiProvider.updateMany({
+   815→          where: { id: { in: validIds }, workspaceId },
+   816→          data: capUpdateData,
+   817→        });
+   818→
+   819→        await logAuditEvent({
+   820→          userId: result.session.user.id,
+   821→          workspaceId,
+   822→          action: 'ai_provider:update_capabilities',
+   823→          resource: 'ai_provider',
+   824→          details: `Updated capabilities for ${validIds.length} provider(s)`,
+   825→          ip: request.headers.get('x-forwarded-for') || undefined,
+   826→          userAgent: request.headers.get('user-agent') || undefined,
+   827→          status: 'success',
+   828→        });
+   829→
+   830→        return NextResponse.json({ success: true, updatedCount: validIds.length });
+   831→      }
+   832→
+   833→      default:
+   834→        return NextResponse.json(
+   835→          { error: `Unknown operation: ${operation}. Supported: activate, deactivate, set_status, update_capabilities` },
+   836→          { status: 400 },
+   837→        );
+   838→    }
+   839→  } catch (error) {
+   840→    console.error('AI Infra Providers PATCH error:', error);
+   841→    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+   842→  }
+   843→}
