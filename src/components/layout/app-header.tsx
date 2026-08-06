@@ -25,7 +25,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   Sparkles, User, Moon, Sun, LogOut, ChevronRight, Zap, Settings,
-  LayoutDashboard, Bot, Building2, Globe, BookOpen, Image as ImageIcon,
+  LayoutDashboard, Bot, Building2, Globe, Image as ImageIcon,
   Database, MessageSquareCode, CreditCard, HelpCircle, Activity,
 } from 'lucide-react';
 import { toast } from 'sonner';

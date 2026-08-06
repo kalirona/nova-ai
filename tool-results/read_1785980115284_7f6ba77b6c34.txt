@@ -1,0 +1,853 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useCallback, useRef } from 'react';
+     4→import { useAppStore } from '@/lib/store';
+     5→import { toast } from 'sonner';
+     6→import { motion, AnimatePresence } from 'framer-motion';
+     7→import { Button } from '@/components/ui/button';
+     8→import { Input } from '@/components/ui/input';
+     9→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+    10→import { Badge } from '@/components/ui/badge';
+    11→import { Progress } from '@/components/ui/progress';
+    12→import { Separator } from '@/components/ui/separator';
+    13→import { Label } from '@/components/ui/label';
+    14→import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+    15→import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+    16→import {
+    17→  Search,
+    18→  Sparkles,
+    19→  Clock,
+    20→  Globe,
+    21→  Copy,
+    22→  FileText,
+    23→  Share2,
+    24→  Plus,
+    25→  ChevronRight,
+    26→  CheckCircle2,
+    27→  XCircle,
+    28→  Loader2,
+    29→  Zap,
+    30→  Target,
+    31→  TrendingUp,
+    32→  BookOpen,
+    33→  Package,
+    34→  GraduationCap,
+    35→  Layers,
+    36→  BarChart3,
+    37→  Users,
+    38→  SearchCode,
+    39→  FileSearch,
+    40→  MonitorSmartphone,
+    41→  ArrowRight,
+    42→  RotateCcw,
+    43→  ExternalLink,
+    44→} from 'lucide-react';
+    45→
+    46→// --- Types ---
+    47→
+    48→type ResearchDepth = 'quick' | 'standard' | 'deep';
+    49→type ResearchStatus = 'completed' | 'failed' | 'processing';
+    50→
+    51→interface Source {
+    52→  id: number;
+    53→  title: string;
+    54→  domain: string;
+    55→  url: string;
+    56→}
+    57→
+    58→interface ResearchResult {
+    59→  id: string;
+    60→  query: string;
+    61→  depth: ResearchDepth;
+    62→  status: ResearchStatus;
+    63→  timestamp: string;
+    64→  sourceCount: number;
+    65→  summary: string;
+    66→  fullReport: {
+    67→    executiveSummary: string;
+    68→    keyFindings: { heading: string; content: string }[];
+    69→    sources: Source[];
+    70→    followUpQuestions: string[];
+    71→  } | null;
+    72→}
+    73→
+    74→// --- Constants ---
+    75→
+    76→const DEPTH_OPTIONS: {
+    77→  value: ResearchDepth;
+    78→  label: string;
+    79→  credits: number;
+    80→  time: string;
+    81→  sources: string;
+    82→  icon: typeof Zap;
+    83→}[] = [
+    84→  { value: 'quick', label: 'Quick Scan', credits: 1, time: '~30s', sources: '1-2 sources', icon: Zap },
+    85→  { value: 'standard', label: 'Standard', credits: 3, time: '~1min', sources: '3-5 sources', icon: Target },
+    86→  { value: 'deep', label: 'Deep Dive', credits: 5, time: '~3min', sources: '6-10 sources', icon: Layers },
+    87→];
+    88→
+    89→const QUICK_ACTIONS = [
+    90→  { label: 'Market Analysis', icon: BarChart3, prompt: 'Conduct a comprehensive market analysis of the current SaaS industry including market size, growth rate, key players, and emerging trends' },
+    91→  { label: 'Competitor Research', icon: Users, prompt: 'Research the top 5 competitors in the AI-powered business tools space, analyzing their features, pricing, market share, and competitive advantages' },
+    92→  { label: 'Industry Trends', icon: TrendingUp, prompt: 'Identify and analyze the top emerging trends in artificial intelligence and automation for small and medium businesses in 2024-2025' },
+    93→  { label: 'Content Research', icon: BookOpen, prompt: 'Research the most effective content marketing strategies for B2B SaaS companies, including top-performing formats and distribution channels' },
+    94→  { label: 'Product Research', icon: Package, prompt: 'Analyze the product development trends in AI productivity tools, including key features users expect and pricing models that work' },
+    95→  { label: 'Academic Summary', icon: GraduationCap, prompt: 'Summarize recent academic research on large language models and their applications in business automation and decision-making' },
+    96→];
+    97→
+    98→const RESEARCH_TEMPLATES = [
+    99→  { name: 'Market Entry Analysis', description: 'Evaluate market size, competition, barriers to entry, and growth potential for entering a new market.', icon: Globe, prompt: 'Conduct a market entry analysis for {topic}, including total addressable market (TAM), competitive landscape, regulatory considerations, barriers to entry, and recommended go-to-market strategy.' },
+   100→  { name: 'SWOT Analysis', description: 'Comprehensive strengths, weaknesses, opportunities, and threats assessment.', icon: Target, prompt: 'Perform a detailed SWOT analysis for {topic}, covering internal strengths and weaknesses, external opportunities and threats, with specific examples and strategic recommendations.' },
+   101→  { name: 'Customer Persona Research', description: 'Build detailed customer personas with demographics, pain points, and buying behaviors.', icon: Users, prompt: 'Research and create detailed customer personas for {topic}, including demographic profiles, pain points, buying behaviors, preferred channels, and key decision factors.' },
+   102→  { name: 'SEO Keyword Research', description: 'Discover high-value keywords, search volumes, and content opportunities.', icon: SearchCode, prompt: 'Conduct comprehensive SEO keyword research for {topic}, identifying high-value keywords, search volumes, difficulty scores, content gaps, and optimization opportunities.' },
+   103→  { name: 'Content Gap Analysis', description: 'Identify content opportunities your competitors are covering that you are not.', icon: FileSearch, prompt: 'Perform a content gap analysis for {topic} compared to top competitors, identifying content topics, formats, and keywords that competitors rank for but are missing from current strategy.' },
+   104→  { name: 'Technology Landscape', description: 'Map out the technology ecosystem, key players, and emerging innovations.', icon: MonitorSmartphone, prompt: 'Map the technology landscape for {topic}, including key technologies, major players, recent innovations, adoption trends, and future predictions.' },
+   105→];
+   106→
+   107→const RESEARCH_STAGES = [
+   108→  'Analyzing your query...',
+   109→  'Searching relevant sources...',
+   110→  'Synthesizing findings...',
+   111→  'Generating report...',
+   112→];
+   113→
+   114→// --- Mock Data ---
+   115→
+   116→const MOCK_RESULTS: ResearchResult[] = [
+   117→  {
+   118→    id: 'r1',
+   119→    query: 'AI-powered customer service tools market analysis 2024',
+   120→    depth: 'deep',
+   121→    status: 'completed',
+   122→    timestamp: '2025-01-15T14:30:00Z',
+   123→    sourceCount: 8,
+   124→    summary: 'The AI customer service market is projected to reach $38.2B by 2028, growing at 24.3% CAGR. Key drivers include demand for 24/7 support, cost reduction, and improved NLP capabilities.',
+   125→    fullReport: {
+   126→      executiveSummary: 'The global AI-powered customer service tools market is experiencing rapid growth, driven by advances in natural language processing, increasing customer expectations for instant support, and the need for businesses to reduce operational costs. Our analysis of 8 authoritative sources reveals a market projected to reach $38.2 billion by 2028, with a compound annual growth rate of 24.3%. Key trends include the shift toward conversational AI, integration of generative AI for more natural interactions, and the emergence of proactive customer service models.',
+   127→      keyFindings: [
+   128→        { heading: 'Market Size and Growth', content: 'The AI customer service market was valued at $12.9 billion in 2023 and is projected to reach $38.2 billion by 2028. North America leads with 42% market share, followed by Europe at 28% and Asia-Pacific at 22%.' },
+   129→        { heading: 'Technology Advancements', content: 'GPT-4 and similar large language models have dramatically improved chatbot capabilities. Companies report 65% improvement in first-contact resolution rates after adopting AI-powered solutions in 2024.' },
+   130→        { heading: 'Enterprise Adoption', content: '78% of enterprise companies now use at least one AI customer service tool. Mid-market adoption has increased from 35% to 58% year-over-year, driven by SaaS-based solutions.' },
+   131→        { heading: 'Key Players', content: 'Intercom, Zendesk AI, Freshworks, and Ada CX lead the market. New entrants including Sierra AI and Decagon are gaining traction with vertical-specific solutions.' },
+   132→      ],
+   133→      sources: [
+   134→        { id: 1, title: 'AI Customer Service Market Report 2024', domain: 'forbes.com', url: 'https://forbes.com/ai-cs-market-2024' },
+   135→        { id: 2, title: 'The State of AI in Customer Support', domain: 'techcrunch.com', url: 'https://techcrunch.com/state-ai-customer-support' },
+   136→        { id: 3, title: 'Enterprise AI Adoption Statistics', domain: 'mckinsey.com', url: 'https://mckinsey.com/enterprise-ai-adoption' },
+   137→        { id: 4, title: 'Customer Service Technology Trends', domain: 'gartner.com', url: 'https://gartner.com/cs-tech-trends' },
+   138→        { id: 5, title: 'NLP Advancements in Business Applications', domain: 'arxiv.org', url: 'https://arxiv.org/nlp-business-2024' },
+   139→        { id: 6, title: 'SaaS Customer Support Market Analysis', domain: 'bain.com', url: 'https://bain.com/saas-cs-analysis' },
+   140→        { id: 7, title: 'AI Chatbot Comparison Study', domain: 'g2.com', url: 'https://g2.com/ai-chatbot-comparison' },
+   141→        { id: 8, title: 'Customer Experience ROI Report', domain: 'hbr.org', url: 'https://hbr.org/cx-roi-report' },
+   142→      ],
+   143→      followUpQuestions: [
+   144→        'What is the average ROI for companies implementing AI customer service?',
+   145→        'How do AI customer service tools compare in cost vs. human agents?',
+   146→        'What are the main implementation challenges for mid-size businesses?',
+   147→      ],
+   148→    },
+   149→  },
+   150→  {
+   151→    id: 'r2',
+   152→    query: 'Competitive analysis of project management tools for remote teams',
+   153→    depth: 'standard',
+   154→    status: 'completed',
+   155→    timestamp: '2025-01-14T09:15:00Z',
+   156→    sourceCount: 5,
+   157→    summary: 'The project management space is dominated by Asana, Monday.com, and Linear. A clear segmentation is emerging between enterprise-heavy tools and developer-focused solutions.',
+   158→    fullReport: {
+   159→      executiveSummary: 'The project management software market for remote teams has evolved significantly, with clear segmentation between enterprise solutions and developer-focused tools. Our analysis identifies three distinct tiers: enterprise platforms (Jira, Asana), mid-market favorites (Monday.com, ClickUp), and emerging developer tools (Linear, Notion) that are gaining rapid adoption among tech teams. The trend toward AI-assisted project management is accelerating, with 4 of 5 leading platforms having launched AI features in 2024.',
+   160→      keyFindings: [
+   161→        { heading: 'Market Leaders by Segment', content: 'Enterprise: Jira (64% market share in Fortune 500). Mid-market: Monday.com and Asana. Developer-focused: Linear growing 180% YoY with strong NPS scores among engineering teams.' },
+   162→        { heading: 'Pricing Comparison', content: 'Per-user pricing ranges from $7 (ClickUp) to $28 (Jira Enterprise). Average deal size for mid-market teams is $12/user/month. Annual contracts offer 15-25% discounts.' },
+   163→        { heading: 'AI Feature Adoption', content: 'Asana Intelligence, Monday AI, and Linear AI are the most mature AI integrations. Users report 30% time savings on project setup and 25% improvement in deadline prediction accuracy.' },
+   164→      ],
+   165→      sources: [
+   166→        { id: 1, title: 'Project Management Software Market Share', domain: 'g2.com', url: 'https://g2.com/pm-market-share' },
+   167→        { id: 2, title: 'Remote Work Tools Comparison 2024', domain: 'zapier.com', url: 'https://zapier.com/remote-work-tools' },
+   168→        { id: 3, title: 'Developer Tool Adoption Survey', domain: 'stackoverflow.com', url: 'https://stackoverflow.com/survey-2024' },
+   169→        { id: 4, title: 'SaaS Pricing Benchmarks', domain: 'openviewpartners.com', url: 'https://openviewpartners.com/saas-pricing' },
+   170→        { id: 5, title: 'AI in Project Management Report', domain: 'pmi.org', url: 'https://pmi.org/ai-in-pm' },
+   171→      ],
+   172→      followUpQuestions: [
+   173→        'Which project management tool is best for teams under 20 people?',
+   174→        'How are AI features changing project management workflows?',
+   175→      ],
+   176→    },
+   177→  },
+   178→  {
+   179→    id: 'r3',
+   180→    query: 'Content marketing strategies for B2B SaaS companies',
+   181→    depth: 'quick',
+   182→    status: 'completed',
+   183→    timestamp: '2025-01-13T16:45:00Z',
+   184→    sourceCount: 2,
+   185→    summary: 'Top B2B SaaS companies invest heavily in thought leadership content, with blog posts and case studies driving the highest organic traffic and conversion rates.',
+   186→    fullReport: {
+   187→      executiveSummary: 'Content marketing remains the primary organic acquisition channel for B2B SaaS companies, with 73% of high-growth SaaS companies citing content as their top lead generation strategy. Blog articles and case studies generate the highest quality leads, while video content and interactive tools are emerging as high-engagement formats.',
+   188→      keyFindings: [
+   189→        { heading: 'Top Content Formats', content: 'Blog posts (89% of companies), case studies (76%), whitepapers (54%), and video content (48%) are the most common formats. Interactive tools like calculators and assessments show 3x higher conversion rates.' },
+   190→        { heading: 'Distribution Channels', content: 'Organic search drives 45% of content traffic, LinkedIn drives 28% of B2B content shares, and email newsletters convert at 4.2% average rate for SaaS audiences.' },
+   191→      ],
+   192→      sources: [
+   193→        { id: 1, title: 'B2B Content Marketing Benchmarks 2024', domain: 'hubspot.com', url: 'https://hubspot.com/b2b-content-benchmarks' },
+   194→        { id: 2, title: 'SaaS Content Strategy Report', domain: 'contentmarketinginstitute.com', url: 'https://contentmarketinginstitute.com/saas-report' },
+   195→      ],
+   196→      followUpQuestions: [
+   197→        'What content types generate the most qualified leads for enterprise SaaS?',
+   198→      ],
+   199→    },
+   200→  },
+   201→  {
+   202→    id: 'r4',
+   203→    query: 'Emerging trends in edge computing for IoT applications',
+   204→    depth: 'standard',
+   205→    status: 'failed',
+   206→    timestamp: '2025-01-12T11:20:00Z',
+   207→    sourceCount: 0,
+   208→    summary: 'Research failed due to a timeout error while fetching sources. Please try again with a more specific query.',
+   209→    fullReport: null,
+   210→  },
+   211→];
+   212→
+   213→// --- Helpers ---
+   214→
+   215→function generateId() {
+   216→  return `r_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+   217→}
+   218→
+   219→function formatTimestamp(ts: string) {
+   220→  const d = new Date(ts);
+   221→  const now = new Date();
+   222→  const diffMs = now.getTime() - d.getTime();
+   223→  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+   224→  const diffDays = Math.floor(diffHours / 24);
+   225→  if (diffDays > 0) return `${diffDays}d ago`;
+   226→  if (diffHours > 0) return `${diffHours}h ago`;
+   227→  return 'Just now';
+   228→}
+   229→
+   230→function getStatusBadge(status: ResearchStatus) {
+   231→  switch (status) {
+   232→    case 'completed':
+   233→      return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-100"><CheckCircle2 className="w-3 h-3 mr-1" />Completed</Badge>;
+   234→    case 'processing':
+   235→      return <Badge className="bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100"><Loader2 className="w-3 h-3 mr-1 animate-spin" />Processing</Badge>;
+   236→    case 'failed':
+   237→      return <Badge className="bg-rose-100 text-rose-700 border-rose-200 hover:bg-rose-100"><XCircle className="w-3 h-3 mr-1" />Failed</Badge>;
+   238→  }
+   239→}
+   240→
+   241→function getDepthLabel(depth: ResearchDepth) {
+   242→  return DEPTH_OPTIONS.find((o) => o.value === depth)?.label ?? depth;
+   243→}
+   244→
+   245→// --- Mock research report generator ---
+   246→
+   247→function generateMockReport(query: string, depth: ResearchDepth): ResearchResult['fullReport'] {
+   248→  const sourceCount = depth === 'quick' ? 2 : depth === 'standard' ? 4 : 7;
+   249→  const mockDomains = ['forbes.com', 'techcrunch.com', 'hbr.org', 'mckinsey.com', 'gartner.com', 'wired.com', 'reuters.com', 'bloomberg.com'];
+   250→  const sources: Source[] = Array.from({ length: sourceCount }, (_, i) => ({
+   251→    id: i + 1,
+   252→    title: `Research source ${i + 1}: ${query.substring(0, 40)}...`,
+   253→    domain: mockDomains[i % mockDomains.length],
+   254→    url: `https://${mockDomains[i % mockDomains.length]}/article-${i + 1}`,
+   255→  }));
+   256→  return {
+   257→    executiveSummary: `This comprehensive research report analyzes "${query}" using ${sourceCount} authoritative sources. The findings reveal several key insights that are relevant for strategic decision-making. The research covers current market conditions, competitive dynamics, and emerging opportunities in the specified domain. Our analysis methodology involved synthesizing information from industry reports, academic publications, and expert analyses to provide a balanced and thorough assessment.`,
+   258→    keyFindings: [
+   259→      { heading: 'Market Overview', content: 'The current market shows strong momentum with consistent growth patterns. Key indicators suggest a positive trajectory for the foreseeable future, with multiple sectors showing increased investment and innovation activity.' },
+   260→      { heading: 'Competitive Landscape', content: 'The competitive environment is dynamic, with both established players and new entrants driving innovation. Differentiation is increasingly focused on AI capabilities, user experience, and integration ecosystems.' },
+   261→      { heading: 'Growth Opportunities', content: 'Several high-potential opportunities have been identified, particularly in underserved market segments and emerging geographic regions. Early movers in these areas are likely to capture significant value.' },
+   262→      { heading: 'Risk Factors', content: 'Key risks include regulatory uncertainty, technology adoption barriers, and potential market saturation in mature segments. Companies should develop contingency plans and maintain operational flexibility.' },
+   263→    ],
+   264→    sources,
+   265→    followUpQuestions: [
+   266→      `What are the specific growth projections for ${query}?`,
+   267→      'Who are the emerging disruptors in this space?',
+   268→      'What investment levels are recommended for market entry?',
+   269→    ],
+   270→  };
+   271→}
+   272→
+   273→// --- Animation Variants ---
+   274→
+   275→const containerVariants = {
+   276→  hidden: { opacity: 0 },
+   277→  visible: {
+   278→    opacity: 1,
+   279→    transition: { staggerChildren: 0.06 },
+   280→  },
+   281→};
+   282→
+   283→const itemVariants = {
+   284→  hidden: { opacity: 0, y: 12 },
+   285→  visible: { opacity: 1, y: 0, transition: { duration: 0.35 } },
+   286→};
+   287→
+   288→// --- Sub-components ---
+   289→
+   290→function ResearchTemplates({ onUseTemplate }: { onUseTemplate: (prompt: string) => void }) {
+   291→  return (
+   292→    <Accordion type="single" collapsible className="w-full">
+   293→      <AccordionItem value="templates" className="border-b-0">
+   294→        <AccordionTrigger className="text-sm font-medium text-muted-foreground hover:no-underline py-2">
+   295→          Research Templates
+   296→        </AccordionTrigger>
+   297→        <AccordionContent>
+   298→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+   299→            {RESEARCH_TEMPLATES.map((t) => (
+   300→              <Card key={t.name} className="group hover:shadow-md transition-shadow cursor-pointer border-border/60">
+   301→                <CardContent className="p-4">
+   302→                  <div className="flex items-start gap-3">
+   303→                    <div className="rounded-lg bg-bh/10 p-2 shrink-0">
+   304→                      <t.icon className="w-4 h-4 text-bh" />
+   305→                    </div>
+   306→                    <div className="flex-1 min-w-0">
+   307→                      <h4 className="text-sm font-semibold text-foreground">{t.name}</h4>
+   308→                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{t.description}</p>
+   309→                      <Button
+   310→                        variant="ghost"
+   311→                        size="sm"
+   312→                        className="mt-2 h-7 text-xs text-bh hover:text-bh hover:bg-bh/10 px-0"
+   313→                        onClick={(e) => { e.stopPropagation(); onUseTemplate(t.prompt); }}
+   314→                      >
+   315→                        Use Template <ArrowRight className="w-3 h-3 ml-1" />
+   316→                      </Button>
+   317→                    </div>
+   318→                  </div>
+   319→                </CardContent>
+   320→              </Card>
+   321→            ))}
+   322→          </div>
+   323→        </AccordionContent>
+   324→      </AccordionItem>
+   325→    </Accordion>
+   326→  );
+   327→}
+   328→
+   329→function ResearchProgress({ stage, progress }: { stage: string; progress: number }) {
+   330→  return (
+   331→    <motion.div
+   332→      initial={{ opacity: 0, scale: 0.98 }}
+   333→      animate={{ opacity: 1, scale: 1 }}
+   334→      exit={{ opacity: 0, scale: 0.98 }}
+   335→      className="max-w-lg mx-auto py-12"
+   336→    >
+   337→      <div className="flex flex-col items-center gap-6">
+   338→        <div className="relative">
+   339→          <div className="w-20 h-20 rounded-full bg-bh/10 flex items-center justify-center">
+   340→            <motion.div
+   341→              animate={{ rotate: 360 }}
+   342→              transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+   343→            >
+   344→              <Sparkles className="w-8 h-8 text-bh" />
+   345→            </motion.div>
+   346→          </div>
+   347→          <motion.div
+   348→            className="absolute inset-0 rounded-full border-2 border-bh/30"
+   349→            animate={{ scale: [1, 1.3, 1], opacity: [0.5, 0, 0.5] }}
+   350→            transition={{ duration: 2, repeat: Infinity }}
+   351→          />
+   352→        </div>
+   353→        <div className="text-center">
+   354→          <h3 className="text-lg font-semibold text-foreground">Research in Progress</h3>
+   355→          <p className="text-sm text-muted-foreground mt-1 flex items-center justify-center gap-1.5">
+   356→            <Loader2 className="w-3.5 h-3.5 animate-spin text-bh" />
+   357→            {stage}
+   358→          </p>
+   359→        </div>
+   360→        <div className="w-full space-y-3">
+   361→          <Progress value={progress} className="h-2" />
+   362→          <div className="flex justify-between text-xs text-muted-foreground">
+   363→            {RESEARCH_STAGES.map((s, i) => (
+   364→              <span key={s} className={i <= RESEARCH_STAGES.indexOf(stage) ? 'text-bh font-medium' : ''}>
+   365→                {s.split('...')[0].replace('Analyzing your ', '').replace('Searching ', '').replace('Synthesizing ', '').replace('Generating ', '')}
+   366→              </span>
+   367→            ))}
+   368→          </div>
+   369→        </div>
+   370→      </div>
+   371→    </motion.div>
+   372→  );
+   373→}
+   374→
+   375→function ResearchReportView({
+   376→  result,
+   377→  onNewResearch,
+   378→}: {
+   379→  result: ResearchResult;
+   380→  onNewResearch: () => void;
+   381→}) {
+   382→  const report = result.fullReport;
+   383→  if (!report) return null;
+   384→
+   385→  const handleCopy = () => {
+   386→    const text = `# ${result.query}\n\n## Executive Summary\n${report.executiveSummary}\n\n## Key Findings\n${report.keyFindings.map((f, i) => `${i + 1}. **${f.heading}**: ${f.content}`).join('\n')}\n\n## Sources\n${report.sources.map((s) => `[${s.id}] ${s.title} - ${s.domain}`).join('\n')}\n\n## Follow-up Questions\n${report.followUpQuestions.map((q) => `- ${q}`).join('\n')}`;
+   387→    navigator.clipboard.writeText(text);
+   388→    toast.success('Report copied to clipboard');
+   389→  };
+   390→
+   391→  const handleExport = () => {
+   392→    toast.info('PDF export will be available soon');
+   393→  };
+   394→
+   395→  const handleShare = async () => {
+   396→    try {
+   397→      await navigator.clipboard.writeText(window.location.href + '?q=' + encodeURIComponent(result.query));
+   398→      toast.success('Share link copied to clipboard');
+   399→    } catch {
+   400→      toast.error('Failed to copy link');
+   401→    }
+   402→  };
+   403→
+   404→  return (
+   405→    <motion.div
+   406→      initial={{ opacity: 0, y: 16 }}
+   407→      animate={{ opacity: 1, y: 0 }}
+   408→      transition={{ duration: 0.4 }}
+   409→      className="max-w-3xl mx-auto space-y-6"
+   410→    >
+   411→      {/* Header */}
+   412→      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+   413→        <div className="flex-1">
+   414→          <h2 className="text-xl font-bold text-foreground">{result.query}</h2>
+   415→          <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
+   416→            <Clock className="w-3.5 h-3.5" />
+   417→            {formatTimestamp(result.timestamp)}
+   418→            <span className="mx-1">·</span>
+   419→            <Globe className="w-3.5 h-3.5" />
+   420→            {result.sourceCount} sources
+   421→            <span className="mx-1">·</span>
+   422→            {getDepthLabel(result.depth)}
+   423→          </div>
+   424→        </div>
+   425→        <div className="flex items-center gap-2 shrink-0">
+   426→          {getStatusBadge(result.status)}
+   427→        </div>
+   428→      </div>
+   429→
+   430→      <Separator />
+   431→
+   432→      {/* Action Buttons */}
+   433→      <div className="flex flex-wrap gap-2">
+   434→        <Button variant="outline" size="sm" onClick={handleCopy} className="text-xs">
+   435→          <Copy className="w-3.5 h-3.5 mr-1.5" /> Copy Report
+   436→        </Button>
+   437→        <Button variant="outline" size="sm" onClick={handleExport} className="text-xs">
+   438→          <FileText className="w-3.5 h-3.5 mr-1.5" /> Export PDF
+   439→        </Button>
+   440→        <Button variant="outline" size="sm" onClick={handleShare} className="text-xs">
+   441→          <Share2 className="w-3.5 h-3.5 mr-1.5" /> Share
+   442→        </Button>
+   443→        <Button variant="outline" size="sm" onClick={onNewResearch} className="text-xs">
+   444→          <Plus className="w-3.5 h-3.5 mr-1.5" /> New Research
+   445→        </Button>
+   446→      </div>
+   447→
+   448→      {/* Executive Summary */}
+   449→      <Card className="border-bh/20 bg-bh/5">
+   450→        <CardHeader className="pb-3">
+   451→          <CardTitle className="text-base flex items-center gap-2">
+   452→            <Sparkles className="w-4 h-4 text-bh" />
+   453→            Executive Summary
+   454→          </CardTitle>
+   455→        </CardHeader>
+   456→        <CardContent>
+   457→          <p className="text-sm leading-relaxed text-foreground/90">{report.executiveSummary}</p>
+   458→        </CardContent>
+   459→      </Card>
+   460→
+   461→      {/* Key Findings */}
+   462→      <Card>
+   463→        <CardHeader className="pb-3">
+   464→          <CardTitle className="text-base flex items-center gap-2">
+   465→            <Target className="w-4 h-4 text-bh" />
+   466→            Key Findings
+   467→          </CardTitle>
+   468→        </CardHeader>
+   469→        <CardContent className="space-y-4">
+   470→          {report.keyFindings.map((finding, i) => (
+   471→            <motion.div
+   472→              key={i}
+   473→              initial={{ opacity: 0, x: -8 }}
+   474→              animate={{ opacity: 1, x: 0 }}
+   475→              transition={{ delay: i * 0.1, duration: 0.3 }}
+   476→              className="flex gap-3"
+   477→            >
+   478→              <span className="shrink-0 w-6 h-6 rounded-full bg-bh/10 text-bh text-xs font-bold flex items-center justify-center mt-0.5">
+   479→                {i + 1}
+   480→              </span>
+   481→              <div>
+   482→                <h4 className="text-sm font-semibold text-foreground">{finding.heading}</h4>
+   483→                <p className="text-sm text-muted-foreground mt-0.5 leading-relaxed">{finding.content}</p>
+   484→              </div>
+   485→            </motion.div>
+   486→          ))}
+   487→        </CardContent>
+   488→      </Card>
+   489→
+   490→      {/* Source References */}
+   491→      <Card>
+   492→        <CardHeader className="pb-3">
+   493→          <CardTitle className="text-base flex items-center gap-2">
+   494→            <Globe className="w-4 h-4 text-bh" />
+   495→            Source References
+   496→          </CardTitle>
+   497→        </CardHeader>
+   498→        <CardContent>
+   499→          <div className="space-y-2">
+   500→            {report.sources.map((source) => (
+   501→              <div key={source.id} className="flex items-start gap-2 text-sm group">
+   502→                <span className="shrink-0 w-5 h-5 rounded bg-muted text-muted-foreground text-[10px] font-bold flex items-center justify-center mt-0.5">
+   503→                  {source.id}
+   504→                </span>
+   505→                <div className="flex-1 min-w-0">
+   506→                  <span className="text-foreground group-hover:text-bh transition-colors">{source.title}</span>
+   507→                  <span className="text-muted-foreground ml-2">— {source.domain}</span>
+   508→                </div>
+   509→                <ExternalLink className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity mt-1 shrink-0" />
+   510→              </div>
+   511→            ))}
+   512→          </div>
+   513→        </CardContent>
+   514→      </Card>
+   515→
+   516→      {/* Follow-up Questions */}
+   517→      <Card>
+   518→        <CardHeader className="pb-3">
+   519→          <CardTitle className="text-base flex items-center gap-2">
+   520→            <RotateCcw className="w-4 h-4 text-bh" />
+   521→            Suggested Follow-up Research
+   522→          </CardTitle>
+   523→        </CardHeader>
+   524→        <CardContent>
+   525→          <div className="space-y-2">
+   526→            {report.followUpQuestions.map((q) => (
+   527→              <button
+   528→                key={q}
+   529→                className="w-full text-left text-sm text-muted-foreground hover:text-bh hover:bg-bh/5 rounded-lg px-3 py-2 transition-colors flex items-center gap-2"
+   530→                onClick={() => onNewResearch()}
+   531→              >
+   532→                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+   533→                {q}
+   534→              </button>
+   535→            ))}
+   536→          </div>
+   537→        </CardContent>
+   538→      </Card>
+   539→    </motion.div>
+   540→  );
+   541→}
+   542→
+   543→function ResearchHistoryCard({
+   544→  result,
+   545→  isSelected,
+   546→  onClick,
+   547→}: {
+   548→  result: ResearchResult;
+   549→  isSelected: boolean;
+   550→  onClick: () => void;
+   551→}) {
+   552→  return (
+   553→    <motion.div variants={itemVariants}>
+   554→      <Card
+   555→        className={`cursor-pointer transition-all hover:shadow-md hover:border-bh/30 ${isSelected ? 'border-bh/50 shadow-md bg-bh/5' : 'border-border/60'}`}
+   556→        onClick={onClick}
+   557→      >
+   558→        <CardContent className="p-4">
+   559→          <div className="flex items-start justify-between gap-3">
+   560→            <div className="flex-1 min-w-0">
+   561→              <h3 className="text-sm font-semibold text-foreground truncate">{result.query}</h3>
+   562→              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{result.summary}</p>
+   563→            </div>
+   564→            {getStatusBadge(result.status)}
+   565→          </div>
+   566→          <div className="flex items-center gap-3 mt-3 text-xs text-muted-foreground">
+   567→            <span className="flex items-center gap-1">
+   568→              <Clock className="w-3 h-3" />
+   569→              {formatTimestamp(result.timestamp)}
+   570→            </span>
+   571→            <span className="flex items-center gap-1">
+   572→              <Globe className="w-3 h-3" />
+   573→              {result.sourceCount} sources
+   574→            </span>
+   575→            <Badge variant="outline" className="text-[10px] h-5 px-1.5 font-normal">
+   576→              {getDepthLabel(result.depth)}
+   577→            </Badge>
+   578→          </div>
+   579→        </CardContent>
+   580→      </Card>
+   581→    </motion.div>
+   582→  );
+   583→}
+   584→
+   585→// --- Main Component ---
+   586→
+   587→export function ResearchView() {
+   588→  const { user } = useAppStore();
+   589→  const [query, setQuery] = useState('');
+   590→  const [depth, setDepth] = useState<ResearchDepth>('standard');
+   591→  const [results, setResults] = useState<ResearchResult[]>(MOCK_RESULTS);
+   592→  const [selectedId, setSelectedId] = useState<string | null>(null);
+   593→  const [isResearching, setIsResearching] = useState(false);
+   594→  const [researchStage, setResearchStage] = useState(0);
+   595→  const [researchProgress, setResearchProgress] = useState(0);
+   596→  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+   597→
+   598→  const selectedResult = results.find((r) => r.id === selectedId) ?? null;
+   599→
+   600→  const handleStartResearch = useCallback(() => {
+   601→    if (!query.trim()) {
+   602→      toast.error('Please enter a research query');
+   603→      return;
+   604→    }
+   605→
+   606→    if (isResearching) return;
+   607→
+   608→    const depthOption = DEPTH_OPTIONS.find((d) => d.value === depth);
+   609→    if (user && user.credits < depthOption!.credits) {
+   610→      toast.error(`Insufficient credits. You need ${depthOption!.credits} credits.`);
+   611→      return;
+   612→    }
+   613→
+   614→    const newId = generateId();
+   615→    const newResult: ResearchResult = {
+   616→      id: newId,
+   617→      query: query.trim(),
+   618→      depth,
+   619→      status: 'processing',
+   620→      timestamp: new Date().toISOString(),
+   621→      sourceCount: 0,
+   622→      summary: 'Research in progress...',
+   623→      fullReport: null,
+   624→    };
+   625→
+   626→    setResults((prev) => [newResult, ...prev]);
+   627→    setSelectedId(newId);
+   628→    setIsResearching(true);
+   629→    setResearchStage(0);
+   630→    setResearchProgress(0);
+   631→
+   632→    let currentStage = 0;
+   633→    let currentProgress = 0;
+   634→    const totalDuration = depth === 'quick' ? 3000 : depth === 'standard' ? 5000 : 8000;
+   635→    const intervalTime = 100;
+   636→    const progressIncrement = (100 / totalDuration) * intervalTime;
+   637→
+   638→    intervalRef.current = setInterval(() => {
+   639→      currentProgress += progressIncrement;
+   640→      if (currentProgress >= 100) currentProgress = 100;
+   641→
+   642→      const newStage = currentProgress < 20 ? 0 : currentProgress < 50 ? 1 : currentProgress < 80 ? 2 : 3;
+   643→      if (newStage !== currentStage) {
+   644→        currentStage = newStage;
+   645→        setResearchStage(newStage);
+   646→      }
+   647→
+   648→      setResearchProgress(currentProgress);
+   649→
+   650→      if (currentProgress >= 100) {
+   651→        if (intervalRef.current) clearInterval(intervalRef.current);
+   652→        intervalRef.current = null;
+   653→
+   654→        const sourceCount = depth === 'quick' ? 2 : depth === 'standard' ? 4 : 7;
+   655→        const fullReport = generateMockReport(query.trim(), depth);
+   656→
+   657→        if (!fullReport) { setIsResearching(false); return; }
+   658→
+   659→        setResults((prev) =>
+   660→          prev.map((r) =>
+   661→            r.id === newId
+   662→              ? {
+   663→                  ...r,
+   664→                  status: 'completed',
+   665→                  sourceCount,
+   666→                  summary: fullReport.executiveSummary.substring(0, 150) + '...',
+   667→                  fullReport,
+   668→                }
+   669→              : r
+   670→          )
+   671→        );
+   672→        setIsResearching(false);
+   673→        toast.success('Research completed successfully');
+   674→      }
+   675→    }, intervalTime);
+   676→  }, [query, depth, isResearching, user]);
+   677→
+   678→  const handleNewResearch = useCallback(() => {
+   679→    setQuery('');
+   680→    setSelectedId(null);
+   681→    setIsResearching(false);
+   682→    setResearchProgress(0);
+   683→    setResearchStage(0);
+   684→  }, []);
+   685→
+   686→  const handleUseTemplate = useCallback((prompt: string) => {
+   687→    setQuery(prompt);
+   688→  }, []);
+   689→
+   690→  const handleUseQuickAction = useCallback((prompt: string) => {
+   691→    setQuery(prompt);
+   692→  }, []);
+   693→
+   694→  useEffect(() => {
+   695→    return () => {
+   696→      if (intervalRef.current) clearInterval(intervalRef.current);
+   697→    };
+   698→  }, []);
+   699→
+   700→  const isViewingReport = selectedId && selectedResult && selectedResult.status === 'completed' && selectedResult.fullReport && !isResearching;
+   701→  const isViewingProgress = selectedId && isResearching;
+   702→
+   703→  return (
+   704→    <div className="h-full overflow-y-auto">
+   705→      <div className="max-w-4xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+   706→        <AnimatePresence mode="wait">
+   707→          {isViewingReport ? (
+   708→            <ResearchReportView result={selectedResult} onNewResearch={handleNewResearch} key="report" />
+   709→          ) : isViewingProgress ? (
+   710→            <ResearchProgress stage={RESEARCH_STAGES[researchStage]} progress={researchProgress} key="progress" />
+   711→          ) : (
+   712→            <motion.div
+   713→              key="main"
+   714→              variants={containerVariants}
+   715→              initial="hidden"
+   716→              animate="visible"
+   717→              exit={{ opacity: 0, y: -8 }}
+   718→              className="space-y-6"
+   719→            >
+   720→              {/* Header */}
+   721→              <motion.div variants={itemVariants} className="text-center space-y-2">
+   722→                <div className="flex items-center justify-center gap-2">
+   723→                  <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center">
+   724→                    <Search className="w-4 h-4 text-bh" />
+   725→                  </div>
+   726→                  <h1 className="text-2xl font-bold text-foreground">Deep Research</h1>
+   727→                </div>
+   728→                <p className="text-sm text-muted-foreground max-w-md mx-auto">
+   729→                  AI-powered research that analyzes multiple sources, synthesizes findings, and generates comprehensive reports with citations.
+   730→                </p>
+   731→              </motion.div>
+   732→
+   733→              {/* Search Input */}
+   734→              <motion.div variants={itemVariants}>
+   735→                <div className="relative">
+   736→                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+   737→                  <Input
+   738→                    value={query}
+   739→                    onChange={(e) => setQuery(e.target.value)}
+   740→                    onKeyDown={(e) => { if (e.key === 'Enter') handleStartResearch(); }}
+   741→                    placeholder="What would you like to research?"
+   742→                    className="w-full h-12 pl-12 pr-28 text-sm rounded-xl border-border/60 focus-visible:border-bh/50 focus-visible:ring-bh/20"
+   743→                  />
+   744→                  <Button
+   745→                    onClick={handleStartResearch}
+   746→                    disabled={!query.trim() || isResearching}
+   747→                    className="absolute right-2 top-1/2 -translate-y-1/2 bg-bh hover:bg-bh/90 text-white rounded-lg h-8 px-4 text-sm font-medium"
+   748→                  >
+   749→                    <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+   750→                    Start Research
+   751→                  </Button>
+   752→                </div>
+   753→              </motion.div>
+   754→
+   755→              {/* Quick Actions */}
+   756→              <motion.div variants={itemVariants}>
+   757→                <div className="flex flex-wrap gap-2 justify-center">
+   758→                  {QUICK_ACTIONS.map((action) => (
+   759→                    <button
+   760→                      key={action.label}
+   761→                      onClick={() => handleUseQuickAction(action.prompt)}
+   762→                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-muted-foreground bg-muted/50 hover:bg-bh/10 hover:text-bh border border-transparent hover:border-bh/20 transition-all"
+   763→                    >
+   764→                      <action.icon className="w-3 h-3" />
+   765→                      {action.label}
+   766→                    </button>
+   767→                  ))}
+   768→                </div>
+   769→              </motion.div>
+   770→
+   771→              {/* Depth Selector */}
+   772→              <motion.div variants={itemVariants}>
+   773→                <Card className="border-border/60">
+   774→                  <CardContent className="p-4">
+   775→                    <Label className="text-sm font-medium text-foreground mb-3 block">Research Depth</Label>
+   776→                    <RadioGroup
+   777→                      value={depth}
+   778→                      onValueChange={(v) => setDepth(v as ResearchDepth)}
+   779→                      className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+   780→                    >
+   781→                      {DEPTH_OPTIONS.map((opt) => {
+   782→                        const isSelected = depth === opt.value;
+   783→                        return (
+   784→                          <Label
+   785→                            key={opt.value}
+   786→                            htmlFor={opt.value}
+   787→                            className={`flex items-center gap-3 rounded-xl border-2 p-3 cursor-pointer transition-all ${isSelected ? 'border-bh/50 bg-bh/5' : 'border-border/40 hover:border-border'}`}
+   788→                          >
+   789→                            <RadioGroupItem value={opt.value} id={opt.value} />
+   790→                            <div className="flex-1 min-w-0">
+   791→                              <div className="flex items-center gap-1.5">
+   792→                                <opt.icon className={`w-3.5 h-3.5 ${isSelected ? 'text-bh' : 'text-muted-foreground'}`} />
+   793→                                <span className={`text-sm font-medium ${isSelected ? 'text-bh' : 'text-foreground'}`}>{opt.label}</span>
+   794→                              </div>
+   795→                              <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
+   796→                                <span>{opt.sources}</span>
+   797→                                <span>·</span>
+   798→                                <span>{opt.time}</span>
+   799→                                <span>·</span>
+   800→                                <span className={`font-medium ${isSelected ? 'text-bh' : ''}`}>{opt.credits} credits</span>
+   801→                              </div>
+   802→                            </div>
+   803→                          </Label>
+   804→                        );
+   805→                      })}
+   806→                    </RadioGroup>
+   807→                  </CardContent>
+   808→                </Card>
+   809→              </motion.div>
+   810→
+   811→              {/* Research Templates */}
+   812→              <motion.div variants={itemVariants}>
+   813→                <ResearchTemplates onUseTemplate={handleUseTemplate} />
+   814→              </motion.div>
+   815→
+   816→              {/* Research History */}
+   817→              <motion.div variants={itemVariants} className="space-y-4">
+   818→                <div className="flex items-center justify-between">
+   819→                  <h2 className="text-sm font-semibold text-foreground">Recent Research</h2>
+   820→                  <span className="text-xs text-muted-foreground">{results.length} results</span>
+   821→                </div>
+   822→
+   823→                {results.length === 0 ? (
+   824→                  <Card className="border-dashed border-border/60">
+   825→                    <CardContent className="py-12 flex flex-col items-center gap-3 text-center">
+   826→                      <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center">
+   827→                        <Search className="w-5 h-5 text-muted-foreground" />
+   828→                      </div>
+   829→                      <p className="text-sm text-muted-foreground">No research results yet</p>
+   830→                      <p className="text-xs text-muted-foreground/70">Start your first research above to see results here</p>
+   831→                    </CardContent>
+   832→                  </Card>
+   833→                ) : (
+   834→                  <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-3">
+   835→                    {results.map((r) => (
+   836→                      <ResearchHistoryCard
+   837→                        key={r.id}
+   838→                        result={r}
+   839→                        isSelected={r.id === selectedId}
+   840→                        onClick={() => setSelectedId(r.id)}
+   841→                      />
+   842→                    ))}
+   843→                  </motion.div>
+   844→                )}
+   845→              </motion.div>
+   846→            </motion.div>
+   847→          )}
+   848→        </AnimatePresence>
+   849→      </div>
+   850→    </div>
+   851→  );
+   852→}
+   853→

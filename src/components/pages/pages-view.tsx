@@ -3,7 +3,6 @@ import { authHeaders } from '@/hooks/use-auth-headers';
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAppStore } from '@/lib/store';
-import { PAGE_TYPES } from '@/lib/types';
 import { PAGE_TEMPLATES } from '@/lib/constants';
 import type { Document } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -44,18 +43,12 @@ import {
   FileSignature,
   PenLine,
   Mail,
-  ScrollText,
-  Presentation,
   BarChart3,
-  User,
-  BookOpen,
-  Briefcase,
   LayoutTemplate,
   Clock,
   Hash,
   Eye,
   CheckCircle2,
-  Save,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { motion } from 'framer-motion';

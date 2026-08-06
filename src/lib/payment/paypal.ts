@@ -271,15 +271,15 @@ export class PayPalProvider implements PaymentProvider {
   async verifyWebhook(body: string, headers: Record<string, string>): Promise<WebhookEvent> {
     if (isTestMode) {
       const parsed = JSON.parse(body) as Record<string, unknown>;
+      const resource = parsed.resource as Record<string, unknown> | undefined;
+      const amount = resource?.amount as Record<string, unknown> | undefined;
       return {
         type: (parsed.event_type as string) || 'UNKNOWN',
-        providerPaymentId: (parsed.resource?.id as string) || undefined,
-        providerSubscriptionId: (parsed.resource?.subscription_id as string) || undefined,
-        status: (parsed.resource?.state as string) || undefined,
-        amount: (parsed.resource?.amount?.value as number)
-          ? Number(parsed.resource.amount.value)
-          : undefined,
-        currency: (parsed.resource?.amount?.currency_code as string) || undefined,
+        providerPaymentId: (resource?.id as string) || undefined,
+        providerSubscriptionId: (resource?.subscription_id as string) || undefined,
+        status: (resource?.state as string) || undefined,
+        amount: amount?.value ? Number(amount.value) : undefined,
+        currency: (amount?.currency_code as string) || undefined,
         raw: parsed,
       };
     }
@@ -321,18 +321,20 @@ export class PayPalProvider implements PaymentProvider {
     }
 
     const event = JSON.parse(body) as Record<string, unknown>;
+    const res = event.resource as Record<string, unknown> | undefined;
+    const amt = res?.amount as Record<string, unknown> | undefined;
     return {
       type: (event.event_type as string) || 'UNKNOWN',
-      providerPaymentId: (event.resource?.id as string) || undefined,
-      providerSubscriptionId: (event.resource?.subscription_id as string) || undefined,
-      status: (event.resource?.state as string) || undefined,
+      providerPaymentId: (res?.id as string) || undefined,
+      providerSubscriptionId: (res?.subscription_id as string) || undefined,
+      status: (res?.state as string) || undefined,
       amount:
-        event.resource?.amount && typeof event.resource.amount === 'object'
-          ? Number((event.resource.amount as Record<string, unknown>).value)
+        amt && typeof amt === 'object'
+          ? Number(amt.value)
           : undefined,
       currency:
-        event.resource?.amount && typeof event.resource.amount === 'object'
-          ? ((event.resource.amount as Record<string, unknown>).currency_code as string)
+        amt && typeof amt === 'object'
+          ? (amt.currency_code as string)
           : undefined,
       raw: event,
     };

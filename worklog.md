@@ -2789,3 +2789,23 @@ Known Remaining Issues (not bugs, intentional design):
 - Dashboard sparkline/stats use hardcoded data — intentional mock until real analytics API
 - Research video generation uses mock data — intentional until real AI endpoints
 - Workflows keyboard shortcuts listed but not implemented — UI reference only
+---
+Task ID: fix-pending-bugs
+Agent: Main Agent
+Task: Fix all remaining TypeScript errors and clean up unused imports
+
+Work Log:
+- Ran `npx tsc --noEmit` — found 16 pre-existing TS errors in auth.ts (1) and paypal.ts (15)
+- Fixed auth.ts line 198: `workspace` could be `undefined` when `member` exists but `member.workspace` is null. Changed guard from `if (!member)` to `if (!member || !workspace)` to handle both cases.
+- Fixed paypal.ts lines 272-338: `JSON.parse(body)` returns `Record<string, unknown>`, accessing `parsed.resource?.id` etc. fails because `parsed.resource` is `unknown`. Extracted `resource` and `amount` into properly-typed intermediate variables (`Record<string, unknown> | undefined`) for both the test-mode and real-mode webhook verification paths.
+- Ran regression scan on all 18 previously-modified files — found 3 LOW unused import issues:
+  - pages-view.tsx: `PAGE_TYPES`, `ScrollText`, `Presentation`, `User`, `Briefcase`, `Save`, `BookOpen` all imported but unused
+  - app-header.tsx: `BookOpen` imported but unused
+- Removed all 8 unused imports
+- Final verification: ESLint 0 errors, TypeScript 0 errors, dev server compiles and serves 200 OK
+
+Stage Summary:
+- All 16 pre-existing TypeScript errors fixed (auth.ts: 1, paypal.ts: 15)
+- 8 unused imports cleaned from 2 files
+- Project is now at 0 TypeScript errors, 0 ESLint errors
+- Dev server compiles all pages successfully

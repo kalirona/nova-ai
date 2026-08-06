@@ -163,7 +163,7 @@ export async function loginUser(email: string, password: string, meta?: SessionM
   });
 
   let workspace = member?.workspace;
-  if (!member) {
+  if (!member || !workspace) {
     // Auto-create a workspace if missing (edge case recovery)
     const slug = cleanEmail.split('@')[0].replace(/[^a-z0-9]/g, '-').slice(0, 48);
     workspace = await db.workspace.create({
