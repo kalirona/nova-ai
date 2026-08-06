@@ -25,6 +25,7 @@ interface AppState {
   mobileMenuOpen: boolean;
   maintenanceMessage: string;
   showLanding: boolean;
+  shortcutsOpen: boolean;
 
   setView: (view: 'auth' | 'app') => void;
   setAuthView: (view: 'login' | 'register' | 'forgot-password') => void;
@@ -48,6 +49,7 @@ interface AppState {
   setMobileMenuOpen: (open: boolean) => void;
   setMaintenanceMode: (msg: string) => void;
   setShowLanding: (v: boolean) => void;
+  setShortcutsOpen: (open: boolean) => void;
   reset: () => void;
 }
 
@@ -73,6 +75,7 @@ const initialState = {
   mobileMenuOpen: false,
   maintenanceMessage: '',
   showLanding: true,
+  shortcutsOpen: false,
 };
 
 export const useAppStore = create<AppState>()(
@@ -101,6 +104,7 @@ export const useAppStore = create<AppState>()(
       setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
       setMaintenanceMode: (maintenanceMessage) => set({ maintenanceMessage }),
       setShowLanding: (showLanding) => set({ showLanding }),
+      setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
       reset: () => set(initialState),
     }),
     {

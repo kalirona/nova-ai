@@ -133,8 +133,15 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       >
         {isActive && (
           <motion.div
+            layoutId="sidebar-active-bg"
+            className="absolute inset-0 rounded-lg bg-bh/[0.08] z-0"
+            transition={{ type: 'spring' as const, bounce: 0.2, duration: 0.4 }}
+          />
+        )}
+        {isActive && (
+          <motion.div
             layoutId="sidebar-active"
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-bh z-20"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-[2px] h-5 rounded-r-full bg-bh z-20"
             style={{ boxShadow: '0 0 8px oklch(0.696 0.17 162.48 / 0.4)' }}
             transition={{ type: 'spring' as const, bounce: 0.2, duration: 0.4 }}
           />
@@ -144,7 +151,13 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           <span className="absolute inset-y-0 left-0 w-full -translate-x-full group-hover:translate-x-0 transition-transform duration-200 ease-out bg-accent/50" />
         )}
 
-        <Icon className={`w-4 h-4 shrink-0 relative z-10 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-bh' : ''}`} />
+        <motion.span
+          className="shrink-0 relative z-10 inline-flex"
+          animate={isActive ? { scale: 1.15 } : { scale: 1 }}
+          transition={{ type: 'spring' as const, bounce: 0.3, duration: 0.35 }}
+        >
+          <Icon className={`w-4 h-4 ${isActive ? 'text-bh' : ''}`} />
+        </motion.span>
         {!collapsed && (
           <>
             <span className={`relative z-10 truncate ${isActive ? 'font-semibold' : ''}`}>{section.label}</span>
@@ -159,7 +172,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
               </Badge>
             )}
             {section.id === 'conversations' && (convCount ?? 0) > 0 && (
-              <Badge className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10 bg-emerald-500/10 text-emerald-600 border-0 hover:bg-emerald-500/20">
+              <Badge className="ml-auto text-[10px] px-1.5 py-0 h-4 font-mono relative z-10 bg-emerald-500/10 text-emerald-600 border-0 hover:bg-emerald-500/20 badge-pulse">
                 {convCount}
               </Badge>
             )}
@@ -169,7 +182,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-bh" />
         )}
         {collapsed && section.id === 'conversations' && (convCount ?? 0) > 0 && (
-          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
+          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 badge-pulse" />
         )}
       </button>
     );

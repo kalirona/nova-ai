@@ -2,7 +2,7 @@
 import { authHeaders } from '@/hooks/use-auth-headers';
 import { formatRelativeTime, cn } from '@/lib/utils';
 
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { useAppStore } from '@/lib/store';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FolderKanban, MessageSquare, FileText, Image as ImageIcon, Zap, TrendingUp, TrendingDown,
   ArrowRight, Star, Clock, Activity, Sparkles, Rocket, BarChart3, Flame, Bot, Check,
-  Inbox, UserCircle, Circle, BookOpen, CreditCard, Settings, X,
+  Inbox, UserCircle, Circle, BookOpen, CreditCard, Settings, X, Plus, LayoutGrid,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -94,6 +94,56 @@ function getActivityBgColor(type: string): string {
   return colors[type] || 'bg-bh/10';
 }
 
+/* ---------- Shimmer Skeleton ---------- */
+function ShimmerBlock({ className }: { className?: string }) {
+  return (
+    <div className={`relative overflow-hidden rounded-lg bg-muted ${className || ''}`}>
+      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+    </div>
+  );
+}
+
+/* ---------- Dashboard Skeleton ---------- */
+function DashboardSkeleton() {
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="rounded-2xl p-6 space-y-3">
+        <ShimmerBlock className="h-8 w-48" />
+        <ShimmerBlock className="h-4 w-64" />
+        <ShimmerBlock className="h-3 w-80" />
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="rounded-xl border bg-card p-4 space-y-3">
+            <ShimmerBlock className="h-8 w-8" />
+            <ShimmerBlock className="h-4 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-xl border bg-card p-6 space-y-4">
+        <ShimmerBlock className="h-4 w-40" />
+        <ShimmerBlock className="h-48 w-full" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="rounded-xl border bg-card p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <ShimmerBlock className="h-8 w-8" />
+              <ShimmerBlock className="h-6 w-16" />
+            </div>
+            <ShimmerBlock className="h-7 w-16" />
+            <ShimmerBlock className="h-3 w-20" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-xl border bg-card p-4 space-y-3">
+        <ShimmerBlock className="h-4 w-20" />
+        <ShimmerBlock className="h-2 w-full" />
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Animated Counter ---------- */
 function AnimatedCounter({ target, loading }: { target: number; loading: boolean }) {
   const rafRef = useRef<number>(0);
@@ -150,13 +200,13 @@ function MiniSparkline({ data }: { data: number[] }) {
 }
 
 /* ---------- Credit Ring ---------- */
-function CreditRing({ used, total }: { used: number; total: number }) {
+function CreditRing({ used, total, pulse }: { used: number; total: number; pulse?: boolean }) {
   const remaining = Math.max(total - used, 0);
   const percent = Math.min((used / total) * 100, 100);
   const circumference = 2 * Math.PI * 40;
   const strokeDashoffset = circumference - (percent / 100) * circumference;
   return (
-    <div className="relative w-24 h-24 mx-auto">
+    <div className={cn("relative w-24 h-24 mx-auto", pulse && "animate-[credit-pulse_0.8s_ease-out]")}>
       <svg className="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
         <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" strokeWidth="6" className="text-muted/30" />
         <circle
@@ -293,7 +343,11 @@ export function DashboardView() {
   const { user, workspace, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [initialLoad, setInitialLoad] = useState(true);
+  const [creditPulse, setCreditPulse] = useState(false);
   const [showUpgradeBanner, setShowUpgradeBanner] = useState(true);
+  const prevCreditsRef = useRef<number | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [recentConvs, setRecentConvs] = useState<Array<{
     id: string; visitorId: string; visitorName: string | null;
     status: string; messageCount: number;
@@ -302,10 +356,16 @@ export function DashboardView() {
     agent: { name: string };
   }>>([]);
 
-  useEffect(() => {
+  const fetchDashboard = useCallback(() => {
     fetch('/api/dashboard', { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => {
+        // Detect credit change for pulse animation
+        if (prevCreditsRef.current !== null && data?.creditsUsed !== prevCreditsRef.current) {
+          setCreditPulse(true);
+          setTimeout(() => setCreditPulse(false), 800);
+        }
+        prevCreditsRef.current = data?.creditsUsed ?? null;
         setStats(data);
         setLoading(false);
       })
@@ -315,6 +375,21 @@ export function DashboardView() {
       .then((r) => r.ok ? r.json() : Promise.resolve(null))
       .then((data) => { if (data) setRecentConvs(data.conversations || []); })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetchDashboard();
+    // Periodic refresh every 30 seconds
+    intervalRef.current = setInterval(fetchDashboard, 30000);
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [fetchDashboard]);
+
+  // Track initial load for shimmer — show skeleton for 800ms
+  useEffect(() => {
+    const timer = setTimeout(() => setInitialLoad(false), 800);
+    return () => clearTimeout(timer);
   }, []);
 
   const weeklyUsage = useMemo(() => {
@@ -336,6 +411,7 @@ export function DashboardView() {
   const isUnlimited = creditsTotal < 0;
 
   const quickActionCards = [
+    { label: 'Nova Chat', icon: Sparkles, bg: 'bg-bh/15', iconColor: 'text-bh', onClick: () => setCurrentSection('conversations'), primary: true },
     { label: 'New Chat', icon: MessageSquare, bg: 'bg-bh/10', iconColor: 'text-bh', onClick: () => setCurrentSection('conversations') },
     { label: 'Create Page', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('pages') },
     { label: 'Build Chatbot', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('chatbots') },
@@ -350,8 +426,16 @@ export function DashboardView() {
 
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
-      <motion.div variants={container} initial="hidden" animate="show" className="max-w-6xl mx-auto space-y-6">
+    <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 relative">
+      {/* Subtle gradient overlay at top for depth */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-bh/[0.04] via-bh/[0.02] to-transparent z-0" />
+
+      {initialLoad && loading ? (
+        <DashboardSkeleton />
+      ) : null}
+
+      {!(initialLoad && loading) && (
+      <motion.div variants={container} initial="hidden" animate="show" className="max-w-6xl mx-auto space-y-6 relative z-10">
         {/* Premium Welcome Banner */}
         <motion.div variants={item}>
           <div className="bg-gradient-to-br from-bh/5 via-teal-500/5 to-emerald-500/5 border border-bh/10 rounded-2xl p-6 relative overflow-hidden">
@@ -405,23 +489,50 @@ export function DashboardView() {
           </motion.div>
         )}
 
+        {/* Better empty state for no businesses */}
+        {!hasProjects && !loading && (
+          <motion.div variants={item}>
+            <div className="rounded-2xl border border-dashed border-bh/30 bg-gradient-to-br from-bh/[0.03] to-transparent p-8 text-center">
+              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-bh/10 flex items-center justify-center">
+                <Plus className="w-7 h-7 text-bh" />
+              </div>
+              <h3 className="text-lg font-semibold mb-1">Create your first business</h3>
+              <p className="text-sm text-muted-foreground max-w-sm mx-auto mb-4">
+                Get started by creating a business to organize your AI assistants, knowledge base, and chatbots.
+              </p>
+              <Button
+                onClick={() => setCurrentSection('businesses')}
+                className="bg-bh hover:bg-bh/90 text-white"
+              >
+                <LayoutGrid className="w-4 h-4 mr-2" />
+                Create Business
+              </Button>
+            </div>
+          </motion.div>
+        )}
+
         {/* Quick Actions Grid */}
         <motion.div variants={item}>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {quickActionCards.map((action) => (
               <motion.div
                 key={action.label}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
+                whileHover={{ y: -4, scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ type: 'spring' as const, stiffness: 400, damping: 25 }}
               >
                 <div
-                  className="rounded-xl border bg-card p-4 hover:shadow-md hover:border-bh/30 transition-all cursor-pointer group"
+                  className={cn(
+                    "rounded-xl border bg-card p-4 cursor-pointer group transition-all duration-200",
+                    "hover:shadow-lg hover:shadow-bh/[0.08] hover:border-bh/40",
+                    (action as { primary?: boolean }).primary && "bg-bh/5 border-bh/20 hover:bg-bh/10"
+                  )}
                   onClick={action.onClick}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action.onClick(); } }}
                 >
-                  <div className={`${action.bg} p-2 rounded-lg w-fit mb-3`}>
+                  <div className={`${action.bg} p-2 rounded-lg w-fit mb-3 transition-transform duration-200 group-hover:scale-110`}>
                     <action.icon className={`w-4.5 h-4.5 ${action.iconColor}`} />
                   </div>
                   <p className="text-sm font-medium text-muted-foreground group-hover:text-foreground transition-colors">{action.label}</p>
@@ -497,12 +608,12 @@ export function DashboardView() {
           {statCards.map((stat) => (
             <motion.div
               key={stat.label}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.98 }}
+              whileHover={{ scale: 1.03, y: -4 }}
+              whileTap={{ scale: 0.97 }}
               transition={{ type: 'spring' as const, stiffness: 400, damping: 25 }}
             >
               <Card
-                className={`border-border/50 cursor-pointer group overflow-hidden bg-gradient-to-br ${stat.gradient} hover:-translate-y-0.5 hover:shadow-md transition-all duration-200`}
+                className={`border-border/50 cursor-pointer group overflow-hidden bg-gradient-to-br ${stat.gradient} hover:shadow-lg hover:shadow-bh/[0.06] transition-all duration-200`}
                 onClick={stat.onClick}
                 role="button"
                 tabIndex={0}
@@ -599,7 +710,7 @@ export function DashboardView() {
                 <CardTitle className="text-sm font-medium flex items-center gap-2 mb-0">
                   <Zap className="w-4 h-4 text-bh" /> Credits
                 </CardTitle>
-                <CreditRing used={loading ? 0 : isUnlimited ? 0 : creditsUsed} total={isUnlimited ? 1 : creditsTotal} />
+                <CreditRing used={loading ? 0 : isUnlimited ? 0 : creditsUsed} total={isUnlimited ? 1 : creditsTotal} pulse={creditPulse} />
                 <p className="text-xs text-muted-foreground text-center">
                   {loading ? 'Loading...' : isUnlimited ? 'Unlimited credits' : `${creditsUsed} of ${creditsTotal} used this month`}
                 </p>
@@ -802,9 +913,16 @@ export function DashboardView() {
         <motion.div variants={item}>
           <Card className="border-border/50">
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <Clock className="w-4 h-4 text-muted-foreground" /> Recent Activity
-              </CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm font-medium flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-muted-foreground" /> Recent Activity
+                </CardTitle>
+                {hasActivities && (
+                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('activity')}>
+                    View all <ArrowRight className="w-3 h-3 ml-1" />
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -858,6 +976,7 @@ export function DashboardView() {
           </Card>
         </motion.div>
       </motion.div>
+      )}
     </div>
   );
 }

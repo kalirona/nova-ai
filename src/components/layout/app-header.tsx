@@ -28,12 +28,14 @@ import {
   LayoutDashboard, Bot, Building2, Globe, Image as ImageIcon,
   Database, MessageSquareCode, CreditCard, HelpCircle, Activity,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 import type { Section } from '@/lib/types';
 
 const SECTION_LABELS: Record<string, string> = {
   dashboard: 'Dashboard',
+  conversations: 'Nova Chat',
   assistant: 'AI Employee',
   businesses: 'Businesses',
   documents: 'Documents',
@@ -138,16 +140,24 @@ export function AppHeader() {
 
         {/* Credits Pill */}
         <Tooltip>
-          <TooltipTrigger asChild>
-            <div className={`hidden sm:flex items-center gap-1.5 rounded-full bg-muted/50 border px-2.5 py-1 ${lowCredits ? 'border-rose-500/30' : 'border-border/50'}`}>
+          <TooltipTrigger>
+            <motion.div
+              className={`hidden sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
+                lowCredits
+                  ? 'bg-amber-500/10 border-amber-500/40'
+                  : 'bg-muted/50 border-border/50'
+              }`}
+              animate={lowCredits ? { scale: [1, 1.04, 1] } : { scale: 1 }}
+              transition={lowCredits ? { duration: 2, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
+            >
               <Zap className="w-3 h-3 text-amber-500" />
-              <span className={`text-[11px] font-medium tabular-nums ${lowCredits ? 'text-rose-500' : ''}`}>{credits}</span>
+              <span className={`text-[11px] font-medium tabular-nums ${lowCredits ? 'text-amber-600 dark:text-amber-400' : ''}`}>{credits}</span>
               {!isUnlimited && <span className="text-[10px] text-muted-foreground">/{planCredits}</span>}
               {isUnlimited && <span className="text-[10px] text-muted-foreground">∞</span>}
-            </div>
+            </motion.div>
           </TooltipTrigger>
           <TooltipContent side="bottom">
-            <p className="text-xs">AI Credits remaining</p>
+            <p className="text-xs">{isUnlimited ? `${credits} credits (unlimited plan)` : `${credits} credits remaining`}</p>
           </TooltipContent>
         </Tooltip>
 

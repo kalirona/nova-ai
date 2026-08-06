@@ -1,6 +1,7 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { useEffect, useState, useCallback, useRef, type LucideIcon } from 'react';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +24,11 @@ import {
   Zap,
   Check,
   Star,
+  Users,
+  MessageCircle,
+  Image,
+  Activity,
+  Globe,
 } from 'lucide-react';
 
 // ---------- Animation helpers ----------
@@ -58,13 +64,102 @@ function FadeItem({ children, className = '' }: { children: React.ReactNode; cla
   );
 }
 
+// ---------- Typing Animation ----------
+const TYPING_PHRASES = [
+  'Build websites with AI',
+  'Automate customer support',
+  'Generate stunning images',
+  'Analyze your data',
+];
+
+type TypingPhase = 'typing' | 'pausing' | 'deleting';
+
+function TypingTagline({ phrases }: { phrases: readonly string[] }) {
+  const prefersReduced = useReducedMotion();
+  const [currentPhraseIndex, setCurrentPhraseIndex] = useState(0);
+  const [displayedText, setDisplayedText] = useState(() =>
+    prefersReduced ? phrases[0] : ''
+  );
+  const [phase, setPhase] = useState<TypingPhase>(() =>
+    prefersReduced ? 'pausing' : 'typing'
+  );
+
+  useEffect(() => {
+    if (prefersReduced) return;
+
+    const currentPhrase = phrases[currentPhraseIndex];
+    let timeout: ReturnType<typeof setTimeout>;
+
+    if (phase === 'typing') {
+      if (displayedText.length < currentPhrase.length) {
+        timeout = setTimeout(() => {
+          setDisplayedText(currentPhrase.slice(0, displayedText.length + 1));
+        }, 60 + Math.random() * 40);
+      } else {
+        timeout = setTimeout(() => setPhase('pausing'), 2000);
+      }
+    } else if (phase === 'pausing') {
+      timeout = setTimeout(() => setPhase('deleting'), 100);
+    } else if (phase === 'deleting') {
+      if (displayedText.length > 0) {
+        timeout = setTimeout(() => {
+          setDisplayedText(displayedText.slice(0, -1));
+        }, 30);
+      } else {
+        timeout = setTimeout(() => {
+          setCurrentPhraseIndex((prev) => (prev + 1) % phrases.length);
+          setPhase('typing');
+        }, 0);
+      }
+    }
+
+    return () => clearTimeout(timeout);
+  }, [displayedText, phase, currentPhraseIndex, phrases, prefersReduced]);
+
+  return (
+    <span className="inline-flex items-center">
+      <span>{displayedText}</span>
+      {!prefersReduced && (
+        <span className="inline-block w-0.5 h-5 bg-bh ml-0.5 animate-[blink_1s_step-end_infinite]" />
+      )}
+    </span>
+  );
+}
+
+// ---------- Social Proof Companies ----------
+const COMPANIES = [
+  { name: 'Acme Corp', shape: 'pill' as const },
+  { name: 'TechFlow', shape: 'circle' as const },
+  { name: 'DataVerse', shape: 'rounded' as const },
+  { name: 'NovaTech', shape: 'pill' as const },
+  { name: 'Synthwave', shape: 'circle' as const },
+  { name: 'CloudPeak', shape: 'rounded' as const },
+  { name: 'Axiom AI', shape: 'pill' as const },
+  { name: 'Meridian', shape: 'rounded' as const },
+];
+
+const SOCIAL_STATS = [
+  { icon: Users, value: '10K+', label: 'Users' },
+  { icon: MessageCircle, value: '500K+', label: 'AI Chats' },
+  { icon: Image, value: '2M+', label: 'Images Generated' },
+  { icon: Activity, value: '99.9%', label: 'Uptime' },
+];
+
 // ---------- Data ----------
 
-const FEATURES = [
+interface FeatureItem {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  badge?: string;
+}
+
+const FEATURES: FeatureItem[] = [
   {
     icon: MessageSquare,
     title: 'AI Chat Assistants',
     description: 'Conversational AI that understands your business context and delivers expert-level responses.',
+    badge: 'Popular',
   },
   {
     icon: Bot,
@@ -80,6 +175,7 @@ const FEATURES = [
     icon: LayoutTemplate,
     title: 'Page Builder',
     description: 'Create professional web pages with AI-powered content generation and templates.',
+    badge: 'New',
   },
   {
     icon: ImageIcon,
@@ -100,6 +196,7 @@ const FEATURES = [
     icon: Video,
     title: 'Video Studio',
     description: 'Create and edit video content with AI assistance for marketing and training.',
+    badge: 'Beta',
   },
 ];
 
@@ -170,22 +267,151 @@ const PLANS = [
   },
 ];
 
+// ---------- Company Logo Placeholder ----------
+function CompanyLogo({ name, shape }: { name: string; shape: 'pill' | 'circle' | 'rounded' }) {
+  const shapeClass =
+    shape === 'pill'
+      ? 'rounded-full'
+      : shape === 'circle'
+        ? 'rounded-full aspect-square'
+        : 'rounded-lg';
+
+  return (
+    <div
+      className={`${shapeClass} flex items-center justify-center px-5 py-2.5 bg-muted/60 border border-border/50 text-muted-foreground/50 select-none min-w-[110px]`}
+      aria-hidden="true"
+    >
+      <Globe className="w-3.5 h-3.5 mr-2 shrink-0 opacity-40" />
+      <span className="text-xs font-medium tracking-wide whitespace-nowrap">{name}</span>
+    </div>
+  );
+}
+
+// ---------- Animated Gradient Mesh ----------
+function GradientMesh() {
+  const prefersReduced = useReducedMotion();
+
+  return (
+    <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+      {/* Primary mesh blob - animated */}
+      <div
+        className={`absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[700px] rounded-full opacity-60 ${prefersReduced ? '' : 'animate-mesh-1'}`}
+        style={{
+          background: 'radial-gradient(ellipse at 30% 50%, oklch(0.696 0.17 162.48 / 0.12) 0%, transparent 70%)',
+        }}
+      />
+      {/* Secondary mesh blob - animated */}
+      <div
+        className={`absolute -top-10 right-1/4 w-[500px] h-[500px] rounded-full opacity-50 ${prefersReduced ? '' : 'animate-mesh-2'}`}
+        style={{
+          background: 'radial-gradient(ellipse at 70% 30%, oklch(0.65 0.15 200 / 0.10) 0%, transparent 70%)',
+        }}
+      />
+      {/* Tertiary mesh blob - animated */}
+      <div
+        className={`absolute -bottom-20 left-1/4 w-[400px] h-[400px] rounded-full opacity-50 ${prefersReduced ? '' : 'animate-mesh-3'}`}
+        style={{
+          background: 'radial-gradient(ellipse at 40% 70%, oklch(0.7 0.18 140 / 0.08) 0%, transparent 70%)',
+        }}
+      />
+      {/* Fourth accent blob */}
+      <div
+        className={`absolute top-1/3 left-1/4 w-[300px] h-[300px] rounded-full opacity-40 ${prefersReduced ? '' : 'animate-mesh-4'}`}
+        style={{
+          background: 'radial-gradient(ellipse at 50% 50%, oklch(0.75 0.12 180 / 0.06) 0%, transparent 70%)',
+        }}
+      />
+      {/* Subtle grid pattern overlay */}
+      <div
+        className="absolute inset-0 opacity-[0.03]"
+        style={{
+          backgroundImage: `radial-gradient(oklch(0.696 0.17 162.48) 1px, transparent 1px)`,
+          backgroundSize: '32px 32px',
+        }}
+      />
+    </div>
+  );
+}
+
+// ---------- Noise Overlay ----------
+function NoiseOverlay() {
+  return (
+    <div
+      className="pointer-events-none fixed inset-0 -z-[1] opacity-[0.015] mix-blend-overlay"
+      aria-hidden="true"
+      style={{
+        backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
+        backgroundRepeat: 'repeat',
+        backgroundSize: '256px 256px',
+      }}
+    />
+  );
+}
+
+// ---------- Glow CTA Button ----------
+function GlowButton({ children, onClick, className = '' }: { children: React.ReactNode; onClick: () => void; className?: string }) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <Button
+      size="lg"
+      className={
+        `h-12 px-8 bh-gradient text-white font-semibold hover:shadow-xl hover:shadow-bh/25 active:scale-[0.98] transition-all relative ${
+          prefersReduced ? '' : 'animate-[cta-pulse_3s_ease-in-out_infinite]'
+        } ${className}`
+      }
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
+// ---------- Social Stats Counter ----------
+function AnimatedCounter({ value, suffix = '' }: { value: string; suffix?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const isInView = useInView(ref, { once: true, margin: '-40px' });
+  const prefersReduced = useReducedMotion();
+  const numericPart = parseFloat(value.replace(/[^0-9.]/g, ''));
+  const suffixPart = value.replace(/[0-9.]/g, '');
+
+  if (!isInView || prefersReduced) {
+    return (
+      <span ref={ref}>
+        {value}
+      </span>
+    );
+  }
+
+  return (
+    <motion.span
+      ref={ref}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5 }}
+    >
+      {value}
+    </motion.span>
+  );
+}
+
 // ---------- Component ----------
 
 export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
+  const handleGetStarted = useCallback(() => {
+    onGetStarted();
+  }, [onGetStarted]);
+
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background" style={{ scrollBehavior: 'smooth' }}>
+      {/* ========== Noise overlay ========== */}
+      <NoiseOverlay />
+
       {/* ========== Top gradient bar ========== */}
       <div className="h-1 bh-gradient" />
 
       {/* ========== Hero Section ========== */}
       <header className="relative overflow-hidden">
-        {/* Decorative gradient background */}
-        <div className="absolute inset-0 -z-10">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-bh/5 rounded-full blur-[120px]" />
-          <div className="absolute -top-20 -right-20 w-[400px] h-[400px] bg-bh/3 rounded-full blur-[100px]" />
-          <div className="absolute -bottom-10 -left-20 w-[300px] h-[300px] bg-bh/3 rounded-full blur-[80px]" />
-        </div>
+        <GradientMesh />
 
         {/* Nav bar */}
         <nav className="max-w-6xl mx-auto px-4 md:px-6 py-5 flex items-center justify-between">
@@ -195,7 +421,7 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
             </div>
             <span className="font-bold text-lg tracking-tight">{APP_NAME}</span>
           </div>
-          <Button variant="ghost" size="sm" className="text-sm text-muted-foreground hover:text-foreground" onClick={onGetStarted}>
+          <Button variant="ghost" size="sm" className="text-sm text-muted-foreground hover:text-foreground" onClick={handleGetStarted}>
             Sign In
           </Button>
         </nav>
@@ -220,23 +446,50 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
               Business Hub
             </h1>
             <p className="mt-5 text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-              Everything you need to build, manage, and grow your business — powered by AI.
-              From chatbots to content, workflows to research, all in one platform.
+              <TypingTagline phrases={TYPING_PHRASES} />
+            </p>
+            <p className="mt-3 text-base text-muted-foreground/80 max-w-xl mx-auto leading-relaxed">
+              From chatbots to content, workflows to research — everything you need in one platform.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Button
-                size="lg"
-                className="h-12 px-8 bh-gradient text-white font-semibold hover:shadow-lg hover:shadow-bh/20 transition-all active:scale-[0.98]"
-                onClick={onGetStarted}
-              >
+              <GlowButton onClick={handleGetStarted}>
                 Get Started Free
                 <ArrowRight className="w-4 h-4 ml-2" />
-              </Button>
+              </GlowButton>
               <span className="text-sm text-muted-foreground">No credit card required</span>
             </div>
           </motion.div>
         </div>
       </header>
+
+      {/* ========== Social Proof Section ========== */}
+      <section className="border-y bg-muted/20">
+        <FadeSection className="max-w-6xl mx-auto px-4 md:px-6 py-12 md:py-16">
+          <FadeItem className="text-center mb-8">
+            <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Trusted by teams worldwide</p>
+          </FadeItem>
+          <FadeItem className="mb-10">
+            <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6">
+              {COMPANIES.map((company) => (
+                <CompanyLogo key={company.name} name={company.name} shape={company.shape} />
+              ))}
+            </div>
+          </FadeItem>
+          <FadeItem>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto">
+              {SOCIAL_STATS.map((stat) => (
+                <div key={stat.label} className="flex flex-col items-center text-center">
+                  <stat.icon className="w-4.5 h-4.5 text-bh/60 mb-2" />
+                  <span className="text-xl md:text-2xl font-bold tracking-tight">
+                    <AnimatedCounter value={stat.value} />
+                  </span>
+                  <span className="text-xs text-muted-foreground mt-1">{stat.label}</span>
+                </div>
+              ))}
+            </div>
+          </FadeItem>
+        </FadeSection>
+      </section>
 
       {/* ========== Stats Bar ========== */}
       <section className="border-y bg-muted/30">
@@ -267,15 +520,30 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {FEATURES.map((feature) => (
             <FadeItem key={feature.title}>
-              <Card className="rounded-xl border bg-card shadow-sm hover:shadow-md transition-shadow h-full">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-bh/10 mb-4">
-                    <feature.icon className="w-5 h-5 text-bh" />
-                  </div>
-                  <h3 className="font-semibold mb-1.5">{feature.title}</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
-                </CardContent>
-              </Card>
+              <motion.div
+                whileHover={{ y: -4, transition: { duration: 0.2, ease: 'easeOut' } }}
+                className="h-full"
+              >
+                <Card className="rounded-xl border bg-card shadow-sm hover:shadow-lg hover:shadow-bh/[0.06] hover:border-bh/30 transition-all duration-200 h-full">
+                  <CardContent className="p-5">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-bh/10">
+                        <feature.icon className="w-5 h-5 text-bh" />
+                      </div>
+                      {feature.badge && (
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] font-medium px-2 py-0 h-5"
+                        >
+                          {feature.badge}
+                        </Badge>
+                      )}
+                    </div>
+                    <h3 className="font-semibold mb-1.5">{feature.title}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
+                  </CardContent>
+                </Card>
+              </motion.div>
             </FadeItem>
           ))}
         </div>
@@ -319,13 +587,19 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
             <FadeItem key={plan.name}>
               <Card
                 className={`
-                  rounded-xl bg-card h-full flex flex-col
-                  ${plan.popular ? 'border-bh ring-2 ring-bh/20 shadow-md relative' : 'border shadow-sm hover:shadow-md transition-shadow'}
+                  rounded-xl bg-card h-full flex flex-col transition-all duration-300
+                  ${
+                    plan.popular
+                      ? 'border-bh shadow-lg shadow-bh/10 relative pricing-glow'
+                      : 'border shadow-sm hover:shadow-md hover:border-border/80'
+                  }
                 `}
               >
                 {plan.popular && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <Badge className="bg-bh text-white border-0 text-xs font-medium">Popular</Badge>
+                    <Badge className="bh-gradient text-white border-0 text-xs font-semibold px-3 py-0.5 shadow-sm">
+                      Most Popular
+                    </Badge>
                   </div>
                 )}
                 <CardContent className="p-5 flex flex-col flex-1">
@@ -349,9 +623,9 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
                     variant={plan.popular ? 'default' : 'outline'}
                     className={`
                       w-full mt-auto
-                      ${plan.popular ? 'bh-gradient text-white hover:shadow-md hover:shadow-bh/20' : ''}
+                      ${plan.popular ? 'bh-gradient text-white hover:shadow-lg hover:shadow-bh/25' : ''}
                     `}
-                    onClick={onGetStarted}
+                    onClick={handleGetStarted}
                   >
                     {plan.cta}
                   </Button>
@@ -377,14 +651,10 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
           <p className="mt-3 text-muted-foreground max-w-xl mx-auto mb-8">
             Join thousands of businesses already using BusinessHub AI to work smarter and grow faster.
           </p>
-          <Button
-            size="lg"
-            className="h-12 px-8 bh-gradient text-white font-semibold hover:shadow-lg hover:shadow-bh/20 transition-all active:scale-[0.98]"
-            onClick={onGetStarted}
-          >
+          <GlowButton onClick={handleGetStarted}>
             Get Started Free
             <ArrowRight className="w-4 h-4 ml-2" />
-          </Button>
+          </GlowButton>
         </motion.section>
       </section>
 

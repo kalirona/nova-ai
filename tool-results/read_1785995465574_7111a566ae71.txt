@@ -1,0 +1,981 @@
+     1→'use client';
+     2→import { authHeaders } from '@/hooks/use-auth-headers';
+     3→import { formatRelativeTime, cn } from '@/lib/utils';
+     4→
+     5→import { useEffect, useState, useRef, useMemo, useCallback } from "react";
+     6→import { useAppStore } from '@/lib/store';
+     7→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+     8→import { Button } from '@/components/ui/button';
+     9→import { Badge } from '@/components/ui/badge';
+    10→import { motion, AnimatePresence } from 'framer-motion';
+    11→import {
+    12→  FolderKanban, MessageSquare, FileText, Image as ImageIcon, Zap, TrendingUp, TrendingDown,
+    13→  ArrowRight, Star, Clock, Activity, Sparkles, Rocket, BarChart3, Flame, Bot, Check,
+    14→  Inbox, UserCircle, Circle, BookOpen, CreditCard, Settings, X, Plus, LayoutGrid,
+    15→} from 'lucide-react';
+    16→import {
+    17→  AreaChart,
+    18→  Area,
+    19→  XAxis,
+    20→  YAxis,
+    21→  CartesianGrid,
+    22→  Tooltip,
+    23→  ResponsiveContainer,
+    24→} from 'recharts';
+    25→import type { DashboardStats, Activity as ActivityType } from '@/lib/types';
+    26→import { Tooltip as TooltipUI, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+    27→import { toast } from 'sonner';
+    28→
+    29→const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } };
+    30→const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 300, damping: 24 } } };
+    31→
+    32→function getGreeting(): string {
+    33→  const hour = new Date().getHours();
+    34→  if (hour < 12) return 'Good morning';
+    35→  if (hour < 17) return 'Good afternoon';
+    36→  return 'Good evening';
+    37→}
+    38→
+    39→function formatDate(): string {
+    40→  const now = new Date();
+    41→  return now.toLocaleDateString('en-US', {
+    42→    weekday: 'long',
+    43→    month: 'long',
+    44→    day: 'numeric',
+    45→  });
+    46→}
+    47→
+    48→
+    49→const DAILY_QUOTES = [
+    50→  'The best way to predict the future is to create it.',
+    51→  'Every great achievement starts with a single step.',
+    52→  'Innovation distinguishes between a leader and a follower.',
+    53→  'The only limit is your imagination.',
+    54→  'Stay hungry, stay foolish.',
+    55→  'Simplicity is the ultimate sophistication.',
+    56→  'Done is better than perfect.',
+    57→];
+    58→
+    59→function getDailyQuote(): string {
+    60→  const day = new Date().getDay();
+    61→  return DAILY_QUOTES[day];
+    62→}
+    63→
+    64→function getActivityIcon(type: string) {
+    65→  const icons: Record<string, React.ReactNode> = {
+    66→    chat: <MessageSquare className="w-3.5 h-3.5 text-violet-500" />,
+    67→    project: <FolderKanban className="w-3.5 h-3.5 text-emerald-500" />,
+    68→    document: <FileText className="w-3.5 h-3.5 text-amber-500" />,
+    69→    image: <ImageIcon className="w-3.5 h-3.5 text-rose-500" />,
+    70→    agent: <Bot className="w-3.5 h-3.5 text-cyan-500" />,
+    71→  };
+    72→  return icons[type] || <Activity className="w-3.5 h-3.5 text-bh" />;
+    73→}
+    74→
+    75→function getActivityColor(type: string): string {
+    76→  const colors: Record<string, string> = {
+    77→    chat: 'bg-violet-500',
+    78→    project: 'bg-emerald-500',
+    79→    document: 'bg-amber-500',
+    80→    image: 'bg-rose-500',
+    81→    agent: 'bg-cyan-500',
+    82→  };
+    83→  return colors[type] || 'bg-bh';
+    84→}
+    85→
+    86→function getActivityBgColor(type: string): string {
+    87→  const colors: Record<string, string> = {
+    88→    chat: 'bg-violet-500/10',
+    89→    project: 'bg-emerald-500/10',
+    90→    document: 'bg-amber-500/10',
+    91→    image: 'bg-rose-500/10',
+    92→    agent: 'bg-cyan-500/10',
+    93→  };
+    94→  return colors[type] || 'bg-bh/10';
+    95→}
+    96→
+    97→/* ---------- Shimmer Skeleton ---------- */
+    98→function ShimmerBlock({ className }: { className?: string }) {
+    99→  return (
+   100→    <div className={`relative overflow-hidden rounded-lg bg-muted ${className || ''}`}>
+   101→      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+   102→    </div>
+   103→  );
+   104→}
+   105→
+   106→/* ---------- Dashboard Skeleton ---------- */
+   107→function DashboardSkeleton() {
+   108→  return (
+   109→    <div className="max-w-6xl mx-auto space-y-6">
+   110→      <div className="rounded-2xl p-6 space-y-3">
+   111→        <ShimmerBlock className="h-8 w-48" />
+   112→        <ShimmerBlock className="h-4 w-64" />
+   113→        <ShimmerBlock className="h-3 w-80" />
+   114→      </div>
+   115→      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+   116→        {Array.from({ length: 6 }).map((_, i) => (
+   117→          <div key={i} className="rounded-xl border bg-card p-4 space-y-3">
+   118→            <ShimmerBlock className="h-8 w-8" />
+   119→            <ShimmerBlock className="h-4 w-24" />
+   120→          </div>
+   121→        ))}
+   122→      </div>
+   123→      <div className="rounded-xl border bg-card p-6 space-y-4">
+   124→        <ShimmerBlock className="h-4 w-40" />
+   125→        <ShimmerBlock className="h-48 w-full" />
+   126→      </div>
+   127→      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+   128→        {Array.from({ length: 4 }).map((_, i) => (
+   129→          <div key={i} className="rounded-xl border bg-card p-4 space-y-3">
+   130→            <div className="flex items-center justify-between">
+   131→              <ShimmerBlock className="h-8 w-8" />
+   132→              <ShimmerBlock className="h-6 w-16" />
+   133→            </div>
+   134→            <ShimmerBlock className="h-7 w-16" />
+   135→            <ShimmerBlock className="h-3 w-20" />
+   136→          </div>
+   137→        ))}
+   138→      </div>
+   139→      <div className="rounded-xl border bg-card p-4 space-y-3">
+   140→        <ShimmerBlock className="h-4 w-20" />
+   141→        <ShimmerBlock className="h-2 w-full" />
+   142→      </div>
+   143→    </div>
+   144→  );
+   145→}
+   146→
+   147→/* ---------- Animated Counter ---------- */
+   148→function AnimatedCounter({ target, loading }: { target: number; loading: boolean }) {
+   149→  const rafRef = useRef<number>(0);
+   150→  const [display, setDisplay] = useState(0);
+   151→
+   152→  useEffect(() => {
+   153→    if (loading || target === 0) {
+   154→      rafRef.current = requestAnimationFrame(() => setDisplay(0));
+   155→      return () => cancelAnimationFrame(rafRef.current);
+   156→    }
+   157→
+   158→    const duration = 1200;
+   159→    const start = performance.now();
+   160→    const to = target;
+   161→
+   162→    const step = (now: number) => {
+   163→      const elapsed = now - start;
+   164→      const progress = Math.min(elapsed / duration, 1);
+   165→      const eased = 1 - Math.pow(1 - progress, 3);
+   166→      setDisplay(Math.round(to * eased));
+   167→      if (progress < 1) {
+   168→        rafRef.current = requestAnimationFrame(step);
+   169→      }
+   170→    };
+   171→
+   172→    rafRef.current = requestAnimationFrame(step);
+   173→    return () => cancelAnimationFrame(rafRef.current);
+   174→  }, [target, loading]);
+   175→
+   176→  return <>{loading ? '—' : display}</>;
+   177→}
+   178→
+   179→/* ---------- Mini Sparkline SVG ---------- */
+   180→function MiniSparkline({ data }: { data: number[] }) {
+   181→  const w = 64;
+   182→  const h = 24;
+   183→  const max = Math.max(...data);
+   184→  const min = Math.min(...data);
+   185→  const range = max - min || 1;
+   186→  const points = data.map((v, i) => {
+   187→    const x = (i / (data.length - 1)) * w;
+   188→    const y = h - ((v - min) / range) * (h - 2) - 1;
+   189→    return { x, y };
+   190→  });
+   191→  const linePoints = points.map(p => `${p.x},${p.y}`).join(' ');
+   192→  const fillPoints = `${linePoints} ${w},${h} 0,${h}`;
+   193→
+   194→  return (
+   195→    <svg width={w} height={h} className="overflow-visible">
+   196→      <polygon points={fillPoints} className="fill-bh/10" />
+   197→      <polyline points={linePoints} className="stroke-bh" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+   198→    </svg>
+   199→  );
+   200→}
+   201→
+   202→/* ---------- Credit Ring ---------- */
+   203→function CreditRing({ used, total, pulse }: { used: number; total: number; pulse?: boolean }) {
+   204→  const remaining = Math.max(total - used, 0);
+   205→  const percent = Math.min((used / total) * 100, 100);
+   206→  const circumference = 2 * Math.PI * 40;
+   207→  const strokeDashoffset = circumference - (percent / 100) * circumference;
+   208→  return (
+   209→    <div className={cn("relative w-24 h-24 mx-auto", pulse && "animate-[credit-pulse_0.8s_ease-out]")}>
+   210→      <svg className="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
+   211→        <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" strokeWidth="6" className="text-muted/30" />
+   212→        <circle
+   213→          cx="50" cy="50" r="40" fill="none" stroke="url(#creditGrad)" strokeWidth="6"
+   214→          strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
+   215→          className="transition-all duration-1000 ease-out"
+   216→        />
+   217→        <defs>
+   218→          <linearGradient id="creditGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+   219→            <stop offset="0%" stopColor="hsl(var(--bh))" />
+   220→            <stop offset="100%" stopColor="#f59e0b" />
+   221→          </linearGradient>
+   222→        </defs>
+   223→      </svg>
+   224→      <div className="absolute inset-0 flex flex-col items-center justify-center">
+   225→        <span className="text-xl font-bold"><AnimatedCounter target={remaining} loading={false} /></span>
+   226→        <span className="text-[10px] text-muted-foreground">left</span>
+   227→      </div>
+   228→    </div>
+   229→  );
+   230→}
+   231→
+   232→/* ---------- Weekly Heatmap ---------- */
+   233→const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+   234→
+   235→function getHeatColor(value: number): string {
+   236→  if (value === 0) return 'bg-muted/40';
+   237→  if (value <= 2) return 'bg-bh/20';
+   238→  if (value <= 5) return 'bg-bh/40';
+   239→  if (value <= 8) return 'bg-bh/60';
+   240→  return 'bg-bh';
+   241→}
+   242→
+   243→function WeeklyHeatmap({ stats }: { stats: DashboardStats | null }) {
+   244→  const data = useMemo(() => {
+   245→    if (!stats) {
+   246→      return Array.from({ length: 28 }, () => Math.floor(Math.random() * 12));
+   247→    }
+   248→    const seed = (stats.totalChats + stats.totalDocuments + stats.totalImages) || 7;
+   249→    return Array.from({ length: 28 }, (_, i) => {
+   250→      const hash = Math.sin(seed * (i + 1) * 9301 + 49297) * 0.5 + 0.5;
+   251→      return Math.floor(hash * 12);
+   252→    });
+   253→  }, [stats]);
+   254→
+   255→  return (
+   256→    <div className="space-y-2">
+   257→      <div className="flex items-center justify-between">
+   258→        <p className="text-xs text-muted-foreground">Less</p>
+   259→        <div className="flex items-center gap-1">
+   260→          {DAYS.map((d) => (
+   261→            <span key={d} className="w-5 text-center text-[9px] text-muted-foreground">{d.charAt(0)}</span>
+   262→          ))}
+   263→        </div>
+   264→        <p className="text-xs text-muted-foreground">More</p>
+   265→      </div>
+   266→      {[0, 1, 2, 3].map((weekIdx) => (
+   267→        <div key={weekIdx} className="flex items-center gap-1">
+   268→          {DAYS.map((day, dayIdx) => {
+   269→            const value = data[weekIdx * 7 + dayIdx];
+   270→            return (
+   271→              <TooltipUI key={`${weekIdx}-${dayIdx}`}>
+   272→                <TooltipTrigger asChild>
+   273→                  <div
+   274→                    className={`w-5 h-5 rounded-sm cursor-default transition-colors ${getHeatColor(value)}`}
+   275→                  />
+   276→                </TooltipTrigger>
+   277→                <TooltipContent side="top" className="text-[10px]">
+   278→                  {day}: {value} actions
+   279→                </TooltipContent>
+   280→              </TooltipUI>
+   281→            );
+   282→          })}
+   283→        </div>
+   284→      ))}
+   285→    </div>
+   286→  );
+   287→}
+   288→
+   289→/* ---------- Chart Data ---------- */
+   290→const FALLBACK_WEEKLY_USAGE = [
+   291→  { day: 'Mon', credits: 12 },
+   292→  { day: 'Tue', credits: 18 },
+   293→  { day: 'Wed', credits: 9 },
+   294→  { day: 'Thu', credits: 24 },
+   295→  { day: 'Fri', credits: 31 },
+   296→  { day: 'Sat', credits: 14 },
+   297→  { day: 'Sun', credits: 8 },
+   298→];
+   299→
+   300→/* ---------- Get Started Checklist Item ---------- */
+   301→function ChecklistItem({ text, done, section, onNavigate }: { text: string; done: boolean; section: string; onNavigate: (s: string) => void }) {
+   302→  const [checked, setChecked] = useState(done);
+   303→
+   304→  const handleClick = () => {
+   305→    if (!checked) {
+   306→      setChecked(true);
+   307→    }
+   308→    onNavigate(section);
+   309→  };
+   310→
+   311→  return (
+   312→    <motion.div
+   313→      className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer group"
+   314→      onClick={handleClick}
+   315→      whileTap={{ scale: 0.98 }}
+   316→      role="button"
+   317→      tabIndex={0}
+   318→      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
+   319→    >
+   320→      <div className={`w-5 h-5 border-2 rounded-full shrink-0 flex items-center justify-center transition-all duration-300 ${checked ? 'border-bh bg-bh' : 'border-muted-foreground/30 group-hover:border-bh'}`}>
+   321→        <AnimatePresence>
+   322→          {checked && (
+   323→            <motion.svg
+   324→              width="12" height="12" viewBox="0 0 12 12" fill="none"
+   325→              initial={{ scale: 0, opacity: 0 }}
+   326→              animate={{ scale: 1, opacity: 1 }}
+   327→              exit={{ scale: 0, opacity: 0 }}
+   328→              transition={{ type: 'spring' as const, stiffness: 500, damping: 25 }}
+   329→            >
+   330→              <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+   331→            </motion.svg>
+   332→          )}
+   333→        </AnimatePresence>
+   334→      </div>
+   335→      <span className={`text-sm flex-1 transition-all duration-300 ${checked ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{text}</span>
+   336→      <ArrowRight className={`w-3.5 h-3.5 transition-opacity duration-200 ml-auto ${checked ? 'opacity-0' : 'opacity-0 group-hover:opacity-100'} text-muted-foreground`} />
+   337→    </motion.div>
+   338→  );
+   339→}
+   340→
+   341→/* ---------- Main Component ---------- */
+   342→export function DashboardView() {
+   343→  const { user, workspace, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
+   344→  const [stats, setStats] = useState<DashboardStats | null>(null);
+   345→  const [loading, setLoading] = useState(true);
+   346→  const [initialLoad, setInitialLoad] = useState(true);
+   347→  const [creditPulse, setCreditPulse] = useState(false);
+   348→  const [showUpgradeBanner, setShowUpgradeBanner] = useState(true);
+   349→  const prevCreditsRef = useRef<number | null>(null);
+   350→  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+   351→  const [recentConvs, setRecentConvs] = useState<Array<{
+   352→    id: string; visitorId: string; visitorName: string | null;
+   353→    status: string; messageCount: number;
+   354→    lastMessage: { role: string; content: string } | null;
+   355→    lastMessageAt: string;
+   356→    agent: { name: string };
+   357→  }>>([]);
+   358→
+   359→  const fetchDashboard = useCallback(() => {
+   360→    fetch('/api/dashboard', { headers: authHeaders() })
+   361→      .then((r) => r.json())
+   362→      .then((data) => {
+   363→        // Detect credit change for pulse animation
+   364→        if (prevCreditsRef.current !== null && data?.creditsUsed !== prevCreditsRef.current) {
+   365→          setCreditPulse(true);
+   366→          setTimeout(() => setCreditPulse(false), 800);
+   367→        }
+   368→        prevCreditsRef.current = data?.creditsUsed ?? null;
+   369→        setStats(data);
+   370→        setLoading(false);
+   371→      })
+   372→      .catch(() => setLoading(false));
+   373→    // Fetch recent widget conversations
+   374→    fetch('/api/conversations?limit=5', { headers: authHeaders() })
+   375→      .then((r) => r.ok ? r.json() : Promise.resolve(null))
+   376→      .then((data) => { if (data) setRecentConvs(data.conversations || []); })
+   377→      .catch(() => {});
+   378→  }, []);
+   379→
+   380→  useEffect(() => {
+   381→    fetchDashboard();
+   382→    // Periodic refresh every 30 seconds
+   383→    intervalRef.current = setInterval(fetchDashboard, 30000);
+   384→    return () => {
+   385→      if (intervalRef.current) clearInterval(intervalRef.current);
+   386→    };
+   387→  }, [fetchDashboard]);
+   388→
+   389→  // Track initial load for shimmer — show skeleton for 800ms
+   390→  useEffect(() => {
+   391→    const timer = setTimeout(() => setInitialLoad(false), 800);
+   392→    return () => clearTimeout(timer);
+   393→  }, []);
+   394→
+   395→  const weeklyUsage = useMemo(() => {
+   396→    if (!stats) return FALLBACK_WEEKLY_USAGE;
+   397→    const raw = (stats as unknown as Record<string, unknown>).weeklyUsage;
+   398→    if (Array.isArray(raw) && raw.length > 0) return raw;
+   399→    return FALLBACK_WEEKLY_USAGE;
+   400→  }, [stats]);
+   401→
+   402→  const statCards = [
+   403→    { label: 'Businesses', value: stats?.totalProjects ?? 0, icon: FolderKanban, gradient: 'from-emerald-500/20 to-emerald-600/5', iconColor: 'text-emerald-500', trend: '+12%', up: true, sparkline: [2, 4, 3, 6, 5, 8, 7], onClick: () => setCurrentSection('businesses') },
+   404→    { label: 'AI Assistant', value: stats?.totalChats ?? 0, icon: MessageSquare, gradient: 'from-violet-500/20 to-violet-600/5', iconColor: 'text-violet-500', trend: '+8%', up: true, sparkline: [5, 7, 6, 9, 8, 12, 10], onClick: () => setCurrentSection('assistant') },
+   405→    { label: 'Pages', value: stats?.totalDocuments ?? 0, icon: FileText, gradient: 'from-amber-500/20 to-amber-600/5', iconColor: 'text-amber-500', trend: '-2%', up: false, sparkline: [8, 6, 7, 5, 6, 4, 5], onClick: () => setCurrentSection('pages') },
+   406→    { label: 'Media', value: stats?.totalImages ?? 0, icon: ImageIcon, gradient: 'from-rose-500/20 to-rose-600/5', iconColor: 'text-rose-500', trend: '+24%', up: true, sparkline: [1, 3, 2, 5, 4, 7, 9], onClick: () => setCurrentSection('media') },
+   407→  ];
+   408→
+   409→  const creditsUsed = stats?.creditsUsed ?? 0;
+   410→  const creditsTotal = stats?.creditsRemaining ?? 100;
+   411→  const isUnlimited = creditsTotal < 0;
+   412→
+   413→  const quickActionCards = [
+   414→    { label: 'Nova Chat', icon: Sparkles, bg: 'bg-bh/15', iconColor: 'text-bh', onClick: () => setCurrentSection('conversations'), primary: true },
+   415→    { label: 'New Chat', icon: MessageSquare, bg: 'bg-bh/10', iconColor: 'text-bh', onClick: () => setCurrentSection('conversations') },
+   416→    { label: 'Create Page', icon: FileText, bg: 'bg-amber-500/10', iconColor: 'text-amber-500', onClick: () => setCurrentSection('pages') },
+   417→    { label: 'Build Chatbot', icon: Bot, bg: 'bg-cyan-500/10', iconColor: 'text-cyan-500', onClick: () => setCurrentSection('chatbots') },
+   418→    { label: 'Upload Knowledge', icon: BookOpen, bg: 'bg-emerald-500/10', iconColor: 'text-emerald-500', onClick: () => setCurrentSection('knowledge') },
+   419→    { label: 'View Billing', icon: CreditCard, bg: 'bg-violet-500/10', iconColor: 'text-violet-500', onClick: () => setCurrentSection('billing') },
+   420→    { label: 'AI Settings', icon: Settings, bg: 'bg-rose-500/10', iconColor: 'text-rose-500', onClick: () => setCurrentSection('settings') },
+   421→  ];
+   422→
+   423→  const hasActivities = (stats?.recentActivities?.length ?? 0) > 0;
+   424→  const hasProjects = (stats?.totalProjects ?? 0) > 0 || businesses.length > 0;
+   425→  const favoriteProjects = stats?.favoriteProjects || [];
+   426→
+   427→
+   428→  return (
+   429→    <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 relative">
+   430→      {/* Subtle gradient overlay at top for depth */}
+   431→      <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-bh/[0.04] via-bh/[0.02] to-transparent z-0" />
+   432→
+   433→      {initialLoad && loading ? (
+   434→        <DashboardSkeleton />
+   435→      ) : (
+   436→      <motion.div variants={container} initial="hidden" animate="show" className="max-w-6xl mx-auto space-y-6 relative z-10">
+   437→        {/* Premium Welcome Banner */}
+   438→        <motion.div variants={item}>
+   439→          <div className="bg-gradient-to-br from-bh/5 via-teal-500/5 to-emerald-500/5 border border-bh/10 rounded-2xl p-6 relative overflow-hidden">
+   440→            {/* Grid Pattern Overlay */}
+   441→            <div
+   442→              className="absolute inset-0 opacity-[0.03]"
+   443→              style={{
+   444→                backgroundImage: 'linear-gradient(oklch(0.696 0.17 162.48) 1px, transparent 1px), linear-gradient(90deg, oklch(0.696 0.17 162.48) 1px, transparent 1px)',
+   445→                backgroundSize: '32px 32px',
+   446→              }}
+   447→            />
+   448→            {/* Decorative Sparkle */}
+   449→            <Sparkles className="absolute top-4 right-4 w-10 h-10 text-bh opacity-20 animate-float" />
+   450→            <div className="relative">
+   451→              <div className="flex items-center gap-2 mb-1">
+   452→                <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
+   453→                  <span className="gradient-text">{user?.name?.split(' ')[0] || 'User'}</span>
+   454→                </h2>
+   455→                <Sparkles className="w-5 h-5 text-bh animate-pulse-glow" />
+   456→              </div>
+   457→              <p className="text-muted-foreground text-sm mt-0.5">
+   458→                {getGreeting()}! {formatDate()}
+   459→              </p>
+   460→              <p className="text-sm text-muted-foreground italic mt-2">
+   461→                &ldquo;{getDailyQuote()}&rdquo;
+   462→              </p>
+   463→            </div>
+   464→          </div>
+   465→        </motion.div>
+   466→
+   467→        {/* Upgrade Prompt Banner — free plan only */}
+   468→        {workspace?.plan === 'free' && showUpgradeBanner && (
+   469→          <motion.div variants={item}>
+   470→            <div className="bg-gradient-to-r from-bh/10 to-emerald-500/10 border border-bh/20 rounded-xl p-4 md:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+   471→              <div className="bg-bh/10 p-2.5 rounded-lg shrink-0">
+   472→                <Sparkles className="w-5 h-5 text-bh" />
+   473→              </div>
+   474→              <div className="flex-1 min-w-0">
+   475→                <h3 className="text-sm font-semibold">Unlock the full power of BusinessHub AI</h3>
+   476→                <p className="text-xs text-muted-foreground mt-0.5">Upgrade to Business plan for 25,000 AI credits, advanced analytics, and team collaboration.</p>
+   477→              </div>
+   478→              <div className="flex items-center gap-2 shrink-0">
+   479→                <Button size="sm" onClick={() => setCurrentSection('billing')}>
+   480→                  View Plans
+   481→                </Button>
+   482→                <Button variant="ghost" size="sm" onClick={() => setShowUpgradeBanner(false)}>
+   483→                  <X className="w-4 h-4" />
+   484→                </Button>
+   485→              </div>
+   486→            </div>
+   487→          </motion.div>
+   488→        )}
+   489→
+   490→        {/* Better empty state for no businesses */
+   491→        {!hasProjects && !loading && (
+   492→          <motion.div variants={item}>
+   493→            <div className="rounded-2xl border border-dashed border-bh/30 bg-gradient-to-br from-bh/[0.03] to-transparent p-8 text-center">
+   494→              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-bh/10 flex items-center justify-center">
+   495→                <Plus className="w-7 h-7 text-bh" />
+   496→              </div>
+   497→              <h3 className="text-lg font-semibold mb-1">Create your first business</h3>
+   498→              <p className="text-sm text-muted-foreground max-w-sm mx-auto mb-4">
+   499→                Get started by creating a business to organize your AI assistants, knowledge base, and chatbots.
+   500→              </p>
+   501→              <Button
+   502→                onClick={() => setCurrentSection('businesses')}
+   503→                className="bg-bh hover:bg-bh/90 text-white"
+   504→              >
+   505→                <LayoutGrid className="w-4 h-4 mr-2" />
+   506→                Create Business
+   507→              </Button>
+   508→            </div>
+   509→          </motion.div>
+   510→        )}
+   511→
+   512→        {/* Quick Actions Grid */}
+   513→        <motion.div variants={item}>
+   514→          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+   515→            {quickActionCards.map((action) => (
+   516→              <motion.div
+   517→                key={action.label}
+   518→                whileHover={{ y: -4, scale: 1.03 }}
+   519→                whileTap={{ scale: 0.97 }}
+   520→                transition={{ type: 'spring' as const, stiffness: 400, damping: 25 }}
+   521→              >
+   522→                <div
+   523→                  className={cn(
+   524→                    "rounded-xl border bg-card p-4 cursor-pointer group transition-all duration-200",
+   525→                    "hover:shadow-lg hover:shadow-bh/[0.08] hover:border-bh/40",
+   526→                    (action as { primary?: boolean }).primary && "bg-bh/5 border-bh/20 hover:bg-bh/10"
+   527→                  )}
+   528→                  onClick={action.onClick}
+   529→                  role="button"
+   530→                  tabIndex={0}
+   531→                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action.onClick(); } }}
+   532→                >
+   533→                  <div className={`${action.bg} p-2 rounded-lg w-fit mb-3 transition-transform duration-200 group-hover:scale-110`}>
+   534→                    <action.icon className={`w-4.5 h-4.5 ${action.iconColor}`} />
+   535→                  </div>
+   536→                  <p className="text-sm font-medium text-muted-foreground group-hover:text-foreground transition-colors">{action.label}</p>
+   537→                </div>
+   538→              </motion.div>
+   539→            ))}
+   540→          </div>
+   541→        </motion.div>
+   542→
+   543→        {/* Usage Chart with Recharts */}
+   544→        <motion.div variants={item}>
+   545→          <Card className="border-border/50 overflow-hidden">
+   546→            <div className="p-5 md:p-6">
+   547→              <div className="flex items-center justify-between mb-4">
+   548→                <div>
+   549→                  <p className="text-sm font-medium">Usage Overview</p>
+   550→                  <p className="text-xs text-muted-foreground">This Week</p>
+   551→                </div>
+   552→                <Badge variant="outline" className="text-[10px] font-normal">
+   553→                  <BarChart3 className="w-3 h-3 mr-1 text-bh" />
+   554→                  {loading ? '...' : `${creditsUsed} credits used`}
+   555→                </Badge>
+   556→              </div>
+   557→              <div className="h-48 md:h-56 w-full">
+   558→                <ResponsiveContainer width="100%" height="100%">
+   559→                  <AreaChart data={weeklyUsage} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+   560→                    <defs>
+   561→                      <linearGradient id="bhGradient" x1="0" y1="0" x2="0" y2="1">
+   562→                        <stop offset="0%" stopColor="hsl(var(--bh))" stopOpacity={0.3} />
+   563→                        <stop offset="100%" stopColor="hsl(var(--bh))" stopOpacity={0.02} />
+   564→                      </linearGradient>
+   565→                    </defs>
+   566→                    <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
+   567→                    <XAxis
+   568→                      dataKey="day"
+   569→                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+   570→                      tickLine={false}
+   571→                      axisLine={false}
+   572→                    />
+   573→                    <YAxis
+   574→                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+   575→                      tickLine={false}
+   576→                      axisLine={false}
+   577→                    />
+   578→                    <Tooltip
+   579→                      contentStyle={{
+   580→                        backgroundColor: 'hsl(var(--popover))',
+   581→                        borderColor: 'hsl(var(--border))',
+   582→                        borderRadius: '8px',
+   583→                        fontSize: '12px',
+   584→                      }}
+   585→                      labelStyle={{ fontWeight: 600 }}
+   586→                      formatter={(value: number) => [`${value} credits`, 'Usage']}
+   587→                    />
+   588→                    <Area
+   589→                      type="monotone"
+   590→                      dataKey="credits"
+   591→                      stroke="hsl(var(--bh))"
+   592→                      strokeWidth={2.5}
+   593→                      fill="url(#bhGradient)"
+   594→                      dot={{ r: 4, fill: 'hsl(var(--bh))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+   595→                      activeDot={{ r: 6, fill: 'hsl(var(--bh))', strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+   596→                    />
+   597→                  </AreaChart>
+   598→                </ResponsiveContainer>
+   599→              </div>
+   600→            </div>
+   601→          </Card>
+   602→        </motion.div>
+   603→
+   604→        {/* Stats Grid with Sparklines and Enhanced Trends */}
+   605→        <motion.div variants={item} className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+   606→          {statCards.map((stat) => (
+   607→            <motion.div
+   608→              key={stat.label}
+   609→              whileHover={{ scale: 1.03, y: -4 }}
+   610→              whileTap={{ scale: 0.97 }}
+   611→              transition={{ type: 'spring' as const, stiffness: 400, damping: 25 }}
+   612→            >
+   613→              <Card
+   614→                className={`border-border/50 cursor-pointer group overflow-hidden bg-gradient-to-br ${stat.gradient} hover:shadow-lg hover:shadow-bh/[0.06] transition-all duration-200`}
+   615→                onClick={stat.onClick}
+   616→                role="button"
+   617→                tabIndex={0}
+   618→                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stat.onClick(); } }}
+   619→              >
+   620→                <CardContent className="p-4">
+   621→                  <div className="flex items-center justify-between">
+   622→                    <div className="bg-background/80 backdrop-blur-sm p-2 rounded-lg">
+   623→                      <stat.icon className={`w-4 h-4 ${stat.iconColor}`} />
+   624→                    </div>
+   625→                    <MiniSparkline data={stat.sparkline} />
+   626→                  </div>
+   627→                  <div className="mt-3">
+   628→                    <p className="text-2xl font-bold tabular-nums">
+   629→                      <AnimatedCounter target={stat.value} loading={loading} />
+   630→                    </p>
+   631→                    <div className="flex items-center justify-between mt-0.5">
+   632→                      <p className="text-xs text-muted-foreground">{stat.label}</p>
+   633→                      <div className={`flex items-center gap-0.5 text-[11px] font-medium ${stat.up ? 'text-emerald-500' : 'text-rose-500'}`}>
+   634→                        {stat.up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+   635→                        {stat.trend}
+   636→                      </div>
+   637→                    </div>
+   638→                  </div>
+   639→                </CardContent>
+   640→              </Card>
+   641→            </motion.div>
+   642→          ))}
+   643→        </motion.div>
+   644→
+   645→        {/* Credits Progress Bar */}
+   646→        <motion.div variants={item}>
+   647→          <Card className="border-border/50">
+   648→            <CardContent className="p-4">
+   649→              <div className="flex items-center justify-between mb-2">
+   650→                <div className="flex items-center gap-2">
+   651→                  <Zap className="w-4 h-4 text-bh" />
+   652→                  <span className="text-sm font-medium">Credits</span>
+   653→                </div>
+   654→                {(() => {
+   655→                  const plan = workspace?.plan ?? 'free';
+   656→                  const planCredits: Record<string, number> = { free: 100, pro: 5000, business: 25000, enterprise: -1 };
+   657→                  const total = planCredits[plan] ?? 100;
+   658→                  if (total === -1) {
+   659→                    return <Badge variant="outline" className="text-[10px] font-normal border-bh/30 text-bh">Unlimited</Badge>;
+   660→                  }
+   661→                  const remaining = user?.credits ?? 0;
+   662→                  const used = Math.max(total - remaining, 0);
+   663→                  const remainingPercent = (remaining / total) * 100;
+   664→                  return (
+   665→                    <span className="text-xs text-muted-foreground tabular-nums">
+   666→                      {remaining.toLocaleString()} / {total.toLocaleString()} credits
+   667→                    </span>
+   668→                  );
+   669→                })()}
+   670→              </div>
+   671→              {(() => {
+   672→                const plan = workspace?.plan ?? 'free';
+   673→                const planCredits: Record<string, number> = { free: 100, pro: 5000, business: 25000, enterprise: -1 };
+   674→                const total = planCredits[plan] ?? 100;
+   675→                if (total === -1) return null;
+   676→                const remaining = user?.credits ?? 0;
+   677→                const used = Math.max(total - remaining, 0);
+   678→                const remainingPercent = (remaining / total) * 100;
+   679→                const barColor = remainingPercent > 50 ? 'bg-emerald-500' : remainingPercent > 20 ? 'bg-amber-500' : 'bg-rose-500';
+   680→                return (
+   681→                  <div className="space-y-2">
+   682→                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
+   683→                      <div
+   684→                        className={`h-full rounded-full transition-all duration-700 ${barColor}`}
+   685→                        style={{ width: `${Math.min(remainingPercent, 100)}%` }}
+   686→                      />
+   687→                    </div>
+   688→                    {remainingPercent < 20 && (
+   689→                      <button
+   690→                        onClick={() => setCurrentSection('billing')}
+   691→                        className="text-xs text-rose-500 hover:text-rose-600 transition-colors cursor-pointer"
+   692→                      >
+   693→                        Upgrade for more credits →
+   694→                      </button>
+   695→                    )}
+   696→                  </div>
+   697→                );
+   698→              })()}
+   699→            </CardContent>
+   700→          </Card>
+   701→        </motion.div>
+   702→
+   703→        {/* Credits + Upgrade CTA */}
+   704→        <motion.div variants={item}>
+   705→          <Card className="border-bh/20">
+   706→            <div className="p-5 flex flex-col sm:flex-row items-center gap-6">
+   707→              <div className="flex flex-col items-center gap-3">
+   708→                <CardTitle className="text-sm font-medium flex items-center gap-2 mb-0">
+   709→                  <Zap className="w-4 h-4 text-bh" /> Credits
+   710→                </CardTitle>
+   711→                <CreditRing used={loading ? 0 : isUnlimited ? 0 : creditsUsed} total={isUnlimited ? 1 : creditsTotal} pulse={creditPulse} />
+   712→                <p className="text-xs text-muted-foreground text-center">
+   713→                  {loading ? 'Loading...' : isUnlimited ? 'Unlimited credits' : `${creditsUsed} of ${creditsTotal} used this month`}
+   714→                </p>
+   715→              </div>
+   716→              <div className="flex-1" />
+   717→              <div className="flex flex-col items-end gap-2">
+   718→                <Badge className="bg-amber-500/10 text-amber-600 hover:bg-amber-500/15 border-0 text-[10px] font-medium">
+   719→                  50% off Pro — Limited Time
+   720→                </Badge>
+   721→                <ul className="space-y-1 text-xs text-muted-foreground">
+   722→                  <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Unlimited AI</li>
+   723→                  <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Priority support</li>
+   724→                  <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-500" /> Advanced analytics</li>
+   725→                </ul>
+   726→                <Button variant="outline" size="sm" onClick={() => setCurrentSection('billing')}>
+   727→                  <Sparkles className="w-3.5 h-3.5 mr-1.5 text-bh" />
+   728→                  Upgrade plan
+   729→                </Button>
+   730→              </div>
+   731→            </div>
+   732→          </Card>
+   733→        </motion.div>
+   734→
+   735→        {/* Favorite Projects */}
+   736→        {favoriteProjects.length > 0 && (
+   737→          <motion.div variants={item}>
+   738→            <Card className="border-border/50">
+   739→              <CardHeader className="pb-3">
+   740→                <div className="flex items-center justify-between">
+   741→                  <CardTitle className="text-sm font-medium flex items-center gap-2">
+   742→                    <Star className="w-4 h-4 text-amber-500" /> Favorite Projects
+   743→                  </CardTitle>
+   744→                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('businesses')}>
+   745→                    View all <ArrowRight className="w-3 h-3 ml-1" />
+   746→                  </Button>
+   747→                </div>
+   748→              </CardHeader>
+   749→              <CardContent>
+   750→                <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
+   751→                  {favoriteProjects.map((project) => (
+   752→                    <motion.div
+   753→                      key={project.id}
+   754→                      whileHover={{ scale: 1.03, y: -2 }}
+   755→                      className="shrink-0 cursor-pointer"
+   756→                      onClick={() => {
+   757→                        setSelectedBusinessId(project.id);
+   758→                        setCurrentSection('assistant');
+   759→                      }}
+   760→                    >
+   761→                      <Card className="w-48 border-border/50 hover:border-border transition-colors">
+   762→                        <CardContent className="p-3">
+   763→                          <div className="flex items-center gap-2 mb-2">
+   764→                            <div
+   765→                              className="w-8 h-8 rounded-lg flex items-center justify-center"
+   766→                              style={{ backgroundColor: (project.color || '#10b981') + '15' }}
+   767→                            >
+   768→                              <FolderKanban className="w-4 h-4" style={{ color: project.color || '#10b981' }} />
+   769→                            </div>
+   770→                            <div className="flex-1 min-w-0">
+   771→                              <h3 className="text-xs font-semibold truncate">{project.name}</h3>
+   772→                            </div>
+   773→                          </div>
+   774→                          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+   775→                            <span>{project._count?.chats ?? 0} chats</span>
+   776→                            <span>·</span>
+   777→                            <span>{formatRelativeTime(project.updatedAt)}</span>
+   778→                          </div>
+   779→                        </CardContent>
+   780→                      </Card>
+   781→                    </motion.div>
+   782→                  ))}
+   783→                </div>
+   784→              </CardContent>
+   785→            </Card>
+   786→          </motion.div>
+   787→        )}
+   788→
+   789→        {/* Recent Widget Conversations */}
+   790→        {recentConvs.length > 0 && (
+   791→          <motion.div variants={item}>
+   792→            <Card className="border-border/50">
+   793→              <CardHeader className="pb-3">
+   794→                <div className="flex items-center justify-between">
+   795→                  <CardTitle className="text-sm font-medium flex items-center gap-2">
+   796→                    <Inbox className="w-4 h-4 text-emerald-500" /> Recent Widget Conversations
+   797→                  </CardTitle>
+   798→                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('conversations')}>
+   799→                    View all <ArrowRight className="w-3 h-3 ml-1" />
+   800→                  </Button>
+   801→                </div>
+   802→              </CardHeader>
+   803→              <CardContent>
+   804→                <div className="divide-y">
+   805→                  {recentConvs.map((conv) => (
+   806→                    <button
+   807→                      key={conv.id}
+   808→                      className="w-full flex items-center gap-3 py-2.5 text-left hover:bg-muted/50 -mx-1 px-1 rounded-lg transition-colors"
+   809→                      onClick={() => setCurrentSection('conversations')}
+   810→                    >
+   811→                      <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
+   812→                        <UserCircle className="w-4 h-4 text-muted-foreground" />
+   813→                      </div>
+   814→                      <div className="flex-1 min-w-0">
+   815→                        <div className="flex items-center gap-2">
+   816→                          <p className="text-xs font-semibold truncate">
+   817→                            {conv.visitorName || `Visitor ${conv.visitorId.slice(-6)}`}
+   818→                          </p>
+   819→                          <Badge
+   820→                            className={cn(
+   821→                              'text-[9px] px-1.5 py-0 h-3.5 border-0',
+   822→                              conv.status === 'active'
+   823→                                ? 'bg-emerald-500/10 text-emerald-600'
+   824→                                : 'bg-muted text-muted-foreground'
+   825→                            )}
+   826→                          >
+   827→                            {conv.status === 'active' && <Circle className="w-2 h-2 mr-0.5 fill-current" />}
+   828→                            {conv.status}
+   829→                          </Badge>
+   830→                        </div>
+   831→                        {conv.lastMessage && (
+   832→                          <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+   833→                            {conv.lastMessage.role === 'user' ? '👤 ' : '🤖 '}
+   834→                            {conv.lastMessage.content}
+   835→                          </p>
+   836→                        )}
+   837→                      </div>
+   838→                      <div className="flex flex-col items-end gap-0.5 shrink-0">
+   839→                        <span className="text-[10px] text-muted-foreground">{formatRelativeTime(conv.lastMessageAt)}</span>
+   840→                        <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-3.5 border-0">
+   841→                          <Bot className="w-2.5 h-2.5 mr-0.5" />
+   842→                          {conv.agent.name}
+   843→                        </Badge>
+   844→                      </div>
+   845→                    </button>
+   846→                  ))}
+   847→                </div>
+   848→              </CardContent>
+   849→            </Card>
+   850→          </motion.div>
+   851→        )}
+   852→
+   853→        {/* Weekly Activity Heatmap - only when there are activities */}
+   854→        {hasActivities && (
+   855→          <motion.div variants={item}>
+   856→            <Card className="border-border/50">
+   857→              <CardHeader className="pb-3">
+   858→                <CardTitle className="text-sm font-medium flex items-center gap-2">
+   859→                  <Flame className="w-4 h-4 text-bh" /> Weekly Activity
+   860→                </CardTitle>
+   861→              </CardHeader>
+   862→              <CardContent>
+   863→                <WeeklyHeatmap stats={stats} />
+   864→              </CardContent>
+   865→            </Card>
+   866→          </motion.div>
+   867→        )}
+   868→
+   869→        {/* Get Started Checklist - when no activities */}
+   870→        {!hasActivities && !loading && (
+   871→          <motion.div variants={item}>
+   872→            <Card className="border-border/50">
+   873→              <CardHeader className="pb-3">
+   874→                <CardTitle className="text-sm font-medium flex items-center gap-2">
+   875→                  <Rocket className="w-4 h-4 text-bh" /> Get Started
+   876→                </CardTitle>
+   877→              </CardHeader>
+   878→              <CardContent>
+   879→                <div className="space-y-1">
+   880→                  <ChecklistItem
+   881→                    text="Start your first AI chat"
+   882→                    done={(stats?.totalChats ?? 0) > 0}
+   883→                    section="chat"
+   884→                    onNavigate={() => { setSelectedThreadId(null); setCurrentSection('assistant'); }}
+   885→                  />
+   886→                  <ChecklistItem
+   887→                    text="Create a project"
+   888→                    done={(stats?.totalProjects ?? 0) > 0}
+   889→                    section="businesses"
+   890→                    onNavigate={() => setCurrentSection('businesses')}
+   891→                  />
+   892→                  <ChecklistItem
+   893→                    text="Write a document"
+   894→                    done={(stats?.totalDocuments ?? 0) > 0}
+   895→                    section="documents"
+   896→                    onNavigate={() => setCurrentSection('pages')}
+   897→                  />
+   898→                  <ChecklistItem
+   899→                    text="Generate an image"
+   900→                    done={(stats?.totalImages ?? 0) > 0}
+   901→                    section="images"
+   902→                    onNavigate={() => setCurrentSection('media')}
+   903→                  />
+   904→                </div>
+   905→              </CardContent>
+   906→            </Card>
+   907→          </motion.div>
+   908→        )}
+   909→
+   910→        {/* Recent Activity Timeline */}
+   911→        <motion.div variants={item}>
+   912→          <Card className="border-border/50">
+   913→            <CardHeader className="pb-3">
+   914→              <div className="flex items-center justify-between">
+   915→                <CardTitle className="text-sm font-medium flex items-center gap-2">
+   916→                  <Clock className="w-4 h-4 text-muted-foreground" /> Recent Activity
+   917→                </CardTitle>
+   918→                {hasActivities && (
+   919→                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setCurrentSection('activity')}>
+   920→                    View all <ArrowRight className="w-3 h-3 ml-1" />
+   921→                  </Button>
+   922→                )}
+   923→              </div>
+   924→            </CardHeader>
+   925→            <CardContent>
+   926→              {loading ? (
+   927→                <div className="space-y-4 pl-6">
+   928→                  {[1, 2, 3, 4, 5].map((i) => (
+   929→                    <div key={i} className="relative animate-pulse">
+   930→                      <div className="absolute -left-6 top-1.5 w-2.5 h-2.5 rounded-full bg-muted border-2 border-background" />
+   931→                      <div className="space-y-1.5">
+   932→                        <div className="h-3.5 w-56 bg-muted rounded" />
+   933→                        <div className="h-2.5 w-20 bg-muted rounded" />
+   934→                      </div>
+   935→                    </div>
+   936→                  ))}
+   937→                </div>
+   938→              ) : stats?.recentActivities?.length ? (
+   939→                <div className="relative pl-6">
+   940→                  <div className="absolute left-[7px] top-2 bottom-2 w-px bg-border" />
+   941→                  <div className="space-y-0">
+   942→                    {stats.recentActivities.slice(0, 5).map((a: ActivityType, idx: number) => (
+   943→                      <div key={a.id} className={`relative py-3 ${idx < 4 ? 'border-b border-border/30' : ''}`}>
+   944→                        <div className={`absolute -left-6 top-4 w-2.5 h-2.5 rounded-full ${getActivityColor(a.type)} border-2 border-background z-10`} />
+   945→                        <div className="flex items-start gap-3">
+   946→                          <div className={`p-1.5 rounded-lg ${getActivityBgColor(a.type)} shrink-0 mt-0.5`}>
+   947→                            {getActivityIcon(a.type)}
+   948→                          </div>
+   949→                          <div className="flex-1 min-w-0">
+   950→                            <p className="text-sm truncate">{a.description}</p>
+   951→                            <p className="text-[11px] text-muted-foreground mt-0.5">{formatRelativeTime(a.createdAt)}</p>
+   952→                          </div>
+   953→                        </div>
+   954→                      </div>
+   955→                    ))}
+   956→                  </div>
+   957→                </div>
+   958→              ) : (
+   959→                <div className="text-center py-8">
+   960→                  <Sparkles className="w-8 h-8 text-bh/20 mx-auto mb-3" />
+   961→                  <p className="text-sm text-muted-foreground">No activity yet. Start by creating a chat!</p>
+   962→                  <Button
+   963→                    variant="outline"
+   964→                    size="sm"
+   965→                    className="mt-3 text-xs"
+   966→                    onClick={() => { setSelectedThreadId(null); setCurrentSection('assistant'); }}
+   967→                  >
+   968→                    <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
+   969→                    Start a Chat
+   970→                  </Button>
+   971→                </div>
+   972→              )}
+   973→            </CardContent>
+   974→          </Card>
+   975→        </motion.div>
+   976→      </motion.div>
+   977→      )}
+   978→    </div>
+   979→  );
+   980→}
+   981→

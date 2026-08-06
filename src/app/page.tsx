@@ -74,6 +74,14 @@ const OnboardingTour = dynamic(
   { ssr: false }
 );
 
+const ShortcutsDialog = dynamic(
+  () =>
+    import('@/components/layout/shortcuts-dialog')
+      .then(m => ({ default: m.ShortcutsDialog }))
+      .catch(() => ({ default: FallbackNull })),
+  { ssr: false }
+);
+
 
 
 // ---------------------------------------------------------------------------
@@ -231,10 +239,10 @@ export default function Home() {
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSection}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15 }}
+            initial={{ opacity: 0, y: 8, scale: 0.995 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.995 }}
+            transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
             className="flex-1 min-h-0 flex flex-col overflow-hidden"
           >
             {renderSection()}
@@ -248,6 +256,9 @@ export default function Home() {
 
       {/* Command palette - handles its own Cmd+K listener */}
       <CommandPalette />
+
+      {/* Global keyboard shortcuts dialog */}
+      <ShortcutsDialog />
 
       {/* Maintenance mode overlay */}
       {maintenanceMessage && view === 'app' && (

@@ -303,6 +303,17 @@
   to { transform: translateY(0); opacity: 1; }
 }
 
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes credit-pulse {
+  0% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); }
+  50% { transform: scale(1.08); filter: drop-shadow(0 0 12px oklch(0.696 0.17 162.48 / 40%)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); }
+}
+
 /* ---- Utility animations ---- */
 .animate-float { animation: float 3s ease-in-out infinite; }
 .animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
@@ -335,4 +346,92 @@ input:focus-visible, textarea:focus-visible {
 /* Smooth transitions for theme changes */
 body, .glass-card, .bh-gradient {
   transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+
+/* ---- Landing page: Gradient mesh animations ---- */
+@keyframes mesh-1 {
+  0%, 100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  25% { transform: translate(-45%, -55%) scale(1.05) rotate(2deg); }
+  50% { transform: translate(-55%, -45%) scale(0.95) rotate(-1deg); }
+  75% { transform: translate(-48%, -52%) scale(1.03) rotate(1deg); }
+}
+@keyframes mesh-2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(30px, -20px) scale(1.08); }
+  66% { transform: translate(-20px, 15px) scale(0.95); }
+}
+@keyframes mesh-3 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(-25px, 20px) scale(1.06); }
+  66% { transform: translate(15px, -15px) scale(0.97); }
+}
+@keyframes mesh-4 {
+  0%, 100% { transform: translate(0, 0) scale(1) rotate(0deg); }
+  50% { transform: translate(20px, -25px) scale(1.1) rotate(5deg); }
+}
+
+.animate-mesh-1 { animation: mesh-1 12s ease-in-out infinite; }
+.animate-mesh-2 { animation: mesh-2 10s ease-in-out infinite; }
+.animate-mesh-3 { animation: mesh-3 14s ease-in-out infinite; }
+.animate-mesh-4 { animation: mesh-4 11s ease-in-out infinite; }
+
+/* ---- Landing page: CTA glow pulse ---- */
+@keyframes cta-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 oklch(0.696 0.17 162.48 / 0); }
+  50% { box-shadow: 0 0 20px 4px oklch(0.696 0.17 162.48 / 0.15); }
+}
+
+/* ---- Landing page: Typing cursor blink ---- */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* ---- Landing page: Pricing glow ---- */
+.pricing-glow {
+  animation: pricing-border-glow 3s ease-in-out infinite;
+}
+@keyframes pricing-border-glow {
+  0%, 100% { box-shadow: 0 0 0 0 oklch(0.696 0.17 162.48 / 0), 0 4px 20px oklch(0.696 0.17 162.48 / 0.06); }
+  50% { box-shadow: 0 0 20px 2px oklch(0.696 0.17 162.48 / 0.12), 0 4px 30px oklch(0.696 0.17 162.48 / 0.10); }
+}
+
+/* ---- Respect prefers-reduced-motion ---- */
+@keyframes badge-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+.badge-pulse {
+  animation: badge-pulse 2s ease-in-out infinite;
+}
+
+/* ---- Card micro-interactions ---- */
+.card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 10px -6px rgba(0, 0, 0, 0.1);
+}
+
+/* ---- Button press effect ---- */
+.btn-press:active {
+  transform: scale(0.97);
+}
+
+/* ---- Smooth focus ring ---- */
+.focus-ring:focus-visible {
+  outline: 2px solid oklch(0.696 0.17 162.48 / 0.5);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ---- Respect prefers-reduced-motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

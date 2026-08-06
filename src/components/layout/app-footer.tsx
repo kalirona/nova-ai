@@ -32,7 +32,7 @@ import type { Section } from '@/lib/types';
 // ---------------------------------------------------------------------------
 const SECTION_META: Record<string, { label: string; icon: LucideIcon }> = {
   dashboard:       { label: 'Dashboard',       icon: LayoutDashboard },
-  conversations:   { label: 'Conversations',   icon: Inbox },
+  conversations:   { label: 'Nova Chat',      icon: Inbox },
   assistant:       { label: 'AI Employee',     icon: Bot },
   businesses:      { label: 'Businesses',      icon: Building2 },
   pages:           { label: 'Websites',        icon: Globe },
