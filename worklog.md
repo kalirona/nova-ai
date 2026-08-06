@@ -3243,3 +3243,139 @@ Stage Summary:
 - Deep audit of 10 files: 0 real bugs found
 - Project at: 0 TS errors, 0 ESLint errors, 0 runtime errors
 - Dev server: compiles and serves correctly (33KB HTML response, all APIs 200)
+
+---
+Task ID: sidebar-spacing
+Agent: Main Agent
+Task: Optimize sidebar spacing and visual layout in app-sidebar.tsx
+
+Work Log:
+- Read existing app-sidebar.tsx (357 lines) to understand current spacing classes
+- Applied all requested spacing-only changes with no functional/logic modifications
+- Ran bun run lint: passed with zero errors
+
+Changes Made (spacing/sizing only):
+- Nav item padding: py-2 → py-2.5, gap-3 → gap-3.5
+- Group item spacing: space-y-0.5 → space-y-1 (4 instances)
+- Group divider (collapsed): my-2 → my-3
+- Group divider (expanded): my-2 → my-3
+- Bottom sections border-t: my-3 → my-4
+- Admin section border-t: my-3 → my-4
+- ScrollArea padding: px-2 py-2 → px-2.5 py-3
+- Credit bar padding: pb-2 → pb-3
+- Sidebar width: w-60 → w-64 (240px → 256px)
+- Bottom area padding: pb-3 → pb-4
+
+---
+Task ID: ai-provider-api
+Agent: Code Agent
+Task: Create two API routes for AI Provider Configuration
+Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+## Summary
+Created full CRUD and connection-testing API routes for AI provider management.
+
+## Changes Made
+
+### 1. Prisma Schema (`prisma/schema.prisma`)
+- Added `AiProvider` model with fields: id, workspaceId, name, provider, apiKey, baseUrl, selectedModel, isActive, models (JSON string), createdAt, updatedAt
+- Added `aiProviders` relation to `Workspace` model
+- Used `selectedModel` instead of `model` (reserved keyword in Prisma)
+- Added `@@index([workspaceId])` for query performance
+
+### 2. CRUD Route (`src/app/api/settings/ai-providers/route.ts`)
+- **GET**: Lists all providers for the authenticated user's workspace, ordered by createdAt desc. API keys are masked (prefix + ... + last 4 chars).
+- **POST**: Creates a new provider. Requires name, provider, apiKey. Optional baseUrl.
+- **PUT**: Updates a provider. If apiKey is empty string, keeps existing. If isActive is true, deactivates all other providers first (ensures only one active).
+- **DELETE**: Deletes a provider. Verifies workspace ownership before deletion.
+- All endpoints use `validateSession` for auth, scope queries to `session.workspaceId`.
+
+### 3. Test Route (`src/app/api/settings/ai-providers/test/route.ts`)
+- **POST**: Tests connection and fetches available models from external AI provider APIs.
+- Supports 6 provider types with 10-second AbortController timeout:
+  - **OpenAI**: GET `/models`, filters out embedding/dall-e/tts/whisper/realtime models
+  - **Anthropic**: Tests via minimal POST to `/messages` (max_tokens:1), returns hardcoded Claude model list
+  - **Google/Gemini**: GET `/models?key=...`, filters to `generateContent` capable models, strips `models/` prefix
+  - **Ollama**: GET `/api/tags`, parses `response.models[].name`
+  - **OpenRouter**: GET `/models` with Bearer auth
+  - **Custom**: Treated as OpenAI-compatible
+- Returns `{ success, models, latency }` on success or `{ success: false, error }` on failure.
+
+## Files Created/Modified
+- `prisma/schema.prisma` — Added AiProvider model + Workspace relation
+- `src/app/api/settings/ai-providers/route.ts` — New file (CRUD)
+- `src/app/api/settings/ai-providers/test/route.ts` — New file (connection test)
+
+## Verification
+- `bun run db:push` — Schema synced successfully
+- `bun run lint` — No errors or warnings
+
+## Task ID: fix-settings-parse
+
+**Problem:** TypeScript parse error `TS1005: \x27}\x27 expected` at line 939 in `src/components/settings/settings-view.tsx`.
+
+**Root cause:** JSX comment on line 918 was missing the closing `}` brace. The comment `{/* Tab content */` opened a JSX expression with `{` and closed the C-style comment with `*/`, but never closed the JSX expression. This caused the parser to treat all subsequent JSX as a JavaScript expression, resulting in the `}` error when it hit the final `</div>`.
+
+**Fix:** Added the missing closing `}` to the JSX comment: `{/* Tab content */}` → `{/* Tab content */}`.
+
+**Verification:** `npx tsc --noEmit` and `bun run lint` both pass with zero errors.
+
+---
+Task ID: layout-ux-ai-providers
+Agent: Main Agent
+Task: Optimize layout UX/UI spacing, redesign Settings with sub-tabs, build AI Provider Configuration
+
+Work Log:
+- Read and analyzed current page.tsx layout, app-sidebar.tsx, app-header.tsx, app-footer.tsx, settings-view.tsx (877 lines)
+- Identified spacing issues: cramped nav items (py-2), tight group dividers (my-2), narrow sidebar (w-60)
+- Identified Settings page had no sub-navigation - just a flat card list
+- Delegated sidebar spacing optimization to sub-agent (sidebar-spacing)
+  - Nav items: py-2 → py-2.5, gap-3 → gap-3.5
+  - Group spacing: space-y-0.5 → space-y-1
+  - Dividers: my-2 → my-3
+  - ScrollArea: px-2 py-2 → px-2.5 py-3
+  - Sidebar width: w-60 → w-64
+  - Bottom padding: pb-3 → pb-4
+- Delegated AI Provider API routes to sub-agent (ai-provider-api)
+  - Added AiProvider Prisma model with workspace relation
+  - Created /api/settings/ai-providers (GET/POST/PUT/DELETE)
+  - Created /api/settings/ai-providers/test (POST - tests connection and fetches models)
+  - Supports 6 providers: OpenAI, Anthropic, Google, Ollama, OpenRouter, Custom
+  - Real model fetching from provider APIs
+  - API key masking in responses
+  - Single active provider enforcement
+  - 10-second timeout on external API calls
+- Completely rewrote settings-view.tsx (877 → 941 lines) with:
+  - 6 sub-tabs: Profile, AI Providers, Appearance, Notifications, Team, Security
+  - Professional tab navigation with icons, active state indicator, border-bottom style
+  - AI Provider Configuration tab:
+    - Active provider indicator card with green accent
+    - Provider list with provider-specific colored icons
+    - Add Provider form with 4-step flow:
+      1. Provider Details (name + type selector with color dots)
+      2. Credentials (API key with show/hide toggle + base URL)
+      3. Test Connection (with success/error states, latency display)
+      4. Select Model (dropdown populated from real API fetch)
+    - Empty state with CTA when no providers configured
+    - Set Active / Delete actions per provider
+  - Profile tab: avatar, display name, email, language, auto-save toggle, workspace info, connected accounts
+  - Appearance tab: visual theme picker (light/dark/system cards), keyboard shortcuts
+  - Notifications tab: 4 toggle switches with descriptions
+  - Team tab: invite form, member list with remove, pending invitations with revoke
+  - Security tab: danger zone with export, reset, delete account
+  - AnimatePresence tab transitions
+  - ScrollArea for content overflow
+- Fixed JSX comment syntax error: `{/* Tab content */` → `{/* Tab content */}`
+- Reset demo user password (owner@demo.ai / demo1234)
+- Verified: TSC passes clean, ESLint passes clean, Prisma db:push successful
+- Verified: GET /api/settings/ai-providers returns 200 with {providers:[]}
+- Verified: All 16 sidebar sections navigate without console errors (prior QA pass)
+
+Stage Summary:
+- Sidebar spacing improved throughout (wider, more breathing room)
+- Settings page completely redesigned with 6-tab sub-navigation
+- AI Provider Configuration fully built with real API model fetching
+- 2 new API routes: /api/settings/ai-providers (CRUD) and /api/settings/ai-providers/test
+- 1 new Prisma model: AiProvider
+- All code compiles and lints cleanly
+- Browser tool connectivity issue (env limitation) - API verified via curl

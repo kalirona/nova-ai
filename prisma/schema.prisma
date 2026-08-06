@@ -50,6 +50,7 @@ model Workspace {
   workflows     Workflow[]
   subscription  Subscription?
   payments      Payment[]
+  aiProviders   AiProvider[]
 }
 
 model WorkspaceMember {
@@ -403,6 +404,22 @@ model WidgetConversation {
   @@index([agentId])
   @@index([visitorId])
   @@index([lastMessageAt])
+}
+
+model AiProvider {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  name         String
+  provider     String
+  apiKey       String
+  baseUrl      String   @default("")
+  selectedModel String  @default("")
+  isActive     Boolean  @default(false)
+  models       String   @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId])
 }
 
 model WidgetMessage {

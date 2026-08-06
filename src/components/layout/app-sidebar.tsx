@@ -122,7 +122,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
     const btn = (
       <button
         onClick={() => setCurrentSection(section.id as Section)}
-        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 group relative overflow-hidden
+        className={`w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 group relative overflow-hidden
           ${isActive
             ? 'text-bh font-semibold'
             : 'text-muted-foreground hover:text-foreground'
@@ -200,10 +200,10 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
 
   const renderSectionDivider = (label?: string) => {
     if (collapsed) {
-      return <div className="w-1 h-1 bg-border rounded-full mx-auto my-2" />;
+      return <div className="w-1 h-1 bg-border rounded-full mx-auto my-3" />;
     }
     return (
-      <div className="flex items-center gap-2 my-2 px-2">
+      <div className="flex items-center gap-2 my-3 px-2">
         <div className="flex-1 h-px bg-border/50" />
         <span className="text-[9px] text-muted-foreground/50 uppercase tracking-widest select-none">{label}</span>
         <div className="flex-1 h-px bg-border/50" />
@@ -212,7 +212,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   };
 
   return (
-    <div className={`h-screen flex flex-col bg-sidebar border-r border-sidebar-border transition-all duration-300 ${collapsed ? 'w-16' : 'w-60'}`}>
+    <div className={`h-screen flex flex-col bg-sidebar border-r border-sidebar-border transition-all duration-300 ${collapsed ? 'w-16' : 'w-64'}`}>
       {/* Header */}
       <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} h-14 px-3 shrink-0`}>
         {!collapsed ? (
@@ -238,7 +238,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       </div>
 
       {/* Credits pill + progress bar */}
-      <div className={`shrink-0 ${collapsed ? 'px-2 pb-2' : 'px-3 pb-2'}`}>
+      <div className={`shrink-0 ${collapsed ? 'px-2 pb-3' : 'px-3 pb-3'}`}>
         <motion.div
           className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors duration-300 ${
             credits < 20
@@ -272,8 +272,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
 
       {/* Nav sections with group dividers */}
       <nav aria-label="Main navigation" className="flex-1 min-h-0">
-      <ScrollArea className="h-full px-2 py-2">
-        <div className="space-y-0.5">
+      <ScrollArea className="h-full px-2.5 py-3">
+        <div className="space-y-1">
           {SECTION_GROUPS.map((group, groupIdx) => (
             <div key={group.label || `group-${groupIdx}`}>
               {group.items.map((id) => {
@@ -288,15 +288,15 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
 
         {/* More Tools */}
         {renderSectionDivider('TOOLS')}
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           {MORE_TOOLS.map((section) => (
             <NavItem key={section.id} section={section} />
           ))}
         </div>
 
-        <div className="border-t border-border/50 my-3" />
+        <div className="border-t border-border/50 my-4" />
 
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           {BOTTOM_SECTIONS.filter((section) => {
             if (section.id === 'billing') return canBilling;
             return true;
@@ -308,8 +308,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         {/* Admin-only section */}
         {isPlatformAdmin && (
           <>
-            <div className="border-t border-amber-500/20 my-3" />
-            <div className="space-y-0.5">
+            <div className="border-t border-amber-500/20 my-4" />
+            <div className="space-y-1">
               {ADMIN_SECTIONS.map((section) => (
                 <NavItem key={section.id} section={section} isBottom />
               ))}
@@ -320,7 +320,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       </nav>
 
       {/* Bottom area */}
-      <div className="border-t border-border/50 px-2 pb-3 shrink-0">
+      <div className="border-t border-border/50 px-2 pb-4 shrink-0">
         <div className={`flex items-center gap-2 pt-2 ${collapsed ? 'justify-center' : 'px-1'}`}>
           {!collapsed && (
             <div className="flex-1 min-w-0 flex items-center gap-2">
