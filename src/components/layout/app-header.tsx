@@ -28,6 +28,7 @@ import {
   LayoutDashboard, Bot, Building2, Globe, BookOpen, Image as ImageIcon,
   Database, MessageSquareCode, CreditCard, HelpCircle, Activity,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 import type { Section } from '@/lib/types';
 
@@ -88,6 +89,7 @@ export function AppHeader() {
     setUser(null);
     setWorkspace(null);
     setView('auth');
+    toast.success('Signed out');
   };
 
   return (
@@ -189,13 +191,6 @@ export function AppHeader() {
             >
               <User className="w-3.5 h-3.5 mr-2" />
               Profile & Settings
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-xs cursor-pointer"
-              onClick={() => setCurrentSection('settings')}
-            >
-              <Settings className="w-3.5 h-3.5 mr-2" />
-              Manage Account
             </DropdownMenuItem>
             <DropdownMenuItem
               className="text-xs cursor-pointer"

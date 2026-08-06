@@ -158,13 +158,18 @@ export function ApiKeysView() {
   };
 
   const deleteKey = async (id: string) => {
-    await fetch('/api/api-keys', {
-      method: 'DELETE',
-      headers: authHeaders(),
-      body: JSON.stringify({ id }),
-    });
-    load();
-    toast.success('Key deleted');
+    try {
+      const res = await fetch('/api/api-keys', {
+        method: 'DELETE',
+        headers: authHeaders(),
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) { toast.error('Failed to delete key'); return; }
+      await load();
+      toast.success('Key deleted');
+    } catch {
+      toast.error('Network error');
+    }
   };
 
   const copyKey = (key: string, id: string) => {

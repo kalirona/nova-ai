@@ -140,7 +140,7 @@ export function CommandPalette() {
       },
       {
         id: 'new-project',
-        label: 'New Business',
+        label: 'Go to Businesses',
         icon: Plus,
         action: () => {
           setCurrentSection('businesses');
@@ -148,7 +148,7 @@ export function CommandPalette() {
       },
       {
         id: 'new-document',
-        label: 'New Page',
+        label: 'Go to Pages',
         icon: FilePlus,
         action: () => {
           setSelectedPageId(null);
@@ -157,7 +157,7 @@ export function CommandPalette() {
       },
       {
         id: 'generate-image',
-        label: 'Generate Media',
+        label: 'Go to Media Library',
         icon: Sparkles,
         action: () => {
           setCurrentSection('media');

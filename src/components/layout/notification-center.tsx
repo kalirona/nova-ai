@@ -477,7 +477,7 @@ export function NotificationCenter() {
 
         {/* ── Footer ──────────────────────────────────────────────────── */}
         <div className="px-4 py-2.5 border-t border-border">
-          <button className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 cursor-pointer">
+          <button className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 cursor-pointer" onClick={() => { setOpen(false); setCurrentSection('activity'); }}>
             View all notifications <ExternalLink className="w-3 h-3" />
           </button>
         </div>

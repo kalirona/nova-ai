@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: false,
   allowedDevOrigins: [
     'preview-chat-a8f062cc-dd5c-45a3-958a-290964789a0b.space-z.ai',
+    '21.0.11.47',
   ],
   async headers() {
     // Strict security for everything except widget embed endpoint

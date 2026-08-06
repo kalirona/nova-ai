@@ -20,7 +20,6 @@ import {
   Plus,
   FileText,
   Trash2,
-  Download,
   Sparkles,
   Loader2,
   MoreHorizontal,
@@ -527,8 +526,8 @@ export function PagesView() {
           {/* Formatting toolbar (when editing) */}
           {editing && !previewMode && (
             <div className="px-4 pb-2 flex items-center gap-0.5 flex-wrap">
-              <ToolbarButton icon={Undo} label="Undo" onClick={() => {}} />
-              <ToolbarButton icon={Redo} label="Redo" onClick={() => {}} />
+              <ToolbarButton icon={Undo} label="Undo" onClick={() => { document.execCommand('undo'); }} />
+              <ToolbarButton icon={Redo} label="Redo" onClick={() => { document.execCommand('redo'); }} />
               <ToolbarDivider />
 
               <DropdownMenu>
@@ -567,9 +566,9 @@ export function PagesView() {
               <ToolbarButton icon={Minus} label="Horizontal Rule" onClick={() => insertMarkdown('\n---\n', '')} />
               <ToolbarDivider />
 
-              <ToolbarButton icon={AlignLeft} label="Align Left" />
-              <ToolbarButton icon={AlignCenter} label="Align Center" />
-              <ToolbarButton icon={AlignRight} label="Align Right" />
+              <ToolbarButton icon={AlignLeft} label="Align Left" onClick={() => insertMarkdown('<div style="text-align:left">', '</div>')} />
+              <ToolbarButton icon={AlignCenter} label="Align Center" onClick={() => insertMarkdown('<div style="text-align:center">', '</div>')} />
+              <ToolbarButton icon={AlignRight} label="Align Right" onClick={() => insertMarkdown('<div style="text-align:right">', '</div>')} />
             </div>
           )}
         </div>
@@ -594,6 +593,10 @@ export function PagesView() {
                           ? 'font-medium pl-4'
                           : 'pl-8 text-muted-foreground'
                     }`}
+                    onClick={() => {
+                      const el = document.getElementById(heading.id);
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
                   >
                     <span className="text-muted-foreground mr-1.5">{i + 1}.</span>
                     {heading.text}

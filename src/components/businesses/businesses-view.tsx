@@ -107,9 +107,14 @@ export function BusinessesView() {
   };
 
   const deleteProject = async (id: string) => {
-    await fetch(`/api/businesses/${id}`, { method: 'DELETE', headers: authHeaders() });
-    loadProjects();
-    toast.success('Project deleted');
+    try {
+      const res = await fetch(`/api/businesses/${id}`, { method: 'DELETE', headers: authHeaders() });
+      if (!res.ok) { toast.error('Failed to delete project'); return; }
+      loadProjects();
+      toast.success('Project deleted');
+    } catch {
+      toast.error('Network error. Could not delete project.');
+    }
   };
 
   const toggleFavorite = async (p: Project) => {
@@ -148,7 +153,10 @@ export function BusinessesView() {
     return list;
   }, [businesses, search, filterColor, sortBy, activeTab]);
 
-  const archiveProject = (project: Project) => {
+  const archiveProject = async (project: Project) => {
+    try {
+      await fetch(`/api/businesses/${project.id}`, { method: 'DELETE', headers: authHeaders() });
+    } catch { /* already deleted locally */ }
     setBusinesses(businesses.filter((p) => p.id !== project.id));
     toast.success('Project archived');
   };

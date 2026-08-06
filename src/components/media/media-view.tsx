@@ -15,7 +15,7 @@ import { Separator } from '@/components/ui/separator';
 import {
   Image as ImageIcon, Sparkles, Loader2, Download, Trash2,
   Info, X, Wand2, Calendar, Ruler, Palette, Cpu, Layers,
-  ChevronRight, ZoomIn, Grid3X3, Heart, Check, Mountain, Building2, Flower2,
+  ChevronRight, ZoomIn, Grid3X3, Heart, Mountain, Building2, Flower2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -285,18 +285,6 @@ export function MediaView() {
   const [batchCount, setBatchCount] = useState(0);
   const [promptHistory, setPromptHistory] = useState<string[]>([]);
   const [favoriteImages, setFavoriteImages] = useState<Set<string>>(new Set());
-  const [imageWidth, setImageWidth] = useState(1024);
-  const [imageHeight, setImageHeight] = useState(1024);
-
-  const IMAGE_PRESETS = [
-    { label: '512×512', width: 512, height: 512 },
-    { label: '768×768', width: 768, height: 768 },
-    { label: '1024×1024', width: 1024, height: 1024 },
-    { label: '1024×1792', width: 1024, height: 1792 },
-    { label: '1792×1024', width: 1792, height: 1024 },
-  ];
-
-  const isPresetActive = (preset: typeof IMAGE_PRESETS[number]) => imageWidth === preset.width && imageHeight === preset.height;
 
   const currentRatio = ASPECT_RATIOS.find((r) => r.id === aspectRatio) || ASPECT_RATIOS[0];
 
@@ -444,27 +432,6 @@ export function MediaView() {
                         <div className="w-1.5 h-1.5 rounded-full bg-current" />
                       </motion.div>
                     )}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Image Size Presets */}
-            <div className="space-y-2">
-              <Label className="text-xs">Size Presets</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {IMAGE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    onClick={() => { setImageWidth(preset.width); setImageHeight(preset.height); }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-all flex items-center gap-1 ${
-                      isPresetActive(preset)
-                        ? 'bg-bh/10 border-bh/30 text-bh'
-                        : 'border-border/50 text-muted-foreground hover:border-border hover:text-foreground'
-                    }`}
-                  >
-                    {preset.label}
-                    {isPresetActive(preset) && <Check className="w-3 h-3" />}
                   </button>
                 ))}
               </div>

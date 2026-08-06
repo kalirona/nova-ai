@@ -1,0 +1,631 @@
+     1→'use client';
+     2→
+     3→import { formatRelativeTime } from '@/lib/utils';
+     4→import { useEffect, useState, useMemo } from 'react';
+     5→import { useAppStore } from '@/lib/store';
+     6→import { authHeaders } from '@/hooks/use-auth-headers';
+     7→import type { Project } from '@/lib/types';
+     8→import { BUSINESS_COLORS } from '@/lib/types';
+     9→import { Button } from '@/components/ui/button';
+    10→import { Input } from '@/components/ui/input';
+    11→import { Textarea } from '@/components/ui/textarea';
+    12→import { Card, CardContent } from '@/components/ui/card';
+    13→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+    14→import { Label } from '@/components/ui/label';
+    15→import { Badge } from '@/components/ui/badge';
+    16→import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+    17→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    18→import { motion, AnimatePresence } from 'framer-motion';
+    19→import { toast } from 'sonner';
+    20→import {
+    21→  Plus, FolderKanban, MessageSquare, FileText, Image as ImageIcon, Star,
+    22→  MoreHorizontal, Trash2, Search, LayoutGrid, List, Folder,
+    23→  Code, Megaphone, FlaskConical, Clock, ArrowUpDown, Sparkles,
+    24→  ChevronRight, Archive, MapPin, BookOpen,
+    25→} from 'lucide-react';
+    26→import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+    27→import {
+    28→  AlertDialog,
+    29→  AlertDialogAction,
+    30→  AlertDialogCancel,
+    31→  AlertDialogContent,
+    32→  AlertDialogDescription,
+    33→  AlertDialogFooter,
+    34→  AlertDialogHeader,
+    35→  AlertDialogTitle,
+    36→} from '@/components/ui/alert-dialog';
+    37→
+    38→
+    39→const PROJECT_TEMPLATES = [
+    40→  { id: 'blank', name: 'Blank Project', description: 'Start from scratch with a clean workspace', icon: Folder, color: '#10b981', prefill: { icon: 'folder' } },
+    41→  { id: 'software', name: 'Software Project', description: 'Organize code, docs, and AI-assisted development', icon: Code, color: '#8b5cf6', prefill: { icon: 'code' } },
+    42→  { id: 'marketing', name: 'Marketing Campaign', description: 'Plan campaigns, create content, and track results', icon: Megaphone, color: '#f59e0b', prefill: { icon: 'megaphone' } },
+    43→  { id: 'research', name: 'Research Project', description: 'Gather sources, analyze data, and write reports', icon: FlaskConical, color: '#06b6d4', prefill: { icon: 'flask' } },
+    44→];
+    45→
+    46→const MEMBER_COLORS = ['#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#ef4444', '#0ea5e9', '#84cc16'];
+    47→
+    48→
+    49→type SortOption = 'updated' | 'name' | 'created';
+    50→type ViewMode = 'grid' | 'list';
+    51→
+    52→export function BusinessesView() {
+    53→  const { businesses, setBusinesses, setCurrentSection, setSelectedBusinessId } = useAppStore();
+    54→  const [open, setOpen] = useState(false);
+    55→  const [templateStep, setTemplateStep] = useState(true);
+    56→  const [name, setName] = useState('');
+    57→  const [desc, setDesc] = useState('');
+    58→  const [color, setColor] = useState(BUSINESS_COLORS[0]);
+    59→  const [icon, setIcon] = useState('folder');
+    60→  const [search, setSearch] = useState('');
+    61→  const [creating, setCreating] = useState(false);
+    62→  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+    63→  const [sortBy, setSortBy] = useState<SortOption>('updated');
+    64→  const [filterColor, setFilterColor] = useState<string | null>(null);
+    65→  const [activeTab, setActiveTab] = useState<'all' | 'starred' | 'recent'>('all');
+    66→  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
+    67→  const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
+    68→
+    69→  const loadProjects = () => {
+    70→    fetch('/api/businesses', { headers: authHeaders() }).then((r) => r.json()).then(setBusinesses).catch(() => toast.error('Failed to load businesses'));
+    71→  };
+    72→
+    73→  useEffect(() => { loadProjects(); }, []);
+    74→
+    75→  const handleTemplateSelect = (template: typeof PROJECT_TEMPLATES[number]) => {
+    76→    setTemplateStep(false);
+    77→    setIcon(template.prefill.icon);
+    78→    if (template.id === 'blank') return;
+    79→    setName(template.name);
+    80→  };
+    81→
+    82→  const createProject = async () => {
+    83→    if (!name.trim()) return;
+    84→    setCreating(true);
+    85→    try {
+    86→      const res = await fetch('/api/businesses', {
+    87→        method: 'POST',
+    88→        headers: authHeaders(),
+    89→        body: JSON.stringify({ name, description: desc, icon, color }),
+    90→      });
+    91→      if (!res.ok) {
+    92→        const d = await res.json();
+    93→        toast.error(d.error);
+    94→        return;
+    95→      }
+    96→      toast.success('Project created!');
+    97→      setOpen(false);
+    98→      setName('');
+    99→      setDesc('');
+   100→      setTemplateStep(true);
+   101→      loadProjects();
+   102→    } catch {
+   103→      toast.error('Failed');
+   104→    } finally {
+   105→      setCreating(false);
+   106→    }
+   107→  };
+   108→
+   109→  const deleteProject = async (id: string) => {
+   110→    await fetch(`/api/businesses/${id}`, { method: 'DELETE', headers: authHeaders() });
+   111→    loadProjects();
+   112→    toast.success('Project deleted');
+   113→  };
+   114→
+   115→  const toggleFavorite = async (p: Project) => {
+   116→    await fetch(`/api/businesses/${p.id}`, {
+   117→      method: 'PUT',
+   118→      headers: authHeaders(),
+   119→      body: JSON.stringify({ isFavorite: !p.isFavorite }),
+   120→    });
+   121→    loadProjects();
+   122→  };
+   123→
+   124→  const openProject = (p: Project) => {
+   125→    setSelectedBusinessId(p.id);
+   126→    setCurrentSection('conversations');
+   127→  };
+   128→
+   129→  const filteredAndSorted = useMemo(() => {
+   130→    let list = businesses.filter((p) => !search || p.name.toLowerCase().includes(search.toLowerCase()));
+   131→    if (filterColor) {
+   132→      list = list.filter((p) => p.color === filterColor);
+   133→    }
+   134→    if (activeTab === 'starred') {
+   135→      list = list.filter((p) => p.isFavorite);
+   136→    }
+   137→    switch (sortBy) {
+   138→      case 'updated':
+   139→        list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+   140→        break;
+   141→      case 'name':
+   142→        list.sort((a, b) => a.name.localeCompare(b.name));
+   143→        break;
+   144→      case 'created':
+   145→        list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+   146→        break;
+   147→    }
+   148→    return list;
+   149→  }, [businesses, search, filterColor, sortBy, activeTab]);
+   150→
+   151→  const archiveProject = (project: Project) => {
+   152→    setBusinesses(businesses.filter((p) => p.id !== project.id));
+   153→    toast.success('Project archived');
+   154→  };
+   155→
+   156→  const resetDialog = () => {
+   157→    setTemplateStep(true);
+   158→    setName('');
+   159→    setDesc('');
+   160→    setIcon('folder');
+   161→    setColor(BUSINESS_COLORS[0]);
+   162→  };
+   163→
+   164→  return (
+   165→    <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   166→      <div className="max-w-6xl mx-auto space-y-6">
+   167→        {/* Header */}
+   168→        <div className="flex items-center justify-between flex-wrap gap-3">
+   169→          <div>
+   170→            <h2 className="text-xl font-bold">Projects</h2>
+   171→            <p className="text-sm text-muted-foreground">Organize your AI work into businesses.</p>
+   172→          </div>
+   173→          <Dialog
+   174→            open={open}
+   175→            onOpenChange={(v) => { setOpen(v); if (!v) resetDialog(); }}
+   176→          >
+   177→            <DialogTrigger asChild>
+   178→              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground">
+   179→                <Plus className="w-4 h-4 mr-2" />New Project
+   180→              </Button>
+   181→            </DialogTrigger>
+   182→            <DialogContent className="max-w-lg">
+   183→              <DialogHeader>
+   184→                <DialogTitle>{templateStep ? 'Choose a Template' : 'Create Project'}</DialogTitle>
+   185→              </DialogHeader>
+   186→
+   187→              {templateStep ? (
+   188→                <div className="grid grid-cols-2 gap-3 mt-2">
+   189→                  {PROJECT_TEMPLATES.map((t) => (
+   190→                    <motion.button
+   191→                      key={t.id}
+   192→                      whileHover={{ scale: 1.02 }}
+   193→                      whileTap={{ scale: 0.98 }}
+   194→                      className="p-4 rounded-xl border border-border/50 hover:border-bh/40 transition-colors text-left group"
+   195→                      onClick={() => handleTemplateSelect(t)}
+   196→                    >
+   197→                      <div
+   198→                        className="w-10 h-10 rounded-lg flex items-center justify-center mb-3"
+   199→                        style={{ backgroundColor: t.color + '15' }}
+   200→                      >
+   201→                        <t.icon className="w-5 h-5" style={{ color: t.color }} />
+   202→                      </div>
+   203→                      <h3 className="font-semibold text-sm mb-1">{t.name}</h3>
+   204→                      <p className="text-xs text-muted-foreground line-clamp-2">{t.description}</p>
+   205→                    </motion.button>
+   206→                  ))}
+   207→                </div>
+   208→              ) : (
+   209→                <div className="space-y-4 mt-2">
+   210→                  <Button variant="ghost" size="sm" onClick={() => setTemplateStep(true)} className="-ml-2">
+   211→                    <ChevronRight className="w-4 h-4 mr-1 rotate-180" />Back to templates
+   212→                  </Button>
+   213→                  <div className="space-y-2">
+   214→                    <Label>Name</Label>
+   215→                    <Input
+   216→                      placeholder="My Project"
+   217→                      value={name}
+   218→                      onChange={(e) => setName(e.target.value)}
+   219→                    />
+   220→                  </div>
+   221→                  <div className="space-y-2">
+   222→                    <Label>Description</Label>
+   223→                    <Textarea
+   224→                      placeholder="Optional description"
+   225→                      value={desc}
+   226→                      onChange={(e) => setDesc(e.target.value)}
+   227→                      rows={3}
+   228→                    />
+   229→                  </div>
+   230→                  <div className="space-y-2">
+   231→                    <Label>Color</Label>
+   232→                    <div className="flex gap-2 flex-wrap">
+   233→                      {BUSINESS_COLORS.map((c) => (
+   234→                        <button
+   235→                          key={c}
+   236→                          className={`w-6 h-6 rounded-full border-2 transition-transform ${color === c ? 'border-foreground scale-110' : 'border-transparent'}`}
+   237→                          style={{ backgroundColor: c }}
+   238→                          onClick={() => setColor(c)}
+   239→                        />
+   240→                      ))}
+   241→                    </div>
+   242→                  </div>
+   243→                  <Button
+   244→                    onClick={createProject}
+   245→                    disabled={creating || !name.trim()}
+   246→                    className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
+   247→                  >
+   248→                    {creating ? 'Creating...' : 'Create Project'}
+   249→                  </Button>
+   250→                </div>
+   251→              )}
+   252→            </DialogContent>
+   253→          </Dialog>
+   254→        </div>
+   255→
+   256→        {/* Filter Tabs */}
+   257→        <div className="flex items-center gap-2 flex-wrap">
+   258→          {(['all', 'starred', 'recent'] as const).map((tab) => (
+   259→            <button
+   260→              key={tab}
+   261→              onClick={() => setActiveTab(tab)}
+   262→              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+   263→                activeTab === tab
+   264→                  ? 'bg-bh text-bh-foreground'
+   265→                  : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+   266→              }`}
+   267→            >
+   268→              {tab === 'all' ? 'All' : tab === 'starred' ? 'Starred' : 'Recent'}
+   269→            </button>
+   270→          ))}
+   271→        </div>
+   272→
+   273→        {/* Search + Sort + View Toggle */}
+   274→        <div className="flex items-center gap-3 flex-wrap">
+   275→          <div className="relative flex-1 max-w-sm">
+   276→            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+   277→            <Input
+   278→              placeholder="Search businesses..."
+   279→              className="pl-9"
+   280→              value={search}
+   281→              onChange={(e) => setSearch(e.target.value)}
+   282→            />
+   283→          </div>
+   284→          <span className="text-sm text-muted-foreground whitespace-nowrap"><span className="text-bh font-semibold">{filteredAndSorted.length}</span> businesses</span>
+   285→
+   286→          <DropdownMenu>
+   287→            <DropdownMenuTrigger asChild>
+   288→              <Button variant="outline" size="sm">
+   289→                <ArrowUpDown className="w-3.5 h-3.5 mr-1.5" />
+   290→                {sortBy === 'updated' ? 'Recently Updated' : sortBy === 'name' ? 'Name A-Z' : 'Created Date'}
+   291→              </Button>
+   292→            </DropdownMenuTrigger>
+   293→            <DropdownMenuContent align="start">
+   294→              <DropdownMenuItem onClick={() => setSortBy('updated')}>Recently Updated</DropdownMenuItem>
+   295→              <DropdownMenuItem onClick={() => setSortBy('name')}>Name A-Z</DropdownMenuItem>
+   296→              <DropdownMenuItem onClick={() => setSortBy('created')}>Created Date</DropdownMenuItem>
+   297→            </DropdownMenuContent>
+   298→          </DropdownMenu>
+   299→
+   300→          <div className="flex border rounded-md">
+   301→            <Button
+   302→              variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+   303→              size="sm"
+   304→              className="rounded-r-none"
+   305→              onClick={() => setViewMode('grid')}
+   306→            >
+   307→              <LayoutGrid className="w-3.5 h-3.5" />
+   308→            </Button>
+   309→            <Button
+   310→              variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+   311→              size="sm"
+   312→              className="rounded-l-none"
+   313→              onClick={() => setViewMode('list')}
+   314→            >
+   315→              <List className="w-3.5 h-3.5" />
+   316→            </Button>
+   317→          </div>
+   318→        </div>
+   319→
+   320→        {/* Color Filter Dots */}
+   321→        <div className="flex items-center gap-2 flex-wrap">
+   322→          <span className="text-xs text-muted-foreground mr-1">Filter by color:</span>
+   323→          <button
+   324→            className={`w-5 h-5 rounded-full border-2 transition-all ${!filterColor ? 'border-foreground scale-110' : 'border-transparent bg-muted'}`}
+   325→            onClick={() => setFilterColor(null)}
+   326→          >
+   327→            {filterColor === null && (
+   328→              <span className="block w-full h-full rounded-full bg-gradient-to-br from-red-400 via-green-400 to-blue-400" />
+   329→            )}
+   330→          </button>
+   331→          {BUSINESS_COLORS.map((c) => (
+   332→            <button
+   333→              key={c}
+   334→              className={`w-5 h-5 rounded-full border-2 transition-all ${filterColor === c ? 'border-foreground scale-110' : 'border-transparent'}`}
+   335→              style={{ backgroundColor: c }}
+   336→              onClick={() => setFilterColor(filterColor === c ? null : c)}
+   337→            />
+   338→          ))}
+   339→        </div>
+   340→
+   341→        {/* Empty State */}
+   342→        {filteredAndSorted.length === 0 ? (
+   343→          businesses.length === 0 ? (
+   344→            <motion.div 
+   345→              initial={{ opacity: 0, y: 10 }} 
+   346→              animate={{ opacity: 1, y: 0 }}
+   347→              className="flex flex-col items-center justify-center py-16 text-center"
+   348→            >
+   349→              {/* CSS Art - 2 overlapping folder shapes */}
+   350→              <div className="relative w-[120px] h-[120px] mb-6">
+   351→                <div className="absolute bottom-2 left-0 w-20 h-16 rounded-xl bg-bh/5 border border-bh/10 -rotate-6" />
+   352→                <div className="absolute top-0 right-0 w-20 h-16 rounded-xl bg-bh/10 border border-bh/15 rotate-3">
+   353→                  <div className="w-5 h-4 rounded-sm bg-bh/15 mx-auto mt-3" />
+   354→                </div>
+   355→              </div>
+   356→              <h3 className="text-lg font-semibold mb-2">No businesses yet</h3>
+   357→              <p className="text-sm text-muted-foreground max-w-md mb-6">Create your first project to organize your work</p>
+   358→              {/* Template project cards */}
+   359→              <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto">
+   360→                {[
+   361→                  { name: 'Marketing Campaign', icon: <Megaphone className="w-5 h-5 text-bh" />, desc: 'Plan and track campaigns' },
+   362→                  { name: 'Product Roadmap', icon: <MapPin className="w-5 h-5 text-bh" />, desc: 'Feature planning and milestones' },
+   363→                  { name: 'Research Notes', icon: <BookOpen className="w-5 h-5 text-bh" />, desc: 'Organize research findings' },
+   364→                ].map((tmpl) => (
+   365→                  <button
+   366→                    key={tmpl.name}
+   367→                    onClick={() => { setName(tmpl.name); createProject(); }}
+   368→                    className="border border-dashed border-border rounded-xl p-4 text-center hover:border-bh/40 hover:bg-bh/5 transition-all cursor-pointer"
+   369→                  >
+   370→                    <div className="w-8 h-8 rounded-lg bg-bh/10 flex items-center justify-center mx-auto mb-2">
+   371→                      {tmpl.icon}
+   372→                    </div>
+   373→                    <p className="text-xs font-medium mb-0.5">{tmpl.name}</p>
+   374→                    <p className="text-[10px] text-muted-foreground">{tmpl.desc}</p>
+   375→                  </button>
+   376→                ))}
+   377→              </div>
+   378→            </motion.div>
+   379→          ) : (
+   380→            <div className="text-center py-16">
+   381→              <FolderKanban className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+   382→              <h3 className="font-semibold text-lg mb-2">No matching businesses</h3>
+   383→              <p className="text-sm text-muted-foreground mb-4">Try adjusting your search or filters.</p>
+   384→            </div>
+   385→          )
+   386→        ) : (
+   387→          <AnimatePresence mode="wait">
+   388→            {viewMode === 'grid' ? (
+   389→              <motion.div
+   390→                key="grid"
+   391→                initial={{ opacity: 0 }}
+   392→                animate={{ opacity: 1 }}
+   393→                exit={{ opacity: 0 }}
+   394→                className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"
+   395→              >
+   396→                {filteredAndSorted.map((project, i) => (
+   397→                  <motion.div
+   398→                    key={project.id}
+   399→                    initial={{ opacity: 0, y: 10 }}
+   400→                    animate={{ opacity: 1, y: 0 }}
+   401→                    transition={{ delay: i * 0.03 }}
+   402→                  >
+   403→                    <Card
+   404→                      className="border-border/50 hover:border-border hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group"
+   405→                      onClick={() => openProject(project)}
+   406→                    >
+   407→                      <CardContent className="p-4">
+   408→                        <div className="flex items-start justify-between mb-3">
+   409→                          <div
+   410→                            className="w-10 h-10 rounded-xl flex items-center justify-center"
+   411→                            style={{ backgroundColor: (project.color || BUSINESS_COLORS[0]) + '15' }}
+   412→                          >
+   413→                            <FolderKanban className="w-5 h-5" style={{ color: project.color || BUSINESS_COLORS[0] }} />
+   414→                          </div>
+   415→                          <div className="flex items-center gap-1">
+   416→                            <button
+   417→                              onClick={(e) => { e.stopPropagation(); toggleFavorite(project); }}
+   418→                              className="p-1 rounded hover:bg-accent"
+   419→                              aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+   420→                            >
+   421→                              <Star
+   422→                                className={`w-4 h-4 ${project.isFavorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground'}`}
+   423→                              />
+   424→                            </button>
+   425→                            <DropdownMenu>
+   426→                              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+   427→                                <button className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity" aria-label="Project options">
+   428→                                  <MoreHorizontal className="w-4 h-4" />
+   429→                                </button>
+   430→                              </DropdownMenuTrigger>
+   431→                              <DropdownMenuContent align="end">
+   432→                                <DropdownMenuItem
+   433→                                  onClick={(e) => { e.stopPropagation(); setProjectToArchive(project); setArchiveDialogOpen(true); }}
+   434→                                >
+   435→                                  <Archive className="w-4 h-4 mr-2" />Archive
+   436→                                </DropdownMenuItem>
+   437→                                <DropdownMenuItem
+   438→                                  className="text-destructive"
+   439→                                  onClick={(e) => { e.stopPropagation(); deleteProject(project.id); }}
+   440→                                >
+   441→                                  <Trash2 className="w-4 h-4 mr-2" />Delete
+   442→                                </DropdownMenuItem>
+   443→                              </DropdownMenuContent>
+   444→                            </DropdownMenu>
+   445→                          </div>
+   446→                        </div>
+   447→                        <h3 className="font-semibold text-sm mb-1 truncate">{project.name}</h3>
+   448→                        {project.description && (
+   449→                          <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{project.description}</p>
+   450→                        )}
+   451→                        {/* Item count badges */}
+   452→                        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+   453→                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   454→                            <MessageSquare className="w-2.5 h-2.5" />{project._count?.chats ?? 0}
+   455→                          </Badge>
+   456→                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   457→                            <FileText className="w-2.5 h-2.5" />{project._count?.documents ?? 0}
+   458→                          </Badge>
+   459→                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   460→                            <ImageIcon className="w-2.5 h-2.5" />{project._count?.images ?? 0}
+   461→                          </Badge>
+   462→                        </div>
+   463→                        {/* Bottom row: member avatars + last updated */}
+   464→                        <div className="flex items-center justify-between">
+   465→                          <div className="flex -space-x-1.5">
+   466→                            {MEMBER_COLORS.slice(0, 3).map((mc, mi) => (
+   467→                              <Tooltip key={mi}>
+   468→                                <TooltipTrigger asChild>
+   469→                                  <div
+   470→                                    className="w-5 h-5 rounded-full border-2 border-background flex items-center justify-center text-[8px] font-bold text-white"
+   471→                                    style={{ backgroundColor: mc }}
+   472→                                  >
+   473→                                    {String.fromCharCode(65 + mi)}
+   474→                                  </div>
+   475→                                </TooltipTrigger>
+   476→                                <TooltipContent side="bottom" className="text-[10px]">
+   477→                                  Team Member {mi + 1}
+   478→                                </TooltipContent>
+   479→                              </Tooltip>
+   480→                            ))}
+   481→                            {(project._count?.chats ?? 0) > 0 && (
+   482→                              <div className="w-5 h-5 rounded-full border-2 border-background bg-muted flex items-center justify-center text-[8px] text-muted-foreground">
+   483→                                +
+   484→                              </div>
+   485→                            )}
+   486→                          </div>
+   487→                          <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   488→                            <Clock className="w-2.5 h-2.5" />
+   489→                            {formatRelativeTime(project.updatedAt)}
+   490→                          </span>
+   491→                        </div>
+   492→                      </CardContent>
+   493→                    </Card>
+   494→                  </motion.div>
+   495→                ))}
+   496→              </motion.div>
+   497→            ) : (
+   498→              <motion.div
+   499→                key="list"
+   500→                initial={{ opacity: 0 }}
+   501→                animate={{ opacity: 1 }}
+   502→                exit={{ opacity: 0 }}
+   503→                className="space-y-2"
+   504→              >
+   505→                {filteredAndSorted.map((project, i) => (
+   506→                  <motion.div
+   507→                    key={project.id}
+   508→                    initial={{ opacity: 0, x: -10 }}
+   509→                    animate={{ opacity: 1, x: 0 }}
+   510→                    transition={{ delay: i * 0.02 }}
+   511→                  >
+   512→                    <Card
+   513→                      className="border-border/50 hover:border-border hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group"
+   514→                      onClick={() => openProject(project)}
+   515→                    >
+   516→                      <CardContent className="p-3">
+   517→                        <div className="flex items-center gap-4">
+   518→                          {/* Color dot + icon */}
+   519→                          <div
+   520→                            className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+   521→                            style={{ backgroundColor: (project.color || BUSINESS_COLORS[0]) + '15' }}
+   522→                          >
+   523→                            <FolderKanban className="w-4 h-4" style={{ color: project.color || BUSINESS_COLORS[0] }} />
+   524→                          </div>
+   525→                          {/* Name + description */}
+   526→                          <div className="flex-1 min-w-0">
+   527→                            <h3 className="font-semibold text-sm truncate">{project.name}</h3>
+   528→                            {project.description && (
+   529→                              <p className="text-xs text-muted-foreground truncate">{project.description}</p>
+   530→                            )}
+   531→                          </div>
+   532→                          {/* Badges */}
+   533→                          <div className="hidden sm:flex items-center gap-2">
+   534→                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   535→                              <MessageSquare className="w-2.5 h-2.5" />{project._count?.chats ?? 0}
+   536→                            </Badge>
+   537→                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   538→                              <FileText className="w-2.5 h-2.5" />{project._count?.documents ?? 0}
+   539→                            </Badge>
+   540→                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+   541→                              <ImageIcon className="w-2.5 h-2.5" />{project._count?.images ?? 0}
+   542→                            </Badge>
+   543→                          </div>
+   544→                          {/* Member avatars */}
+   545→                          <div className="hidden md:flex -space-x-1.5">
+   546→                            {MEMBER_COLORS.slice(0, 3).map((mc, mi) => (
+   547→                              <div
+   548→                                key={mi}
+   549→                                className="w-5 h-5 rounded-full border-2 border-background flex items-center justify-center text-[8px] font-bold text-white"
+   550→                                style={{ backgroundColor: mc }}
+   551→                              >
+   552→                                {String.fromCharCode(65 + mi)}
+   553→                              </div>
+   554→                            ))}
+   555→                          </div>
+   556→                          {/* Last updated */}
+   557→                          <span className="text-[10px] text-muted-foreground flex items-center gap-1 shrink-0 hidden lg:flex">
+   558→                            <Clock className="w-2.5 h-2.5" />
+   559→                            {formatRelativeTime(project.updatedAt)}
+   560→                          </span>
+   561→                          {/* Favorite + menu */}
+   562→                          <div className="flex items-center gap-1 shrink-0">
+   563→                            <button
+   564→                              onClick={(e) => { e.stopPropagation(); toggleFavorite(project); }}
+   565→                              className="p-1 rounded hover:bg-accent"
+   566→                              aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+   567→                            >
+   568→                              <Star
+   569→                                className={`w-4 h-4 ${project.isFavorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground'}`}
+   570→                              />
+   571→                            </button>
+   572→                            <DropdownMenu>
+   573→                              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+   574→                                <button className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity" aria-label="Project options">
+   575→                                  <MoreHorizontal className="w-4 h-4" />
+   576→                                </button>
+   577→                              </DropdownMenuTrigger>
+   578→                              <DropdownMenuContent align="end">
+   579→                                <DropdownMenuItem
+   580→                                  onClick={(e) => { e.stopPropagation(); setProjectToArchive(project); setArchiveDialogOpen(true); }}
+   581→                                >
+   582→                                  <Archive className="w-4 h-4 mr-2" />Archive
+   583→                                </DropdownMenuItem>
+   584→                                <DropdownMenuItem
+   585→                                  className="text-destructive"
+   586→                                  onClick={(e) => { e.stopPropagation(); deleteProject(project.id); }}
+   587→                                >
+   588→                                  <Trash2 className="w-4 h-4 mr-2" />Delete
+   589→                                </DropdownMenuItem>
+   590→                              </DropdownMenuContent>
+   591→                            </DropdownMenu>
+   592→                          </div>
+   593→                        </div>
+   594→                      </CardContent>
+   595→                    </Card>
+   596→                  </motion.div>
+   597→                ))}
+   598→              </motion.div>
+   599→            )}
+   600→          </AnimatePresence>
+   601→        )}
+   602→
+   603→        {/* Archive Confirmation Dialog */}
+   604→        <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
+   605→          <AlertDialogContent>
+   606→            <AlertDialogHeader>
+   607→              <AlertDialogTitle>Archive Project</AlertDialogTitle>
+   608→              <AlertDialogDescription>
+   609→                Are you sure you want to archive &quot;{projectToArchive?.name}&quot;? This will remove it from your active businesses list. You can restore it later from the archive.
+   610→              </AlertDialogDescription>
+   611→            </AlertDialogHeader>
+   612→            <AlertDialogFooter>
+   613→              <AlertDialogCancel>Cancel</AlertDialogCancel>
+   614→              <AlertDialogAction
+   615→                onClick={() => {
+   616→                  if (projectToArchive) archiveProject(projectToArchive);
+   617→                  setArchiveDialogOpen(false);
+   618→                  setProjectToArchive(null);
+   619→                }}
+   620→                className="bg-bh text-bh-foreground hover:bg-bh/90"
+   621→              >
+   622→                Archive
+   623→              </AlertDialogAction>
+   624→            </AlertDialogFooter>
+   625→          </AlertDialogContent>
+   626→        </AlertDialog>
+   627→      </div>
+   628→    </div>
+   629→  );
+   630→}
+   631→

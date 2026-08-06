@@ -697,11 +697,11 @@ export function AuthForm() {
 
           {/* Footer links */}
           <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground/60 mt-6">
-            <a href="#" className="hover:text-bh transition-colors">Terms</a>
+            <a href="#" className="hover:text-bh transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Terms</a>
             <span>·</span>
-            <a href="#" className="hover:text-bh transition-colors">Privacy</a>
+            <a href="#" className="hover:text-bh transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Privacy</a>
             <span>·</span>
-            <a href="#" className="hover:text-bh transition-colors">Docs</a>
+            <a href="#" className="hover:text-bh transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Docs</a>
           </div>
         </motion.div>
       </div>

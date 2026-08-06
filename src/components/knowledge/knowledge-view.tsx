@@ -96,9 +96,9 @@ export function KnowledgeView() {
   const [name, setName] = useState('');
   const [content, setContent] = useState('');
   const [creating, setCreating] = useState(false);
+  const [fileType, setFileType] = useState('text');
   const [selectedItem, setSelectedItem] = useState<KnowledgeBase | null>(null);
   const [chatQuery, setChatQuery] = useState('');
-  const [chatResponse, setChatResponse] = useState('');
   const [chatting, setChatting] = useState(false);
   const [chatHistory, setChatHistory] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -107,7 +107,6 @@ export function KnowledgeView() {
   // Floating chat panel state
   const [floatingChatOpen, setFloatingChatOpen] = useState(false);
   const [floatingChatQuery, setFloatingChatQuery] = useState('');
-  const [floatingChatResponse, setFloatingChatResponse] = useState('');
   const [floatingChatting, setFloatingChatting] = useState(false);
   const [floatingChatHistory, setFloatingChatHistory] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
 
@@ -135,10 +134,10 @@ export function KnowledgeView() {
     if (!name.trim()) return;
     setCreating(true);
     try {
-      const res = await fetch('/api/knowledge', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ name, content, fileType: 'text' }) });
+      const res = await fetch('/api/knowledge', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ name, content, fileType }) });
       if (!res.ok) { toast.error('Failed'); return; }
       toast.success('Added to knowledge base');
-      setOpen(false); setName(''); setContent(''); load();
+      setOpen(false); setName(''); setContent(''); setFileType('text'); load();
     } catch { toast.error('Failed'); } finally { setCreating(false); }
   };
 
@@ -149,6 +148,7 @@ export function KnowledgeView() {
     setName(file.name);
     setContent(text);
     const ext = file.name.split('.').pop()?.toLowerCase() || 'txt';
+    setFileType(ext);
     toast.success(`File "${file.name}" loaded (${(file.size / 1024).toFixed(1)} KB)`);
   };
 
@@ -183,6 +183,7 @@ export function KnowledgeView() {
     setName(file.name);
     setContent(text);
     const ext = file.name.split('.').pop()?.toLowerCase() || 'txt';
+    setFileType(ext);
     if (['pdf', 'txt', 'md', 'csv', 'json'].includes(ext)) {
       toast.success(`File "${file.name}" loaded successfully`);
       setOpen(true);
@@ -196,7 +197,6 @@ export function KnowledgeView() {
     if (!q.trim() || !selectedItem) return;
     setChatting(true);
     setChatQuery('');
-    setChatResponse('');
     const newHistory = [...chatHistory, { role: 'user' as const, content: q }];
     setChatHistory(newHistory);
     try {
@@ -212,9 +212,8 @@ export function KnowledgeView() {
       });
       const data = await res.json();
       const response = data.content || JSON.stringify(data);
-      setChatResponse(response);
       setChatHistory(prev => [...prev, { role: 'assistant' as const, content: response }]);
-    } catch { setChatResponse('Failed to get response.'); } finally { setChatting(false); }
+    } catch { setChatHistory(prev => [...prev, { role: 'assistant' as const, content: 'Failed to get response.' }]); } finally { setChatting(false); }
   };
 
   // Floating chat with knowledge
@@ -233,7 +232,6 @@ export function KnowledgeView() {
       const mockResponse = knowledgeNames.length > 0
         ? `Based on your knowledge base, I found relevant information about "${topic}" in your documents: ${knowledgeNames.slice(0, 3).join(', ')}. These sources contain key data points that relate to your query. Would you like me to elaborate on any specific aspect?`
         : `I don't have any knowledge bases to search yet. Upload some documents to start building your knowledge.`;
-      setFloatingChatResponse(mockResponse);
       setFloatingChatHistory(prev => [...prev, { role: 'assistant' as const, content: mockResponse }]);
       setFloatingChatting(false);
     }, 1000);
@@ -251,7 +249,7 @@ export function KnowledgeView() {
     return (
       <div className="flex-1 flex flex-col lg:flex-row h-screen overflow-hidden">
         <div className="flex-1 min-h-0 overflow-y-auto p-6">
-          <Button variant="ghost" size="sm" className="mb-4" onClick={() => { setSelectedItem(null); setChatResponse(''); setChatHistory([]); }}>
+          <Button variant="ghost" size="sm" className="mb-4" onClick={() => { setSelectedItem(null); setChatHistory([]); }}>
             ← Back
           </Button>
           <div className="flex items-center gap-3 mb-4">
@@ -508,7 +506,7 @@ export function KnowledgeView() {
               const FileIcon = fileTypeInfo.icon;
               return (
                 <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
-                  <Card className="border-border/50 hover:border-border transition-colors cursor-pointer group" onClick={() => { setSelectedItem(item); setChatHistory([]); setChatResponse(''); }}>
+                  <Card className="border-border/50 hover:border-border transition-colors cursor-pointer group" onClick={() => { setSelectedItem(item); setChatHistory([]); }}>
                     <CardContent className="p-4">
                       <div className="flex items-start justify-between mb-2">
                         <div className={`w-10 h-10 rounded-lg flex items-center justify-center bg-muted`}>

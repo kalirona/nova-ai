@@ -448,11 +448,22 @@ export function VideoView() {
   };
 
   const handleDownload = (video: VideoItem) => {
-    toast.success(`Downloading: ${video.prompt.slice(0, 40)}...`);
+    const info = `Video: ${video.prompt}\nStyle: ${video.style}\nDuration: ${video.duration}s\nAspect: ${video.aspect}\nCreated: ${video.createdAt}`;
+    const blob = new Blob([info], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `video-${video.id}.txt`; a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Video info downloaded');
   };
 
-  const handleShare = (video: VideoItem) => {
-    toast.success('Share link copied to clipboard!');
+  const handleShare = async (video: VideoItem) => {
+    try {
+      await navigator.clipboard.writeText(`Video: ${video.prompt.slice(0, 80)}...`);
+      toast.success('Video info copied to clipboard!');
+    } catch {
+      toast.error('Failed to copy');
+    }
   };
 
   const handleRegenerate = (video: VideoItem) => {

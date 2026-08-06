@@ -392,8 +392,13 @@ function ResearchReportView({
     toast.info('PDF export will be available soon');
   };
 
-  const handleShare = () => {
-    toast.info('Share link copied to clipboard');
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href + '?q=' + encodeURIComponent(result.query));
+      toast.success('Share link copied to clipboard');
+    } catch {
+      toast.error('Failed to copy link');
+    }
   };
 
   return (
@@ -648,6 +653,8 @@ export function ResearchView() {
 
         const sourceCount = depth === 'quick' ? 2 : depth === 'standard' ? 4 : 7;
         const fullReport = generateMockReport(query.trim(), depth);
+
+        if (!fullReport) { setIsResearching(false); return; }
 
         setResults((prev) =>
           prev.map((r) =>

@@ -1,0 +1,690 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useCallback } from 'react';
+     4→import { authHeaders } from '@/hooks/use-auth-headers';
+     5→import { Button } from '@/components/ui/button';
+     6→import { Input } from '@/components/ui/input';
+     7→import { Label } from '@/components/ui/label';
+     8→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+     9→import { Badge } from '@/components/ui/badge';
+    10→import { Checkbox } from '@/components/ui/checkbox';
+    11→import { Progress } from '@/components/ui/progress';
+    12→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+    13→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    14→import { Separator } from '@/components/ui/separator';
+    15→import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+    16→import {
+    17→  Key,
+    18→  Plus,
+    19→  Copy,
+    20→  Check,
+    21→  Trash2,
+    22→  Eye,
+    23→  EyeOff,
+    24→  Shield,
+    25→  Clock,
+    26→  Loader2,
+    27→  BarChart3,
+    28→  Zap,
+    29→  MessageSquare,
+    30→  ImageIcon,
+    31→  FileText,
+    32→  BookOpen,
+    33→  Activity,
+    34→  Terminal,
+    35→  Globe,
+    36→  AlertTriangle,
+    37→  Gauge,
+    38→} from 'lucide-react';
+    39→import { motion, AnimatePresence } from 'framer-motion';
+    40→import { toast } from 'sonner';
+    41→
+    42→interface ApiKeyWithStats {
+    43→  id: string;
+    44→  name: string;
+    45→  key: string;
+    46→  lastUsedAt: string | null;
+    47→  createdAt: string;
+    48→  // Enhanced simulated fields
+    49→  requestsToday: number;
+    50→  totalRequests: number;
+    51→  rateLimit: number;
+    52→  rateLimitUsed: number;
+    53→  scopes: string[];
+    54→  expiresAt: string | null;
+    55→}
+    56→
+    57→const SCOPE_OPTIONS = [
+    58→  { id: 'chat', label: 'Chat', description: 'Access AI chat completions', icon: MessageSquare },
+    59→  { id: 'images', label: 'Images', description: 'Generate and edit images', icon: ImageIcon },
+    60→  { id: 'documents', label: 'Documents', description: 'Create and manage documents', icon: FileText },
+    61→  { id: 'knowledge', label: 'Knowledge', description: 'Query knowledge base', icon: BookOpen },
+    62→];
+    63→
+    64→const EXPIRATION_OPTIONS = [
+    65→  { value: '30d', label: '30 Days' },
+    66→  { value: '90d', label: '90 Days' },
+    67→  { value: '1y', label: '1 Year' },
+    68→  { value: 'never', label: 'Never' },
+    69→];
+    70→
+    71→// Simulate stats for keys that don't have them from the API
+    72→function augmentKeyStats(rawKey: { id: string; name: string; key: string; lastUsedAt: string | null; createdAt: string }): ApiKeyWithStats {
+    73→  const seed = parseInt(rawKey.id.slice(-4), 16) || 42;
+    74→  const requestsToday = (seed * 7) % 200;
+    75→  const totalRequests = (seed * 31) % 15000;
+    76→  const rateLimit = 1000;
+    77→  const rateLimitUsed = (seed * 17) % rateLimit;
+    78→
+    79→  return {
+    80→    ...rawKey,
+    81→    requestsToday,
+    82→    totalRequests,
+    83→    rateLimit,
+    84→    rateLimitUsed,
+    85→    scopes: ['chat', 'images'],
+    86→    expiresAt: null,
+    87→  };
+    88→}
+    89→
+    90→function getExpirationDate(value: string): string | null {
+    91→  if (value === 'never') return null;
+    92→  const now = new Date();
+    93→  if (value === '30d') now.setDate(now.getDate() + 30);
+    94→  else if (value === '90d') now.setDate(now.getDate() + 90);
+    95→  else if (value === '1y') now.setFullYear(now.getFullYear() + 1);
+    96→  return now.toISOString();
+    97→}
+    98→
+    99→function getExpirationLabel(expiresAt: string | null): string {
+   100→  if (!expiresAt) return 'Never expires';
+   101→  const diff = new Date(expiresAt).getTime() - Date.now();
+   102→  if (diff <= 0) return 'Expired';
+   103→  const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+   104→  if (days <= 7) return `Expires in ${days} day${days > 1 ? 's' : ''}`;
+   105→  if (days <= 30) return `Expires in ${Math.ceil(days / 7)} week${Math.ceil(days / 7) > 1 ? 's' : ''}`;
+   106→  return `Expires in ${Math.ceil(days / 30)} month${Math.ceil(days / 30) > 1 ? 's' : ''}`;
+   107→}
+   108→
+   109→export function ApiKeysView() {
+   110→  const [keys, setKeys] = useState<ApiKeyWithStats[]>([]);
+   111→  const [open, setOpen] = useState(false);
+   112→  const [name, setName] = useState('');
+   113→  const [creating, setCreating] = useState(false);
+   114→  const [copiedId, setCopiedId] = useState<string | null>(null);
+   115→  const [revealId, setRevealId] = useState<string | null>(null);
+   116→  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+   117→  const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
+   118→
+   119→  // Create key form fields
+   120→  const [scopes, setScopes] = useState<string[]>(['chat']);
+   121→  const [expiration, setExpiration] = useState('90d');
+   122→
+   123→  const load = useCallback(() => {
+   124→    fetch('/api/api-keys', { headers: authHeaders() })
+   125→      .then((r) => r.json())
+   126→      .then((d) => setKeys(Array.isArray(d) ? d.map(augmentKeyStats) : []))
+   127→      .catch(() => toast.error('Failed to load API keys'));
+   128→  }, []);
+   129→
+   130→  useEffect(() => {
+   131→    load();
+   132→  }, [load]);
+   133→
+   134→  const create = async () => {
+   135→    if (!name.trim()) return;
+   136→    setCreating(true);
+   137→    try {
+   138→      const res = await fetch('/api/api-keys', {
+   139→        method: 'POST',
+   140→        headers: authHeaders(),
+   141→        body: JSON.stringify({ name, scopes, expiration }),
+   142→      });
+   143→      if (!res.ok) {
+   144→        toast.error('Failed to create key');
+   145→        return;
+   146→      }
+   147→      toast.success('API key created! Copy it now — it won\'t be shown again.');
+   148→      setOpen(false);
+   149→      setName('');
+   150→      setScopes(['chat']);
+   151→      setExpiration('90d');
+   152→      load();
+   153→    } catch {
+   154→      toast.error('Failed to create key');
+   155→    } finally {
+   156→      setCreating(false);
+   157→    }
+   158→  };
+   159→
+   160→  const deleteKey = async (id: string) => {
+   161→    await fetch('/api/api-keys', {
+   162→      method: 'DELETE',
+   163→      headers: authHeaders(),
+   164→      body: JSON.stringify({ id }),
+   165→    });
+   166→    load();
+   167→    toast.success('Key deleted');
+   168→  };
+   169→
+   170→  const copyKey = (key: string, id: string) => {
+   171→    navigator.clipboard.writeText(key);
+   172→    setCopiedId(id);
+   173→    setTimeout(() => setCopiedId(null), 2000);
+   174→    toast.success('Key copied to clipboard');
+   175→  };
+   176→
+   177→  const copySnippet = (text: string, id: string) => {
+   178→    navigator.clipboard.writeText(text);
+   179→    setCopiedSnippet(id);
+   180→    setTimeout(() => setCopiedSnippet(null), 2000);
+   181→    toast.success('Snippet copied!');
+   182→  };
+   183→
+   184→  const maskKey = (key: string) => key.slice(0, 8) + '••••••••••••••••••••••••' + key.slice(-4);
+   185→
+   186→  const toggleScope = (scopeId: string) => {
+   187→    setScopes((prev) =>
+   188→      prev.includes(scopeId) ? prev.filter((s) => s !== scopeId) : [...prev, scopeId]
+   189→    );
+   190→  };
+   191→
+   192→  const rateLimitPercent = (used: number, limit: number) => Math.round((used / limit) * 100);
+   193→  const rateLimitColor = (percent: number) => {
+   194→    if (percent >= 90) return 'text-red-500';
+   195→    if (percent >= 70) return 'text-amber-500';
+   196→    return 'text-bh';
+   197→  };
+   198→  const rateLimitBarColor = (percent: number) => {
+   199→    if (percent >= 90) return 'bg-red-500';
+   200→    if (percent >= 70) return 'bg-amber-500';
+   201→    return 'bg-bh';
+   202→  };
+   203→
+   204→  return (
+   205→    <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   206→      <div className="max-w-4xl mx-auto space-y-6">
+   207→        {/* Header */}
+   208→        <div className="flex items-center justify-between">
+   209→          <div>
+   210→            <h2 className="text-xl font-bold">API Keys</h2>
+   211→            <p className="text-sm text-muted-foreground">
+   212→              Manage your API keys, monitor usage, and control access scopes.
+   213→            </p>
+   214→          </div>
+   215→          <Dialog open={open} onOpenChange={setOpen}>
+   216→            <DialogTrigger asChild>
+   217→              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground">
+   218→                <Plus className="w-4 h-4 mr-2" />
+   219→                New Key
+   220→              </Button>
+   221→            </DialogTrigger>
+   222→            <DialogContent className="max-w-md">
+   223→              <DialogHeader>
+   224→                <DialogTitle>Create API Key</DialogTitle>
+   225→              </DialogHeader>
+   226→              <div className="space-y-5 mt-2">
+   227→                {/* Name */}
+   228→                <div className="space-y-2">
+   229→                  <Label>Key Name</Label>
+   230→                  <Input
+   231→                    placeholder="e.g. Production API"
+   232→                    value={name}
+   233→                    onChange={(e) => setName(e.target.value)}
+   234→                  />
+   235→                </div>
+   236→
+   237→                {/* Scopes */}
+   238→                <div className="space-y-3">
+   239→                  <Label>Permissions (Scopes)</Label>
+   240→                  <div className="grid grid-cols-2 gap-2">
+   241→                    {SCOPE_OPTIONS.map((scope) => (
+   242→                      <label
+   243→                        key={scope.id}
+   244→                        className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-all ${
+   245→                          scopes.includes(scope.id)
+   246→                            ? 'border-bh/50 bg-bh/5'
+   247→                            : 'border-border/50 hover:border-border'
+   248→                        }`}
+   249→                      >
+   250→                        <Checkbox
+   251→                          checked={scopes.includes(scope.id)}
+   252→                          onCheckedChange={() => toggleScope(scope.id)}
+   253→                        />
+   254→                        <scope.icon className="w-4 h-4 shrink-0 text-muted-foreground" />
+   255→                        <div className="min-w-0">
+   256→                          <p className="text-sm font-medium leading-none">{scope.label}</p>
+   257→                          <p className="text-[10px] text-muted-foreground mt-0.5 leading-tight">{scope.description}</p>
+   258→                        </div>
+   259→                      </label>
+   260→                    ))}
+   261→                  </div>
+   262→                </div>
+   263→
+   264→                {/* Expiration */}
+   265→                <div className="space-y-2">
+   266→                  <Label>Expiration</Label>
+   267→                  <Select value={expiration} onValueChange={setExpiration}>
+   268→                    <SelectTrigger>
+   269→                      <SelectValue placeholder="Select expiration" />
+   270→                    </SelectTrigger>
+   271→                    <SelectContent>
+   272→                      {EXPIRATION_OPTIONS.map((opt) => (
+   273→                        <SelectItem key={opt.value} value={opt.value}>
+   274→                          {opt.label}
+   275→                        </SelectItem>
+   276→                      ))}
+   277→                    </SelectContent>
+   278→                  </Select>
+   279→                  {expiration !== 'never' && (
+   280→                    <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+   281→                      <Clock className="w-3 h-3" />
+   282→                      Key will expire on{' '}
+   283→                      {new Date(getExpirationDate(expiration)!).toLocaleDateString(undefined, {
+   284→                        month: 'long',
+   285→                        day: 'numeric',
+   286→                        year: 'numeric',
+   287→                      })}
+   288→                    </p>
+   289→                  )}
+   290→                </div>
+   291→
+   292→                {/* Warning */}
+   293→                <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400">
+   294→                  <div className="flex items-center gap-2 font-medium mb-1">
+   295→                    <AlertTriangle className="w-3.5 h-3.5" />
+   296→                    Keep your key secure
+   297→                  </div>
+   298→                  <p className="text-muted-foreground">
+   299→                    Your API key will only be shown once after creation. Store it safely — you won&apos;t be able to see it again.
+   300→                  </p>
+   301→                </div>
+   302→
+   303→                <Button
+   304→                  onClick={create}
+   305→                  disabled={creating || !name.trim() || scopes.length === 0}
+   306→                  className="w-full bg-bh hover:bg-bh/90 text-bh-foreground"
+   307→                >
+   308→                  {creating ? (
+   309→                    <>
+   310→                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+   311→                      Creating...
+   312→                    </>
+   313→                  ) : (
+   314→                    <>
+   315→                      <Key className="w-4 h-4 mr-2" />
+   316→                      Create Key
+   317→                    </>
+   318→                  )}
+   319→                </Button>
+   320→              </div>
+   321→            </DialogContent>
+   322→          </Dialog>
+   323→        </div>
+   324→
+   325→        {/* Overview Stats */}
+   326→        {keys.length > 0 && (
+   327→          <motion.div
+   328→            initial={{ opacity: 0, y: 10 }}
+   329→            animate={{ opacity: 1, y: 0 }}
+   330→            className="grid grid-cols-2 sm:grid-cols-4 gap-3"
+   331→          >
+   332→            {[
+   333→              {
+   334→                label: 'Total Keys',
+   335→                value: keys.length,
+   336→                icon: Key,
+   337→                color: 'bg-bh/10 text-bh',
+   338→              },
+   339→              {
+   340→                label: 'Requests Today',
+   341→                value: keys.reduce((a, k) => a + k.requestsToday, 0).toLocaleString(),
+   342→                icon: BarChart3,
+   343→                color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+   344→              },
+   345→              {
+   346→                label: 'Total Requests',
+   347→                value: keys.reduce((a, k) => a + k.totalRequests, 0).toLocaleString(),
+   348→                icon: Activity,
+   349→                color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+   350→              },
+   351→              {
+   352→                label: 'Active Scopes',
+   353→                value: [...new Set(keys.flatMap((k) => k.scopes))].length,
+   354→                icon: Shield,
+   355→                color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
+   356→              },
+   357→            ].map((stat) => (
+   358→              <Card key={stat.label} className="border-border/50">
+   359→                <CardContent className="p-4">
+   360→                  <div className="flex items-center gap-3">
+   361→                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${stat.color}`}>
+   362→                      <stat.icon className="w-4 h-4" />
+   363→                    </div>
+   364→                    <div>
+   365→                      <p className="text-lg font-bold leading-none">{stat.value}</p>
+   366→                      <p className="text-[11px] text-muted-foreground mt-1">{stat.label}</p>
+   367→                    </div>
+   368→                  </div>
+   369→                </CardContent>
+   370→              </Card>
+   371→            ))}
+   372→          </motion.div>
+   373→        )}
+   374→
+   375→        {/* API Usage Chart */}
+   376→        <Card className="border-border/50 mb-6">
+   377→          <CardHeader className="pb-3">
+   378→            <CardTitle className="text-sm font-medium">API Usage (Last 7 Days)</CardTitle>
+   379→          </CardHeader>
+   380→          <CardContent className="space-y-0">
+   381→            <div className="flex items-end gap-1.5 h-20 px-1">
+   382→              {[40, 65, 45, 80, 55, 70, 35].map((h, i) => (
+   383→                <div
+   384→                  key={i}
+   385→                  className="flex-1 rounded-t-sm bg-bh/30 hover:bg-bh/50 transition-all duration-300 cursor-pointer relative group"
+   386→                  style={{ height: `${h}%` }}
+   387→                >
+   388→                  <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-popover border border-border rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+   389→                    {h * 3} calls
+   390→                  </div>
+   391→                </div>
+   392→              ))}
+   393→            </div>
+   394→            <div className="flex justify-between text-[10px] text-muted-foreground mt-1.5 px-1">
+   395→              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+   396→                <span key={d}>{d}</span>
+   397→              ))}
+   398→            </div>
+   399→            <div className="flex items-center gap-3 mt-3 p-3 bg-muted/30 rounded-lg">
+   400→              <Gauge className="w-4 h-4 text-muted-foreground" />
+   401→              <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+   402→                <div className="w-[45%] bg-bh rounded-full h-full" />
+   403→              </div>
+   404→              <span className="text-xs text-muted-foreground">450 / 1,000 requests today</span>
+   405→            </div>
+   406→          </CardContent>
+   407→        </Card>
+   408→
+   409→        {/* Keys List */}
+   410→        <Card className="border-border/50">
+   411→          <CardHeader className="pb-3">
+   412→            <CardTitle className="text-sm flex items-center gap-2">
+   413→              <Key className="w-4 h-4" />
+   414→              Your Keys
+   415→            </CardTitle>
+   416→          </CardHeader>
+   417→          <CardContent>
+   418→            {keys.length === 0 ? (
+   419→              <div className="text-center py-12">
+   420→                <div className="w-16 h-16 rounded-2xl bg-bh/10 flex items-center justify-center mx-auto mb-4">
+   421→                  <Key className="w-8 h-8 text-bh/50" />
+   422→                </div>
+   423→                <p className="text-sm font-medium text-muted-foreground">No API keys yet</p>
+   424→                <p className="text-xs text-muted-foreground mt-1">Create one to access the BusinessHub API.</p>
+   425→              </div>
+   426→            ) : (
+   427→              <div className="space-y-3">
+   428→                {keys.map((k, i) => {
+   429→                  const rlPercent = rateLimitPercent(k.rateLimitUsed, k.rateLimit);
+   430→                  const isExpanded = expandedKey === k.id;
+   431→                  return (
+   432→                    <motion.div
+   433→                      key={k.id}
+   434→                      initial={{ opacity: 0, y: 5 }}
+   435→                      animate={{ opacity: 1, y: 0 }}
+   436→                      transition={{ delay: i * 0.05 }}
+   437→                    >
+   438→                      <div className="flex items-center gap-3 p-3 rounded-lg border border-border/50 group hover:border-bh/20 transition-all">
+   439→                        <div className="w-9 h-9 rounded-lg bg-bh/10 flex items-center justify-center shrink-0">
+   440→                          <Key className="w-4 h-4 text-bh" />
+   441→                        </div>
+   442→                        <div className="flex-1 min-w-0">
+   443→                          <div className="flex items-center gap-2">
+   444→                            <p className="text-sm font-medium truncate">{k.name}</p>
+   445→                            <div className="flex gap-1">
+   446→                              {k.scopes.map((s) => (
+   447→                                <Badge key={s} variant="outline" className="text-[9px] px-1.5 py-0">
+   448→                                  {s}
+   449→                                </Badge>
+   450→                              ))}
+   451→                            </div>
+   452→                          </div>
+   453→                          <div className="flex items-center gap-2 mt-0.5">
+   454→                            <code className="text-[11px] text-muted-foreground font-mono">
+   455→                              {revealId === k.id ? k.key : maskKey(k.key)}
+   456→                            </code>
+   457→                          </div>
+   458→                          <div className="flex items-center gap-3 mt-1 flex-wrap">
+   459→                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   460→                              <Clock className="w-2.5 h-2.5" />
+   461→                              Created {new Date(k.createdAt).toLocaleDateString()}
+   462→                            </span>
+   463→                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   464→                              <Activity className="w-2.5 h-2.5" />
+   465→                              {k.requestsToday} req today
+   466→                            </span>
+   467→                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   468→                              <BarChart3 className="w-2.5 h-2.5" />
+   469→                              {k.totalRequests.toLocaleString()} total
+   470→                            </span>
+   471→                            {k.lastUsedAt && (
+   472→                              <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+   473→                                <Zap className="w-2.5 h-2.5" />
+   474→                                Last used {new Date(k.lastUsedAt).toLocaleDateString()}
+   475→                              </span>
+   476→                            )}
+   477→                          </div>
+   478→                        </div>
+   479→                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+   480→                          <Button
+   481→                            variant="ghost"
+   482→                            size="icon"
+   483→                            className="w-7 h-7"
+   484→                            onClick={() => setExpandedKey(isExpanded ? null : k.id)}
+   485→                            title={isExpanded ? 'Collapse' : 'Quick Start'}
+   486→                          >
+   487→                            <Terminal className="w-3.5 h-3.5" />
+   488→                          </Button>
+   489→                          <Button
+   490→                            variant="ghost"
+   491→                            size="icon"
+   492→                            className="w-7 h-7"
+   493→                            onClick={() => setRevealId(revealId === k.id ? null : k.id)}
+   494→                          >
+   495→                            {revealId === k.id ? (
+   496→                              <EyeOff className="w-3.5 h-3.5" />
+   497→                            ) : (
+   498→                              <Eye className="w-3.5 h-3.5" />
+   499→                            )}
+   500→                          </Button>
+   501→                          <Button
+   502→                            variant="ghost"
+   503→                            size="icon"
+   504→                            className="w-7 h-7"
+   505→                            onClick={() => copyKey(k.key, k.id)}
+   506→                          >
+   507→                            {copiedId === k.id ? (
+   508→                              <Check className="w-3.5 h-3.5 text-bh" />
+   509→                            ) : (
+   510→                              <Copy className="w-3.5 h-3.5" />
+   511→                            )}
+   512→                          </Button>
+   513→                          <Button
+   514→                            variant="ghost"
+   515→                            size="icon"
+   516→                            className="w-7 h-7 text-destructive hover:text-destructive"
+   517→                            onClick={() => deleteKey(k.id)}
+   518→                          >
+   519→                            <Trash2 className="w-3.5 h-3.5" />
+   520→                          </Button>
+   521→                        </div>
+   522→                      </div>
+   523→
+   524→                      {/* Expanded: Usage Stats + Rate Limit + Quick Start */}
+   525→                      <AnimatePresence>
+   526→                        {isExpanded && (
+   527→                          <motion.div
+   528→                            initial={{ height: 0, opacity: 0 }}
+   529→                            animate={{ height: 'auto', opacity: 1 }}
+   530→                            exit={{ height: 0, opacity: 0 }}
+   531→                            transition={{ duration: 0.2 }}
+   532→                            className="overflow-hidden"
+   533→                          >
+   534→                            <div className="ml-12 mt-2 mb-1 space-y-4">
+   535→                              {/* Usage Stats */}
+   536→                              <div className="grid grid-cols-3 gap-3">
+   537→                                <div className="rounded-lg bg-muted/50 p-3 text-center">
+   538→                                  <p className="text-lg font-bold text-bh">{k.requestsToday}</p>
+   539→                                  <p className="text-[10px] text-muted-foreground">Requests Today</p>
+   540→                                </div>
+   541→                                <div className="rounded-lg bg-muted/50 p-3 text-center">
+   542→                                  <p className="text-lg font-bold">{k.totalRequests.toLocaleString()}</p>
+   543→                                  <p className="text-[10px] text-muted-foreground">Total Requests</p>
+   544→                                </div>
+   545→                                <div className="rounded-lg bg-muted/50 p-3 text-center">
+   546→                                  <p className="text-lg font-bold">
+   547→                                    {k.lastUsedAt
+   548→                                      ? new Date(k.lastUsedAt).toLocaleDateString()
+   549→                                      : 'Never'}
+   550→                                  </p>
+   551→                                  <p className="text-[10px] text-muted-foreground">Last Used</p>
+   552→                                </div>
+   553→                              </div>
+   554→
+   555→                              {/* Rate Limit Indicator */}
+   556→                              <div className="rounded-lg bg-muted/50 p-3">
+   557→                                <div className="flex items-center justify-between mb-2">
+   558→                                  <div className="flex items-center gap-2">
+   559→                                    <Zap className="w-3.5 h-3.5 text-muted-foreground" />
+   560→                                    <span className="text-xs font-medium">Rate Limit</span>
+   561→                                  </div>
+   562→                                  <span className={`text-xs font-bold ${rateLimitColor(rlPercent)}`}>
+   563→                                    {k.rateLimitUsed.toLocaleString()} / {k.rateLimit.toLocaleString()}
+   564→                                  </span>
+   565→                                </div>
+   566→                                <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+   567→                                  <div
+   568→                                    className={`h-full rounded-full transition-all ${rateLimitBarColor(rlPercent)}`}
+   569→                                    style={{ width: `${rlPercent}%` }}
+   570→                                  />
+   571→                                </div>
+   572→                                <p className="text-[10px] text-muted-foreground mt-1">
+   573→                                  Resets daily at midnight UTC
+   574→                                </p>
+   575→                              </div>
+   576→
+   577→                              {/* Quick Start Code Snippets */}
+   578→                              <Separator />
+   579→                              <div className="space-y-2">
+   580→                                <div className="flex items-center gap-2">
+   581→                                  <Terminal className="w-4 h-4 text-bh" />
+   582→                                  <p className="text-sm font-medium">Quick Start</p>
+   583→                                </div>
+   584→                                <p className="text-xs text-muted-foreground">
+   585→                                  Use this key to authenticate API requests.
+   586→                                </p>
+   587→
+   588→                                <Tabs defaultValue="curl" className="w-full">
+   589→                                  <TabsList className="w-full h-8">
+   590→                                    <TabsTrigger value="curl" className="text-xs flex-1 gap-1">
+   591→                                      <Terminal className="w-3 h-3" />
+   592→                                      cURL
+   593→                                    </TabsTrigger>
+   594→                                    <TabsTrigger value="js" className="text-xs flex-1 gap-1">
+   595→                                      <Globe className="w-3 h-3" />
+   596→                                      JavaScript
+   597→                                    </TabsTrigger>
+   598→                                  </TabsList>
+   599→                                  <TabsContent value="curl" className="mt-3">
+   600→                                    <div className="relative">
+   601→                                      <pre className="rounded-lg bg-zinc-900 dark:bg-zinc-800 text-zinc-100 p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
+   602→{`curl -X POST https://api.businesshub.ai/v1/chat/completions \\
+   603→  -H "Authorization: Bearer ${revealId === k.id ? k.key : maskKey(k.key)}" \\
+   604→  -H "Content-Type: application/json" \\
+   605→  -d '{
+   606→    "model": "gpt-4o-mini",
+   607→    "messages": [
+   608→      {"role": "user", "content": "Hello, BusinessHub!"}
+   609→    ]
+   610→  }'`}
+   611→                                      </pre>
+   612→                                      <Button
+   613→                                        size="icon"
+   614→                                        variant="ghost"
+   615→                                        className="absolute top-2 right-2 w-7 h-7 bg-zinc-700/50 hover:bg-zinc-700"
+   616→                                        onClick={() =>
+   617→                                          copySnippet(
+   618→                                            `curl -X POST https://api.businesshub.ai/v1/chat/completions -H "Authorization: Bearer ${k.key}" -H "Content-Type: application/json" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello, BusinessHub!"}]}'`,
+   619→                                            'curl-' + k.id
+   620→                                          )
+   621→                                        }
+   622→                                      >
+   623→                                        {copiedSnippet === 'curl-' + k.id ? (
+   624→                                          <Check className="w-3 h-3 text-bh" />
+   625→                                        ) : (
+   626→                                          <Copy className="w-3 h-3" />
+   627→                                        )}
+   628→                                      </Button>
+   629→                                    </div>
+   630→                                  </TabsContent>
+   631→                                  <TabsContent value="js" className="mt-3">
+   632→                                    <div className="relative">
+   633→                                      <pre className="rounded-lg bg-zinc-900 dark:bg-zinc-800 text-zinc-100 p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
+   634→{`const response = await fetch(
+   635→  'https://api.businesshub.ai/v1/chat/completions',
+   636→  {
+   637→    method: 'POST',
+   638→    headers: {
+   639→      'Authorization': 'Bearer ${revealId === k.id ? k.key : maskKey(k.key)}',
+   640→      'Content-Type': 'application/json',
+   641→    },
+   642→    body: JSON.stringify({
+   643→      model: 'gpt-4o-mini',
+   644→      messages: [
+   645→        { role: 'user', content: 'Hello, BusinessHub!' }
+   646→      ],
+   647→    }),
+   648→  }
+   649→);
+   650→
+   651→const data = await response.json();
+   652→console.log(data.choices[0].message.content);`}
+   653→                                      </pre>
+   654→                                      <Button
+   655→                                        size="icon"
+   656→                                        variant="ghost"
+   657→                                        className="absolute top-2 right-2 w-7 h-7 bg-zinc-700/50 hover:bg-zinc-700"
+   658→                                        onClick={() =>
+   659→                                          copySnippet(
+   660→                                            `const response = await fetch('https://api.businesshub.ai/v1/chat/completions', { method: 'POST', headers: { 'Authorization': 'Bearer ${k.key}', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Hello, BusinessHub!' }] }) }); const data = await response.json();`,
+   661→                                            'js-' + k.id
+   662→                                          )
+   663→                                        }
+   664→                                      >
+   665→                                        {copiedSnippet === 'js-' + k.id ? (
+   666→                                          <Check className="w-3 h-3 text-bh" />
+   667→                                        ) : (
+   668→                                          <Copy className="w-3 h-3" />
+   669→                                        )}
+   670→                                      </Button>
+   671→                                    </div>
+   672→                                  </TabsContent>
+   673→                                </Tabs>
+   674→                              </div>
+   675→                            </div>
+   676→                          </motion.div>
+   677→                        )}
+   678→                      </AnimatePresence>
+   679→                    </motion.div>
+   680→                  );
+   681→                })}
+   682→              </div>
+   683→            )}
+   684→          </CardContent>
+   685→        </Card>
+   686→      </div>
+   687→    </div>
+   688→  );
+   689→}
+   690→

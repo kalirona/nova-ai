@@ -75,7 +75,6 @@ export function SettingsView() {
   const { theme, setTheme } = useTheme();
   const [name, setName] = useState(user?.name || '');
   const [saving, setSaving] = useState(false);
-  const [notifications, setNotifications] = useState(true);
   const [autoSave, setAutoSave] = useState(true);
   const [language, setLanguage] = useState('en');
   const [deleting, setDeleting] = useState(false);
@@ -417,30 +416,6 @@ export function SettingsView() {
           </CardContent>
         </Card>
 
-        {/* Profile Completion Card */}
-        <div className="border border-border/50 rounded-xl p-4 mb-6">
-          <div className="flex items-center gap-4">
-            <div className="relative w-16 h-16 shrink-0">
-              <svg className="w-16 h-16" viewBox="0 0 36 36">
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3" className="text-muted" />
-                <circle
-                  cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3"
-                  strokeDasharray="100 100"
-                  strokeDashoffset={`${100 - profileCompletion}`}
-                  className="text-bh"
-                  transform="rotate(-90 18 18)"
-                />
-              </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-bh">{profileCompletion}%</span>
-            </div>
-            <div>
-              <p className="text-sm font-semibold">Profile Completion</p>
-              <p className="text-sm font-semibold text-bh">{profileCompletion}%</p>
-              <p className="text-xs text-muted-foreground">Complete your profile to unlock all features</p>
-            </div>
-          </div>
-        </div>
-
         {/* Profile Card */}
         <Card className="border-border/50">
           <CardHeader className="pb-4">
@@ -665,7 +640,7 @@ export function SettingsView() {
             <Separator />
             <div className="flex items-center justify-between pt-1">
               <span className="text-sm text-muted-foreground">Export all your data</span>
-              <Button variant="outline" size="sm" className="text-xs" onClick={() => toast.success('Data export started. Check your email.')}>
+              <Button variant="outline" size="sm" className="text-xs" onClick={handleExportData}>
                 <Download className="w-3.5 h-3.5 mr-1.5" />
                 Export All Data
               </Button>
@@ -841,7 +816,12 @@ export function SettingsView() {
                 variant="outline"
                 size="sm"
                 className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10"
-                onClick={() => { toast.info('Coming soon!'); }}
+                onClick={() => {
+                  if (!window.confirm('Are you sure? This will clear all local data and sign you out.')) return;
+                  localStorage.clear();
+                  useAppStore.getState().reset();
+                  toast.success('All data has been reset');
+                }}
                 disabled={resetting}
               >
                 Reset

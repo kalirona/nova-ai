@@ -1,6 +1,5 @@
 'use client';
 import { authHeaders } from '@/hooks/use-auth-headers';
-import { formatRelativeTime } from '@/lib/utils';
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
@@ -22,7 +21,7 @@ import { Separator } from '@/components/ui/separator';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Bot, Plus, Trash2, Settings, Loader2, Send, Sparkles, MoreHorizontal,
+  Bot, Plus, Trash2, Loader2, Send, Sparkles, MoreHorizontal,
   MessageSquare, Clock, Zap, ChevronRight, X, Play, LayoutGrid,
   Code, PenLine, BarChart3, Headphones, Languages, Copy, Check, Rocket,
 } from 'lucide-react';

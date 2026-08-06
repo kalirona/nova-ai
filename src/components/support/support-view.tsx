@@ -114,15 +114,16 @@ export function SupportView() {
     }
     setIsSubmitting(true);
     try {
-      await fetch('/api/support/contact', {
+      const res = await fetch('/api/support/contact', {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify(formData),
       });
+      if (!res.ok) { toast.error('Failed to send message. Please try again.'); return; }
       toast.success('Your message has been sent! We\'ll get back to you shortly.');
       setFormData({ name: '', email: '', subject: '', message: '' });
     } catch {
-      toast.success('Your message has been sent! We\'ll get back to you shortly.');
+      toast.error('Network error. Please check your connection and try again.');
     } finally {
       setIsSubmitting(false);
     }

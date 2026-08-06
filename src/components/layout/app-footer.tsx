@@ -7,7 +7,6 @@ import {
   Building2,
   LayoutDashboard,
   Bot,
-  Building2 as Building2Icon,
   Globe,
   BookOpen,
   Image as ImageIcon,
@@ -35,7 +34,7 @@ const SECTION_META: Record<string, { label: string; icon: LucideIcon }> = {
   dashboard:       { label: 'Dashboard',       icon: LayoutDashboard },
   conversations:   { label: 'Conversations',   icon: Inbox },
   assistant:       { label: 'AI Employee',     icon: Bot },
-  businesses:      { label: 'Businesses',      icon: Building2Icon },
+  businesses:      { label: 'Businesses',      icon: Building2 },
   pages:           { label: 'Websites',        icon: Globe },
   knowledge:       { label: 'Knowledge Base',  icon: BookOpen },
   media:           { label: 'Media Library',   icon: ImageIcon },
@@ -95,6 +94,19 @@ export function AppFooter() {
     useAppStore();
 
   const liveTime = useLiveTime();
+  const [isOnline, setIsOnline] = useState(true);
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
   const plan = workspace?.plan ?? 'Free';
   const workspaceName = workspace?.name ?? 'Personal Workspace';
   const businessCount = businesses.length;
@@ -129,8 +141,8 @@ export function AppFooter() {
       <div className="ml-auto flex items-center gap-0">
         {/* Connection status */}
         <span className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="hidden sm:inline">Connected</span>
+          <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'}`} />
+          <span className="hidden sm:inline">{isOnline ? 'Online' : 'Offline'}</span>
         </span>
 
         <Separator />

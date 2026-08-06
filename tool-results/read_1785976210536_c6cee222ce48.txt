@@ -1,0 +1,711 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useState, useMemo } from 'react';
+     4→     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→     5→import { useAppStore } from '@/lib/store';
+     6→     6→import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
+     7→     7→import { getPermissionSet, type WorkspaceRole } from '@/lib/permissions-client';
+     8→     8→import { Button } from '@/components/ui/button';
+     9→     9→import { Input } from '@/components/ui/input';
+    10→    10→import { Label } from '@/components/ui/label';
+    11→    11→import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+    12→    12→import { Separator } from '@/components/ui/separator';
+    13→    13→import { Loader2, Sparkles, ArrowRight, Eye, EyeOff, Github, Bot, FileText, Shield, Mail } from 'lucide-react';
+    14→    14→import { toast } from 'sonner';
+    15→    15→
+    16→    16→function getPasswordStrength(pwd: string): { label: string; color: string; percent: number } {
+    17→    17→  if (!pwd) return { label: '', color: '', percent: 0 };
+    18→    18→  let score = 0;
+    19→    19→  if (pwd.length >= 6) score++;
+    20→    20→  if (pwd.length >= 10) score++;
+    21→    21→  if (/[A-Z]/.test(pwd)) score++;
+    22→    22→  if (/[0-9]/.test(pwd)) score++;
+    23→    23→  if (/[^A-Za-z0-9]/.test(pwd)) score++;
+    24→    24→
+    25→    25→  if (score <= 2) return { label: 'Weak', color: 'bg-rose-500', percent: 33 };
+    26→    26→  if (score <= 3) return { label: 'Medium', color: 'bg-amber-500', percent: 66 };
+    27→    27→  return { label: 'Strong', color: 'bg-emerald-500', percent: 100 };
+    28→    28→}
+    29→    29→
+    30→    30→function isValidEmail(email: string): boolean {
+    31→    31→  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    32→    32→}
+    33→    33→
+    34→    34→const FEATURES = [
+    35→    35→  {
+    36→    36→    icon: Bot,
+    37→    37→    title: 'AI Chatbots',
+    38→    38→    description: 'Build custom AI chatbots for your website',
+    39→    39→  },
+    40→    40→  {
+    41→    41→    icon: Sparkles,
+    42→    42→    title: 'AI Assistant',
+    43→    43→    description: 'AI-powered content creation and analysis',
+    44→    44→  },
+    45→    45→  {
+    46→    46→    icon: FileText,
+    47→    47→    title: 'Website Builder',
+    48→    48→    description: 'Create and manage business web pages',
+    49→    49→  },
+    50→    50→  {
+    51→    51→    icon: Shield,
+    52→    52→    title: 'Knowledge Base',
+    53→    53→    description: 'Train AI with your business documents',
+    54→    54→  },
+    55→    55→];
+    56→    56→
+    57→    57→const containerVariants = {
+    58→    58→  hidden: { opacity: 0 },
+    59→    59→  visible: {
+    60→    60→    opacity: 1,
+    61→    61→    transition: {
+    62→    62→      staggerChildren: 0.12,
+    63→    63→      delayChildren: 0.3,
+    64→    64→    },
+    65→    65→  },
+    66→    66→};
+    67→    67→
+    68→    68→const itemVariants = {
+    69→    69→  hidden: { opacity: 0, y: 16 },
+    70→    70→  visible: {
+    71→    71→    opacity: 1,
+    72→    72→    y: 0,
+    73→    73→    transition: { duration: 0.4, ease: 'easeOut' as const },
+    74→    74→  },
+    75→    75→};
+    76→    76→
+    77→    77→export function AuthForm() {
+    78→    78→  const { authView, setAuthView, setView, setUser, setWorkspace, setMemberRole, setPermissions, setShowLanding } = useAppStore();
+    79→    79→  const [loading, setLoading] = useState(false);
+    80→    80→  const [name, setName] = useState('');
+    81→    81→  const [email, setEmail] = useState('');
+    82→    82→  const [password, setPassword] = useState('');
+    83→    83→  const [showPassword, setShowPassword] = useState(false);
+    84→    84→  const [emailTouched, setEmailTouched] = useState(false);
+    85→    85→  const [emailBlurred, setEmailBlurred] = useState(false);
+    86→    86→  const [forgotEmail, setForgotEmail] = useState('');
+    87→    87→  const [forgotEmailTouched, setForgotEmailTouched] = useState(false);
+    88→    88→  const [forgotEmailBlurred, setForgotEmailBlurred] = useState(false);
+    89→    89→  const [forgotSent, setForgotSent] = useState(false);
+    90→    90→
+    91→    91→  const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
+    92→    92→  const emailInvalid = emailBlurred && email.length > 0 && !isValidEmail(email);
+    93→    93→  const forgotEmailInvalid = forgotEmailBlurred && forgotEmail.length > 0 && !isValidEmail(forgotEmail);
+    94→    94→
+    95→    95→  const handleSubmit = async (e: React.FormEvent) => {
+    96→    96→    e.preventDefault();
+    97→    97→    if (emailInvalid) return;
+    98→    98→    setLoading(true);
+    99→    99→
+   100→   100→    try {
+   101→   101→      const endpoint = authView === 'login' ? '/api/auth/login' : '/api/auth/register';
+   102→   102→      const body = authView === 'login' ? { email, password } : { email, password, name };
+   103→   103→
+   104→   104→      const res = await fetch(endpoint, {
+   105→   105→        method: 'POST',
+   106→   106→        headers: { 'Content-Type': 'application/json' },
+   107→   107→        body: JSON.stringify(body),
+   108→   108→      });
+   109→   109→
+   110→   110→      const data = await res.json();
+   111→   111→      if (!res.ok) {
+   112→   112→        toast.error(data.error || 'Something went wrong');
+   113→   113→        return;
+   114→   114→      }
+   115→   115→
+   116→   116→      if (data.token) {
+   117→   117→        localStorage.setItem('bh_token', data.token);
+   118→   118→        setUser(data.user);
+   119→   119→        setWorkspace(data.workspace);
+   120→   120→        // On fresh login/register, the API returns user/workspace but not memberRole.
+   121→   121→        // Page.tsx session check will populate memberRole and permissions.
+   122→   122→        // For register, the user is always 'owner' of their new workspace.
+   123→   123→        const role = 'owner' as WorkspaceRole;
+   124→   124→        setMemberRole(role);
+   125→   125→        setPermissions(getPermissionSet(role));
+   126→   126→        setView('app');
+   127→   127→        toast.success(authView === 'login' ? 'Welcome back!' : 'Account created!');
+   128→   128→      }
+   129→   129→    } catch {
+   130→   130→      toast.error('Connection error');
+   131→   131→    } finally {
+   132→   132→      setLoading(false);
+   133→   133→    }
+   134→   134→  };
+   135→   135→
+   136→   136→  const handleSocialLogin = (provider: string) => {
+   137→   137→    toast.info(`${provider} login coming soon!`);
+   138→   138→  };
+   139→   139→
+   140→   140→  const handleForgotPassword = async (e: React.FormEvent) => {
+   141→   141→    e.preventDefault();
+   142→   142→    if (forgotEmailInvalid || !forgotEmail) return;
+   143→   143→    setLoading(true);
+   144→   144→    try {
+   145→   145→      const res = await fetch('/api/auth/forgot-password', {
+   146→   146→        method: 'POST',
+   147→   147→        headers: { 'Content-Type': 'application/json' },
+   148→   148→        body: JSON.stringify({ email: forgotEmail }),
+   149→   149→      });
+   150→   150→      const data = await res.json();
+   151→   151→      if (!res.ok) {
+   152→   152→        toast.error(data.error || 'Something went wrong');
+   153→   153→        return;
+   154→   154→      }
+   155→   155→      setForgotSent(true);
+   156→   156→      toast.success('Reset link sent! Check your email.');
+   157→   157→    } catch {
+   158→   158→      toast.error('Connection error');
+   159→   159→    } finally {
+   160→   160→      setLoading(false);
+   161→   161→    }
+   162→   162→  };
+   163→   163→
+   164→   164→  const handleBackToLogin = () => {
+   165→   165→    setForgotSent(false);
+   166→   166→    setForgotEmail('');
+   167→   167→    setForgotEmailTouched(false);
+   168→   168→    setForgotEmailBlurred(false);
+   169→   169→    setAuthView('login');
+   170→   170→  };
+   171→   171→
+   172→   172→  const handleForgotClick = () => {
+   173→   173→    setForgotSent(false);
+   174→   174→    setForgotEmail(email);
+   175→   175→    setForgotEmailTouched(false);
+   176→   176→    setForgotEmailBlurred(false);
+   177→   177→    setAuthView('forgot-password');
+   178→   178→  };
+   179→   179→
+   180→   180→  return (
+   181→   181→    <div className="min-h-screen flex relative overflow-hidden">
+   182→   182→      {/* Top gradient line */}
+   183→   183→      <div className="absolute top-0 left-0 right-0 h-1 bh-gradient z-50" />
+   184→   184→
+   185→   185→      {/* ========== Left branding panel – hidden on mobile ========== */}
+   186→   186→      <div className="hidden lg:flex lg:w-1/2 relative flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-12 overflow-hidden">
+   187→   187→        {/* Dot-pattern overlay */}
+   188→   188→        <div className="absolute inset-0 dot-pattern opacity-30" />
+   189→   189→
+   190→   190→        {/* Animated gradient orbs */}
+   191→   191→        <div className="absolute -top-32 -left-32 w-[500px] h-[500px] bg-bh/8 rounded-full blur-[120px] animate-pulse-glow" />
+   192→   192→        <div className="absolute -bottom-40 -right-40 w-[400px] h-[400px] bg-bh/5 rounded-full blur-[100px]" />
+   193→   193→        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-bh/4 rounded-full blur-[80px] animate-float" />
+   194→   194→
+   195→   195→        {/* Top section – Logo + tagline */}
+   196→   196→        <div className="relative z-10">
+   197→   197→          <motion.div
+   198→   198→            initial={{ opacity: 0, x: -20 }}
+   199→   199→            animate={{ opacity: 1, x: 0 }}
+   200→   200→            transition={{ duration: 0.5 }}
+   201→   201→            className="flex items-center gap-3 mb-4"
+   202→   202→          >
+   203→   203→            <div className="flex items-center justify-center w-10 h-10 rounded-xl bh-gradient animate-pulse-glow">
+   204→   204→              <Sparkles className="w-5 h-5 text-white" />
+   205→   205→            </div>
+   206→   206→            <div>
+   207→   207→              <span className="text-lg font-bold text-white">{APP_NAME}</span>
+   208→   208→              <span className="ml-2 text-xs font-medium text-bh/70 bg-bh/10 px-1.5 py-0.5 rounded-md">v0.3</span>
+   209→   209→            </div>
+   210→   210→          </motion.div>
+   211→   211→          <motion.p
+   212→   212→            initial={{ opacity: 0, x: -20 }}
+   213→   213→            animate={{ opacity: 1, x: 0 }}
+   214→   214→            transition={{ duration: 0.5, delay: 0.1 }}
+   215→   215→            className="text-white/50 text-sm"
+   216→   216→          >
+   217→   217→            {APP_TAGLINE}
+   218→   218→          </motion.p>
+   219→   219→        </div>
+   220→   220→
+   221→   221→        {/* Middle section – Feature cards */}
+   222→   222→        <motion.div
+   223→   223→          variants={containerVariants}
+   224→   224→          initial="hidden"
+   225→   225→          animate="visible"
+   226→   226→          className="relative z-10 grid grid-cols-2 gap-4 max-w-md"
+   227→   227→        >
+   228→   228→          {FEATURES.map((feature) => (
+   229→   229→            <motion.div
+   230→   230→              key={feature.title}
+   231→   231→              variants={itemVariants}
+   232→   232→              whileHover={{ scale: 1.03, y: -2 }}
+   233→   233→              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+   234→   234→              className="bg-white/5 border border-white/10 rounded-xl p-4 group cursor-default"
+   235→   235→            >
+   236→   236→              <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-bh/10 mb-3 group-hover:bg-bh/15 transition-colors">
+   237→   237→                <feature.icon className="w-4 h-4 text-bh" />
+   238→   238→              </div>
+   239→   239→              <h3 className="text-sm font-semibold text-white/90 mb-1">{feature.title}</h3>
+   240→   240→              <p className="text-xs text-white/50 leading-relaxed">{feature.description}</p>
+   241→   241→            </motion.div>
+   242→   242→          ))}
+   243→   243→        </motion.div>
+   244→   244→
+   245→   245→        {/* Bottom section – Trust badge */}
+   246→   246→        <motion.div
+   247→   247→          initial={{ opacity: 0, y: 16 }}
+   248→   248→          animate={{ opacity: 1, y: 0 }}
+   249→   249→          transition={{ duration: 0.5, delay: 0.7 }}
+   250→   250→          className="relative z-10 flex items-center gap-3"
+   251→   251→        >
+   252→   252→          <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-4 py-2">
+   253→   253→            <Shield className="w-3.5 h-3.5 text-bh" />
+   254→   254→            <span className="text-xs text-white/60">Trusted by 10,000+ teams worldwide</span>
+   255→   255→          </div>
+   256→   256→        </motion.div>
+   257→   257→      </div>
+   258→   258→
+   259→   259→      {/* ========== Right form panel ========== */}
+   260→   260→      <div className="flex-1 flex items-center justify-center p-6 lg:p-12 bg-background relative">
+   261→   261→        <motion.div
+   262→   262→          initial={{ opacity: 0, y: 20 }}
+   263→   263→          animate={{ opacity: 1, y: 0 }}
+   264→   264→          transition={{ duration: 0.5 }}
+   265→   265→          className="w-full max-w-md relative z-10"
+   266→   266→        >
+   267→   267→          {/* Back to landing link */}
+   268→   268→          <button
+   269→   269→            type="button"
+   270→   270→            onClick={() => setShowLanding(true)}
+   271→   271→            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6 group"
+   272→   272→          >
+   273→   273→            <svg className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+   274→   274→            Back to home
+   275→   275→          </button>
+   276→   276→
+   277→   277→          {/* Mobile logo – visible only on mobile/tablet */}
+   278→   278→          <div className="lg:hidden text-center mb-8">
+   279→   279→            <motion.div
+   280→   280→              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bh-gradient mb-4 animate-pulse-glow"
+   281→   281→              whileHover={{ scale: 1.05 }}
+   282→   282→              whileTap={{ scale: 0.95 }}
+   283→   283→            >
+   284→   284→              <Sparkles className="w-6 h-6 text-white" />
+   285→   285→            </motion.div>
+   286→   286→            <h1 className="text-2xl font-bold tracking-tight">{APP_NAME}</h1>
+   287→   287→            <p className="text-muted-foreground text-sm mt-1">{APP_TAGLINE}</p>
+   288→   288→          </div>
+   289→   289→
+   290→   290→          <Card className="border-border/50 shadow-lg shadow-black/5">
+   291→   291→            <AnimatePresence mode="wait">
+   292→   292→              {authView === 'forgot-password' ? (
+   293→   293→                /* ========== Forgot Password View ========== */
+   294→   294→                <motion.div
+   295→   295→                  key="forgot-password"
+   296→   296→                  initial={{ opacity: 0, x: 20 }}
+   297→   297→                  animate={{ opacity: 1, x: 0 }}
+   298→   298→                  exit={{ opacity: 0, x: -20 }}
+   299→   299→                  transition={{ duration: 0.2 }}
+   300→   300→                >
+   301→   301→                  <CardHeader className="space-y-1 pb-4">
+   302→   302→                    <CardTitle className="text-xl">Reset your password</CardTitle>
+   303→   303→                    <CardDescription>
+   304→   304→                      {forgotSent
+   305→   305→                        ? 'Check your email for a reset link'
+   306→   306→                        : 'Enter your email and we\'ll send you a reset link'}
+   307→   307→                    </CardDescription>
+   308→   308→                  </CardHeader>
+   309→   309→                  <CardContent>
+   310→   310→                    {forgotSent ? (
+   311→   311→                      <div className="space-y-4">
+   312→   312→                        <div className="flex items-center justify-center w-12 h-12 rounded-full bg-emerald-500/10 mx-auto">
+   313→   313→                          <Mail className="w-6 h-6 text-emerald-500" />
+   314→   314→                        </div>
+   315→   315→                        <p className="text-sm text-center text-muted-foreground">
+   316→   316→                          If an account exists with <span className="font-medium text-foreground">{forgotEmail}</span>, you will receive a password reset link shortly.
+   317→   317→                        </p>
+   318→   318→                        <Button
+   319→   319→                          type="button"
+   320→   320→                          variant="outline"
+   321→   321→                          className="w-full h-11 rounded-xl"
+   322→   322→                          onClick={handleBackToLogin}
+   323→   323→                        >
+   324→   324→                          <svg className="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+   325→   325→                          Back to Sign In
+   326→   326→                        </Button>
+   327→   327→                      </div>
+   328→   328→                    ) : (
+   329→   329→                      <>
+   330→   330→                        <div className="flex items-center justify-center mb-4">
+   331→   331→                          <div className="flex items-center justify-center w-12 h-12 rounded-full bg-bh/10">
+   332→   332→                            <Mail className="w-6 h-6 text-bh" />
+   333→   333→                          </div>
+   334→   334→                        </div>
+   335→   335→                        <form onSubmit={handleForgotPassword} className="space-y-4 relative">
+   336→   336→                          {loading && (
+   337→   337→                            <motion.div
+   338→   338→                              initial={{ opacity: 0 }}
+   339→   339→                              animate={{ opacity: 1 }}
+   340→   340→                              exit={{ opacity: 0 }}
+   341→   341→                              className="absolute inset-0 z-10 rounded-lg bg-background/60 backdrop-blur-[1px] flex items-center justify-center"
+   342→   342→                            >
+   343→   343→                              <div className="flex flex-col items-center gap-3">
+   344→   344→                                <Loader2 className="w-6 h-6 animate-spin text-bh" />
+   345→   345→                                <span className="text-sm text-muted-foreground">Sending...</span>
+   346→   346→                              </div>
+   347→   347→                            </motion.div>
+   348→   348→                          )}
+   349→   349→                          <div className="space-y-2">
+   350→   350→                            <Label htmlFor="forgot-email">Email address</Label>
+   351→   351→                            <Input
+   352→   352→                              id="forgot-email"
+   353→   353→                              type="email"
+   354→   354→                              placeholder="you@example.com"
+   355→   355→                              value={forgotEmail}
+   356→   356→                              onChange={(e) => {
+   357→   357→                                setForgotEmail(e.target.value);
+   358→   358→                                if (forgotEmailTouched) setForgotEmailBlurred(true);
+   359→   359→                              }}
+   360→   360→                              onBlur={() => {
+   361→   361→                                setForgotEmailTouched(true);
+   362→   362→                                setForgotEmailBlurred(true);
+   363→   363→                              }}
+   364→   364→                              required
+   365→   365→                              disabled={loading}
+   366→   366→                              autoFocus
+   367→   367→                              className={`rounded-xl h-11 focus-visible:ring-bh/30 ${forgotEmailInvalid ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+   368→   368→                            />
+   369→   369→                            {forgotEmailInvalid && (
+   370→   370→                              <motion.p
+   371→   371→                                initial={{ opacity: 0, y: -4 }}
+   372→   372→                                animate={{ opacity: 1, y: 0 }}
+   373→   373→                                className="text-xs text-destructive"
+   374→   374→                              >
+   375→   375→                                Please enter a valid email address
+   376→   376→                              </motion.p>
+   377→   377→                            )}
+   378→   378→                          </div>
+   379→   379→                          <Button
+   380→   380→                            type="submit"
+   381→   381→                            className="w-full h-11 bh-gradient text-white font-medium hover:shadow-lg hover:shadow-bh/20 transition-shadow active:scale-[0.98]"
+   382→   382→                            disabled={loading}
+   383→   383→                          >
+   384→   384→                            {loading ? (
+   385→   385→                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+   386→   386→                            ) : (
+   387→   387→                              <Mail className="w-4 h-4 mr-2" />
+   388→   388→                            )}
+   389→   389→                            Send Reset Link
+   390→   390→                          </Button>
+   391→   391→                        </form>
+   392→   392→                        <div className="mt-4 text-center text-sm">
+   393→   393→                          <button
+   394→   394→                            type="button"
+   395→   395→                            onClick={handleBackToLogin}
+   396→   396→                            className="text-muted-foreground hover:text-foreground transition-colors"
+   397→   397→                            disabled={loading}
+   398→   398→                          >
+   399→   399→                            <svg className="w-3.5 h-3.5 inline-block mr-1 -mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+   400→   400→                            Back to Sign In
+   401→   401→                          </button>
+   402→   402→                        </div>
+   403→   403→                      </>
+   404→   404→                    )}
+   405→   405→                  </CardContent>
+   406→   406→                </motion.div>
+   407→   407→              ) : (
+   408→   408→                /* ========== Login / Register View ========== */
+   409→   409→              <motion.div
+   410→   410→                key={authView}
+   411→   411→                initial={{ opacity: 0, x: authView === 'login' ? -20 : 20 }}
+   412→   412→                animate={{ opacity: 1, x: 0 }}
+   413→   413→                exit={{ opacity: 0, x: authView === 'login' ? 20 : -20 }}
+   414→   414→                transition={{ duration: 0.2 }}
+   415→   415→              >
+   416→   416→                <CardHeader className="space-y-1 pb-4">
+   417→   417→                  <CardTitle className="text-xl">
+   418→   418→                    {authView === 'login' ? 'Welcome back' : 'Create an account'}
+   419→   419→                  </CardTitle>
+   420→   420→                  <CardDescription>
+   421→   421→                    {authView === 'login'
+   422→   422→                      ? 'Sign in to your workspace'
+   423→   423→                      : 'Get started with BusinessHub AI for free'}
+   424→   424→                  </CardDescription>
+   425→   425→                </CardHeader>
+   426→   426→                <CardContent>
+   427→   427→                  {/* Social login buttons */}
+   428→   428→                  <div className="flex gap-3 mb-5">
+   429→   429→                    <Button
+   430→   430→                      type="button"
+   431→   431→                      variant="outline"
+   432→   432→                      className="flex-1 h-11 text-xs font-medium hover:bg-muted transition-colors"
+   433→   433→                      onClick={() => handleSocialLogin('Google')}
+   434→   434→                      disabled={loading}
+   435→   435→                    >
+   436→   436→                      <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24">
+   437→   437→                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
+   438→   438→                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+   439→   439→                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+   440→   440→                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+   441→   441→                      </svg>
+   442→   442→                      Google
+   443→   443→                    </Button>
+   444→   444→                    <Button
+   445→   445→                      type="button"
+   446→   446→                      variant="outline"
+   447→   447→                      className="flex-1 h-11 text-xs font-medium hover:bg-muted transition-colors"
+   448→   448→                      onClick={() => handleSocialLogin('GitHub')}
+   449→   449→                      disabled={loading}
+   450→   450→                    >
+   451→   451→                      <Github className="w-4 h-4 mr-2" />
+   452→   452→                      GitHub
+   453→   453→                    </Button>
+   454→   454→                    <Button
+   455→   455→                      type="button"
+   456→   456→                      variant="outline"
+   457→   457→                      className="flex-1 h-11 text-xs font-medium hover:bg-muted transition-colors"
+   458→   458→                      onClick={() => handleSocialLogin('Microsoft')}
+   459→   459→                      disabled={loading}
+   460→   460→                    >
+   461→   461→                      <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24">
+   462→   462→                        <rect x="1" y="1" width="10" height="10" fill="#F25022"/>
+   463→   463→                        <rect x="13" y="1" width="10" height="10" fill="#7FBA00"/>
+   464→   464→                        <rect x="1" y="13" width="10" height="10" fill="#00A4EF"/>
+   465→   465→                        <rect x="13" y="13" width="10" height="10" fill="#FFB900"/>
+   466→   466→                      </svg>
+   467→   467→                      Microsoft
+   468→   468→                    </Button>
+   469→   469→                  </div>
+   470→   470→
+   471→   471→                  <div className="relative mb-5">
+   472→   472→                    <Separator />
+   473→   473→                    <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-2 text-[11px] text-muted-foreground uppercase tracking-wider">
+   474→   474→                      or continue with email
+   475→   475→                    </span>
+   476→   476→                  </div>
+   477→   477→
+   478→   478→                  {/* No credit card badge */}
+   479→   479→                  <div className="flex items-center justify-center gap-2 mb-4">
+   480→   480→                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/50 rounded-full px-3 py-1">
+   481→   481→                      <Shield className="w-3 h-3 text-bh" />
+   482→   482→                      No credit card required
+   483→   483→                    </span>
+   484→   484→                  </div>
+   485→   485→
+   486→   486→                  {/* Demo accounts */}
+   487→   487→                  <div className="mb-4 space-y-2">
+   488→   488→                    <div className="flex items-center justify-between">
+   489→   489→                      <span className="text-[10px] text-muted-foreground/70 uppercase tracking-wider font-medium">Demo Accounts</span>
+   490→   490→                      <button
+   491→   491→                        type="button"
+   492→   492→                        onClick={async () => {
+   493→   493→                          try {
+   494→   494→                            const res = await fetch('/api/seed', { method: 'POST' });
+   495→   495→                            const data = await res.json();
+   496→   496→                            if (data.success) toast.success(`${data.accounts.length} demo accounts ready`);
+   497→   497→                            else toast.error('Seed failed');
+   498→   498→                          } catch { toast.error('Connection error'); }
+   499→   499→                        }}
+   500→   500→                        className="text-[10px] text-bh hover:text-bh/80 font-medium transition-colors"
+   501→   501→                      >
+   502→   502→                        Seed all accounts
+   503→   503→                      </button>
+   504→   504→                    </div>
+   505→   505→                    <div className="grid grid-cols-5 gap-1.5">
+   506→   506→                      {[
+   507→   507→                        { role: 'Owner', email: 'owner@demo.ai', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
+   508→   508→                        { role: 'Admin', email: 'admin@demo.ai', color: 'bg-sky-500/10 text-sky-600 border-sky-500/20' },
+   509→   509→                        { role: 'Manager', email: 'manager@demo.ai', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
+   510→   510→                        { role: 'Member', email: 'member@demo.ai', color: 'bg-violet-500/10 text-violet-600 border-violet-500/20' },
+   511→   511→                        { role: 'Guest', email: 'guest@demo.ai', color: 'bg-zinc-500/10 text-zinc-500 border-zinc-500/20' },
+   512→   512→                      ].map((acct) => (
+   513→   513→                        <button
+   514→   514→                          key={acct.role}
+   515→   515→                          type="button"
+   516→   516→                          onClick={() => {
+   517→   517→                            setEmail(acct.email);
+   518→   518→                            setPassword('Demo123!');
+   519→   519→                            if (authView === 'register') setAuthView('login');
+   520→   520→                          }}
+   521→   521→                          className={`flex flex-col items-center gap-0.5 rounded-lg border px-1 py-1.5 text-[10px] font-medium transition-all hover:scale-105 active:scale-95 ${acct.color}`}
+   522→   522→                          disabled={loading}
+   523→   523→                        >
+   524→   524→                          <span>{acct.role}</span>
+   525→   525→                          <span className="text-[8px] opacity-60 truncate w-full text-center">@demo.ai</span>
+   526→   526→                        </button>
+   527→   527→                      ))}
+   528→   528→                    </div>
+   529→   529→                    <p className="text-[9px] text-muted-foreground/50 text-center">
+   530→   530→                      Password: Demo123! — Click a role above to auto-fill
+   531→   531→                    </p>
+   532→   532→                  </div>
+   533→   533→
+   534→   534→                  <form onSubmit={handleSubmit} className="space-y-4 relative">
+   535→   535→                    {/* Loading shimmer overlay */}
+   536→   536→                    {loading && (
+   537→   537→                      <motion.div
+   538→   538→                        initial={{ opacity: 0 }}
+   539→   539→                        animate={{ opacity: 1 }}
+   540→   540→                        exit={{ opacity: 0 }}
+   541→   541→                        className="absolute inset-0 z-10 rounded-lg bg-background/60 backdrop-blur-[1px] flex items-center justify-center"
+   542→   542→                      >
+   543→   543→                        <div className="flex flex-col items-center gap-3">
+   544→   544→                          <Loader2 className="w-6 h-6 animate-spin text-bh" />
+   545→   545→                          <span className="text-sm text-muted-foreground">Authenticating...</span>
+   546→   546→                        </div>
+   547→   547→                      </motion.div>
+   548→   548→                    )}
+   549→   549→
+   550→   550→                    {authView === 'register' && (
+   551→   551→                      <div className="space-y-2">
+   552→   552→                        <Label htmlFor="name">Name</Label>
+   553→   553→                        <Input
+   554→   554→                          id="name"
+   555→   555→                          placeholder="Your name"
+   556→   556→                          value={name}
+   557→   557→                          onChange={(e) => setName(e.target.value)}
+   558→   558→                          disabled={loading}
+   559→   559→                          className="rounded-xl h-11 focus-visible:ring-bh/30"
+   560→   560→                        />
+   561→   561→                      </div>
+   562→   562→                    )}
+   563→   563→                    <div className="space-y-2">
+   564→   564→                      <Label htmlFor="email">Email</Label>
+   565→   565→                      <Input
+   566→   566→                        id="email"
+   567→   567→                        type="email"
+   568→   568→                        placeholder="you@example.com"
+   569→   569→                        value={email}
+   570→   570→                        onChange={(e) => {
+   571→   571→                          setEmail(e.target.value);
+   572→   572→                          if (emailTouched) setEmailBlurred(true);
+   573→   573→                        }}
+   574→   574→                        onBlur={() => {
+   575→   575→                          setEmailTouched(true);
+   576→   576→                          setEmailBlurred(true);
+   577→   577→                        }}
+   578→   578→                        required
+   579→   579→                        disabled={loading}
+   580→   580→                        className={`rounded-xl h-11 focus-visible:ring-bh/30 ${emailInvalid ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+   581→   581→                      />
+   582→   582→                      {emailInvalid && (
+   583→   583→                        <motion.p
+   584→   584→                          initial={{ opacity: 0, y: -4 }}
+   585→   585→                          animate={{ opacity: 1, y: 0 }}
+   586→   586→                          className="text-xs text-destructive"
+   587→   587→                        >
+   588→   588→                          Please enter a valid email address
+   589→   589→                        </motion.p>
+   590→   590→                      )}
+   591→   591→                    </div>
+   592→   592→                    <div className="space-y-2">
+   593→   593→                      <Label htmlFor="password">Password</Label>
+   594→   594→                      <div className="relative">
+   595→   595→                        <Input
+   596→   596→                          id="password"
+   597→   597→                          type={showPassword ? 'text' : 'password'}
+   598→   598→                          placeholder="••••••••"
+   599→   599→                          value={password}
+   600→   600→                          onChange={(e) => setPassword(e.target.value)}
+   601→   601→                          required
+   602→   602→                          minLength={6}
+   603→   603→                          disabled={loading}
+   604→   604→                          className="rounded-xl h-11 pr-10 focus-visible:ring-bh/30"
+   605→   605→                        />
+   606→   606→                        <button
+   607→   607→                          type="button"
+   608→   608→                          tabIndex={-1}
+   609→   609→                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+   610→   610→                          onClick={() => setShowPassword(!showPassword)}
+   611→   611→                          disabled={loading}
+   612→   612→                        >
+   613→   613→                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+   614→   614→                        </button>
+   615→   615→                      </div>
+   616→   616→
+   617→   617→                      {/* Forgot password link — only on login */}
+   618→   618→                      {authView === 'login' && (
+   619→   619→                        <div className="text-right">
+   620→   620→                          <button
+   621→   621→                            type="button"
+   622→   622→                            onClick={handleForgotClick}
+   623→   623→                            className="text-xs text-bh hover:text-bh/80 font-medium transition-colors"
+   624→   624→                            disabled={loading}
+   625→   625→                          >
+   626→   626→                            Forgot Password?
+   627→   627→                          </button>
+   628→   628→                        </div>
+   629→   629→                      )}
+   630→   630→
+   631→   631→                      {/* Password strength indicator */}
+   632→   632→                      {password.length > 0 && authView === 'register' && (
+   633→   633→                        <motion.div
+   634→   634→                          initial={{ opacity: 0, height: 0 }}
+   635→   635→                          animate={{ opacity: 1, height: 'auto' }}
+   636→   636→                          exit={{ opacity: 0, height: 0 }}
+   637→   637→                          className="space-y-1.5"
+   638→   638→                        >
+   639→   639→                          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+   640→   640→                            <motion.div
+   641→   641→                              className={`h-full rounded-full ${passwordStrength.color}`}
+   642→   642→                              initial={{ width: 0 }}
+   643→   643→                              animate={{ width: `${passwordStrength.percent}%` }}
+   644→   644→                              transition={{ duration: 0.3, ease: 'easeOut' }}
+   645→   645→                            />
+   646→   646→                          </div>
+   647→   647→                          <div className="flex items-center justify-between">
+   648→   648→                            <span className={`text-[11px] ${
+   649→   649→                              passwordStrength.label === 'Weak' ? 'text-rose-500' :
+   650→   650→                              passwordStrength.label === 'Medium' ? 'text-amber-500' :
+   651→   651→                              'text-emerald-500'
+   652→   652→                            }`}>
+   653→   653→                              {passwordStrength.label}
+   654→   654→                            </span>
+   655→   655→                            <span className="text-[10px] text-muted-foreground">
+   656→   656→                              {password.length < 6 ? 'min 6 characters' : ''}
+   657→   657→                              {!/[A-Z]/.test(password) && password.length >= 6 ? ' • add uppercase' : ''}
+   658→   658→                              {!/[0-9]/.test(password) && password.length >= 6 ? ' • add number' : ''}
+   659→   659→                              {!/[^A-Za-z0-9]/.test(password) && password.length >= 6 ? ' • add special char' : ''}
+   660→   660→                            </span>
+   661→   661→                          </div>
+   662→   662→                        </motion.div>
+   663→   663→                      )}
+   664→   664→                    </div>
+   665→   665→                    <Button
+   666→   666→                      type="submit"
+   667→   667→                      className="w-full h-11 bh-gradient text-white font-medium hover:shadow-lg hover:shadow-bh/20 transition-shadow active:scale-[0.98]"
+   668→   668→                      disabled={loading}
+   669→   669→                    >
+   670→   670→                      {loading ? (
+   671→   671→                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+   672→   672→                      ) : (
+   673→   673→                        <ArrowRight className="w-4 h-4 mr-2" />
+   674→   674→                      )}
+   675→   675→                      {authView === 'login' ? 'Sign in' : 'Create account'}
+   676→   676→                    </Button>
+   677→   677→                  </form>
+   678→   678→
+   679→   679→                  <div className="mt-6 text-center text-sm">
+   680→   680→                    <button
+   681→   681→                      onClick={() => setAuthView(authView === 'login' ? 'register' : 'login')}
+   682→   682→                      className="text-muted-foreground hover:text-foreground transition-colors"
+   683→   683→                      disabled={loading}
+   684→   684→                    >
+   685→   685→                      {authView === 'login' ? (
+   686→   686→                        <>Don&apos;t have an account? <span className="text-bh font-medium">Sign up</span></>
+   687→   687→                      ) : (
+   688→   688→                        <>Already have an account? <span className="text-bh font-medium">Sign in</span></>
+   689→   689→                      )}
+   690→   690→                    </button>
+   691→   691→                  </div>
+   692→   692→                </CardContent>
+   693→   693→              </motion.div>
+   694→   694→              )}
+   695→   695→            </AnimatePresence>
+   696→   696→          </Card>
+   697→   697→
+   698→   698→          {/* Footer links */}
+   699→   699→          <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground/60 mt-6">
+   700→   700→            <a href="#" className="hover:text-bh transition-colors">Terms</a>
+   701→   701→            <span>·</span>
+   702→   702→            <a href="#" className="hover:text-bh transition-colors">Privacy</a>
+   703→   703→            <span>·</span>
+   704→   704→            <a href="#" className="hover:text-bh transition-colors">Docs</a>
+   705→   705→          </div>
+   706→   706→        </motion.div>
+   707→   707→      </div>
+   708→   708→    </div>
+   709→   709→  );
+   710→   710→}
+   711→   711→

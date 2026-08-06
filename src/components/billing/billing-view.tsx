@@ -253,7 +253,6 @@ export function BillingView() {
   }, []);
 
   // Fetch billing data on mount
-  const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
     fetch('/api/billing', {
@@ -270,7 +269,7 @@ export function BillingView() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [refreshKey]);
+  }, []);
 
   // Derived data from API or fallback
   const apiCredits = billingData?.credits ?? user?.credits ?? 100;
@@ -667,7 +666,20 @@ export function BillingView() {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => toast.success('Invoice downloaded')}>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => {
+                            const invoiceText = `Invoice ${item?.id}
+Amount: $${item?.amount?.toFixed(2)}
+Date: ${item?.createdAt}
+Status: ${item?.status}
+
+Thank you for your business.`;
+                            const blob = new Blob([invoiceText], { type: 'text/plain' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url; a.download = `invoice-${item?.id}.txt`; a.click();
+                            URL.revokeObjectURL(url);
+                            toast.success('Invoice downloaded');
+                          }}>
                             <Download className="w-3.5 h-3.5" />
                           </Button>
                         </TableCell>
@@ -1169,7 +1181,7 @@ export function BillingView() {
                   <p className="text-sm text-muted-foreground">123 Innovation Drive</p>
                   <p className="text-sm text-muted-foreground">San Francisco, CA 94105</p>
                   <p className="text-sm text-muted-foreground">United States</p>
-                  <Button variant="link" size="sm" className="text-bh mt-2 p-0 h-auto">Edit address</Button>
+                  <Button variant="link" size="sm" className="text-bh mt-2 p-0 h-auto" onClick={() => toast.info('Address editing coming soon')}>Edit address</Button>
                 </div>
               </CardContent>
             </Card>
@@ -1220,7 +1232,20 @@ export function BillingView() {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toast.info(`Downloading ${invoice.id}...`)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => {
+                            const invoiceText = `Invoice ${invoice?.id}
+Amount: $${invoice?.amount?.toFixed(2)}
+Date: ${invoice?.date}
+Status: ${invoice?.status}
+
+Thank you for your business.`;
+                            const blob = new Blob([invoiceText], { type: 'text/plain' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url; a.download = `invoice-${invoice?.id}.txt`; a.click();
+                            URL.revokeObjectURL(url);
+                            toast.success('Invoice downloaded');
+                          }}>
                             <Download className="w-3.5 h-3.5" />
                           </Button>
                         </TableCell>

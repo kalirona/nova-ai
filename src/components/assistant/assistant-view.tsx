@@ -36,7 +36,7 @@ import {
   Eye, Palette, Building2, BookOpen, Layout, Shield, BarChart3,
   Play, MessageCircle, Hash, Globe, Megaphone, ChevronDown,
   Zap, Target, UserCircle, Mail, Phone, Calendar, AlertCircle,
-  Download, Upload, Palette as PaintBucket, MousePointer,
+  MousePointer,
   RotateCcw, Sun, Moon, Monitor, Code,
 } from 'lucide-react';
 

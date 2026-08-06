@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -397,9 +398,9 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
             <span className="text-sm text-muted-foreground">© {new Date().getFullYear()} {APP_NAME}. All rights reserved.</span>
           </div>
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
-            <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
-            <a href="#" className="hover:text-foreground transition-colors">Terms</a>
-            <a href="#" className="hover:text-foreground transition-colors">Contact</a>
+            <a href="#" className="hover:text-foreground transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Privacy</a>
+            <a href="#" className="hover:text-foreground transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Terms</a>
+            <a href="#" className="hover:text-foreground transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Contact</a>
           </div>
         </div>
       </footer>
