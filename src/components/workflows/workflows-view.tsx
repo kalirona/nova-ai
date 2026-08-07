@@ -124,11 +124,11 @@ const TEMPLATE_ICON_MAP: Record<string, React.ComponentType<{ className?: string
   Mail,
 };
 
-const TEMPLATE_NODES_MAP: Record<string, { type: string; name: string; config: Record<string, string> }[]> = {
+const TEMPLATE_NODES_MAP: Record<string, any> = {
   'content-pipeline': [
     { type: 'webhook', name: 'Content Request', config: {} },
     { type: 'ai-chat', name: 'Research Topics', config: { prompt: 'Find trending topics in {{topic}}' } },
-    { type: 'generate-text', name: 'Draft Article', config: { model: 'gpt-4o' } },
+    { type: 'generate-text', name: 'Draft Article', config: { model: '' } },,
     { type: 'send-email', name: 'Publish & Notify', config: {} },
   ],
   'code-review': [
@@ -140,7 +140,7 @@ const TEMPLATE_NODES_MAP: Record<string, { type: string; name: string; config: R
     { type: 'data-query', name: 'Fetch Raw Data', config: {} },
     { type: 'data-query', name: 'Clean & Transform', config: {} },
     { type: 'ai-chat', name: 'Analyze Trends', config: { prompt: 'Identify key patterns and insights' } },
-    { type: 'generate-text', name: 'Generate Report', config: { model: 'claude-3.5' } },
+    { type: 'generate-text', name: 'Generate Report', config: { model: '' } },
   ],
   'customer-support': [
     { type: 'webhook', name: 'New Ticket', config: {} },
@@ -149,7 +149,7 @@ const TEMPLATE_NODES_MAP: Record<string, { type: string; name: string; config: R
     { type: 'send-email', name: 'Send Reply', config: {} },
   ],
   'email-campaign': [
-    { type: 'generate-text', name: 'Create Email Copy', config: { model: 'gpt-4o' } },
+    { type: 'generate-text', name: 'Create Email Copy', config: { model: '' } },,
     { type: 'ai-chat', name: 'Personalize Content', config: { prompt: 'Personalize this email for {{recipient}}' } },
     { type: 'send-email', name: 'Send Batch', config: {} },
   ],
@@ -203,8 +203,8 @@ const SAMPLE_WORKFLOWS: WorkflowItem[] = [
     nodeList: [
       { id: 'n1', type: 'webhook', name: 'Content Request', config: {} },
       { id: 'n2', type: 'ai-chat', name: 'Research Topics', config: { prompt: 'Find trending topics' } },
-      { id: 'n3', type: 'generate-text', name: 'Draft Article', config: { model: 'gpt-4o' } },
-      { id: 'n4', type: 'generate-text', name: 'Edit & Refine', config: { model: 'claude-3.5' } },
+      { id: 'n3', type: 'generate-text', name: 'Draft Article', config: { model: '' } },
+      { id: 'n4', type: 'generate-text', name: 'Edit & Refine', config: { model: '' } },
       { id: 'n5', type: 'send-email', name: 'Publish', config: {} },
     ],
     runHistory: [
@@ -274,7 +274,7 @@ const SAMPLE_WORKFLOWS: WorkflowItem[] = [
       { id: 'n2', type: 'data-query', name: 'Fetch Metrics', config: {} },
       { id: 'n3', type: 'data-query', name: 'Fetch Logs', config: {} },
       { id: 'n4', type: 'ai-chat', name: 'Summarize Data', config: { prompt: 'Create a concise summary' } },
-      { id: 'n5', type: 'generate-text', name: 'Format Report', config: { model: 'gpt-4o' } },
+      { id: 'n5', type: 'generate-text', name: 'Format Report', config: { model: '' } },
       { id: 'n6', type: 'send-email', name: 'Distribute Report', config: {} },
     ],
     runHistory: [
@@ -452,7 +452,7 @@ export default function WorkflowsView() {
       setSelectedWorkflow(wf);
       setBuilderNodes(wf.nodeList.length > 0 ? [...wf.nodeList.map((n) => ({ ...n }))] : [
         { id: 'n1', type: 'ai-chat', name: 'User Input', config: { prompt: '' } },
-        { id: 'n2', type: 'generate-text', name: 'AI Response', config: { model: 'gpt-4o' } },
+        { id: 'n2', type: 'generate-text', name: 'AI Response', config: { model: '' } },
       ]);
       const statuses: Record<string, NodeStatus> = {};
       (wf.nodeList.length > 0 ? wf.nodeList : [
@@ -516,10 +516,10 @@ export default function WorkflowsView() {
       if (!template) return;
 
       const icon = TEMPLATE_ICON_MAP[template.icon] || Workflow;
-      const nodeList = TEMPLATE_NODES_MAP[templateId] || [
+      const nodeList = (TEMPLATE_NODES_MAP[templateId] || [
         { type: 'ai-chat', name: 'Start', config: {} },
         { type: 'generate-text', name: 'Process', config: {} },
-      ];
+      ]) as Array<{ type: string; name: string; config: Record<string, string> }>;
 
       const newWf: WorkflowItem = {
         id: Date.now().toString(),
@@ -553,7 +553,7 @@ export default function WorkflowsView() {
       runHistory: [],
       nodeList: [
         { id: 'n1', type: 'ai-chat', name: 'Start', config: { prompt: '' } },
-        { id: 'n2', type: 'generate-text', name: 'Process', config: { model: 'gpt-4o' } },
+        { id: 'n2', type: 'generate-text', name: 'Process', config: { model: '' } },
       ],
     };
     setWorkflows((prev) => [...prev, newWf]);
@@ -1118,9 +1118,7 @@ export default function WorkflowsView() {
                                     <SelectValue placeholder="Select model" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem value="gpt-4o">GPT-4o</SelectItem>
-                                    <SelectItem value="claude-3.5">Claude 3.5</SelectItem>
-                                    <SelectItem value="gemini-pro">Gemini Pro</SelectItem>
+                                    <SelectItem value="">AI Gateway Default</SelectItem>
                                   </SelectContent>
                                 </Select>
                               </div>

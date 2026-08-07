@@ -59,7 +59,7 @@ export function ChatbotsView() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
-  const [model, setModel] = useState('openai/gpt-4o-mini');
+  const [model, setModel] = useState('');
   const [temperature, setTemperature] = useState(0.7);
   const [creating, setCreating] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
@@ -134,7 +134,7 @@ export function ChatbotsView() {
     setName('');
     setDescription('');
     setInstructions('');
-    setModel('openai/gpt-4o-mini');
+    setModel('');
     setTemperature(0.7);
     setWizardStep(1);
   };

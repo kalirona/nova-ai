@@ -1,0 +1,612 @@
+     1→     1→# Phase 29 — AI Infrastructure Audit Report
+     2→     2→**Task ID:** 1  
+     3→     3→**Date:** 2025-07-14  
+     4→     4→**Scope:** Full audit of AI infrastructure codebase — schema, API routes, providers, hardcoded models, capability routing
+     5→     5→
+     6→     6→---
+     7→     7→
+     8→     8→## Table of Contents
+     9→     9→1. [Schema Analysis (prisma/schema.prisma)](#1-schema-analysis)
+    10→    10→2. [Provider Registry (providers.ts)](#2-provider-registry)
+    11→    11→3. [Defaults API (defaults/route.ts)](#3-defaults-api)
+    12→    12→4. [Providers API (providers/route.ts)](#4-providers-api)
+    13→    13→5. [Models API (models/route.ts)](#5-models-api)
+    14→    14→6. [AI Infra View Component (ai-infra-view.tsx)](#6-ai-infra-view-component)
+    15→    15→7. [Types & Constants (types.ts, constants.ts)](#7-types--constants)
+    16→    16→8. [Chat API — Model Selection (ai/chat/route.ts)](#8-chat-api)
+    17→    17→9. [Image Generation API (media/route.ts)](#9-image-generation-api)
+    18→    18→10. [Widget Chat API (widget/[id]/chat/route.ts)](#10-widget-chat-api)
+    19→    19→11. [Assistant Messages API (assistant/[id]/messages/route.ts)](#11-assistant-messages-api)
+    20→    20→12. [Additional Routes with Hardcoded Models](#12-additional-routes)
+    21→    21→13. [Codebase-Wide Search Results](#13-codebase-wide-searches)
+    22→    22→14. [Summary of Findings & Gap Analysis](#14-summary)
+    23→    23→
+    24→    24→---
+    25→    25→
+    26→    26→## 1. Schema Analysis
+    27→    27→**File:** `prisma/schema.prisma` (586 lines)
+    28→    28→
+    29→    29→### AiProvider Table (lines 409–440)
+    30→    30→- Fields: `id`, `workspaceId`, `name`, `provider` (enum: openai, anthropic, google-gemini, xai, deepseek, groq, mistral, cohere, ollama, lm-studio, azure-openai, aws-bedrock, together, fireworks, cerebras, openrouter, openai-compatible), `apiKey` (encrypted), `baseUrl`, `selectedModel`, `isActive`, `models` (JSON cached list)
+    31→    31→- **Capability flags (provider-level):** `streamingSupport`, `visionSupport`, `embeddingSupport`, `audioSupport`, `imageGenSupport`, `videoGenSupport`, `reasoningSupport` — all Boolean
+    32→    32→- Azure/AWS fields: `organizationId`, `projectId`, `region`
+    33→    33→- Config: `timeout` (30s default), `retryCount` (3 default)
+    34→    34→- Health: `status`, `lastTestAt`, `lastTestResult`, `lastError`
+    35→    35→- Has relation `models_registry` → `AiDiscoveredModel[]`
+    36→    36→
+    37→    37→### AiDiscoveredModel Table (lines 442–479)
+    38→    38→- Fields: `id`, `workspaceId`, `providerId`, `providerType`, `modelId`, `modelName`
+    39→    39→- **Pricing:** `contextWindow`, `inputCost`, `outputCost`, `maxOutputTokens`
+    40→    40→- **Capability flags (model-level):** `visionSupport`, `functionCalling`, `reasoning`, `streaming`, `jsonSupport`, `imageSupport`, `videoSupport`, `audioSupport`, `embeddingSupport`
+    41→    41→- **Status/Health:** `providerStatus` (available/unavailable/deprecated/disabled/preview/beta/private), `health` (healthy/slow/offline/deprecated/unknown), `lastTestedAt`, `latencyMs`, `providerVerified`
+    42→    42→- **User flags:** `isFavorite`, `isEnabled`, `isDefault`
+    43→    43→- **Status:** `status` (active/disabled/deprecated)
+    44→    44→- Unique constraint: `@@unique([providerId, modelId])`
+    45→    45→
+    46→    46→### AiRoutingRule Table (lines 507–523)
+    47→    47→- Fields: `id`, `workspaceId`, `name`, `useCase` (chat/reasoning/coding/writing/research/vision/image/video/audio/embeddings/moderation/employees/workflows)
+    48→    48→- Routing: `providerId`, `modelId`, `priority` (lower = higher), `fallbackProviderId`, `fallbackModelId`
+    49→    49→- `isActive` boolean
+    50→    50→- Unique constraint: `@@unique([workspaceId, useCase])`
+    51→    51→
+    52→    52→### AiDefaultModel Table (lines 525–535)
+    53→    53→- Fields: `id`, `workspaceId`, `useCase` (same enum as routing), `providerId`, `modelId`
+    54→    54→- Unique constraint: `@@unique([workspaceId, useCase])`
+    55→    55→- **No fallback field** — this is a single-model default
+    56→    56→
+    57→    57→### AiUsageLog Table (lines 481–505)
+    58→    58→- Tracks: `providerId`, `providerType`, `modelId`, `requestType` (chat/embedding/image/video/audio/moderation), token counts, cost, duration, success
+    59→    59→- **No useCase field** — cannot correlate usage with use-case routing decisions
+    60→    60→
+    61→    61→### AiWorkspaceLimit Table (lines 537–552)
+    62→    62→- Budget/token/request limits at workspace, daily, per-user, per-project, per-agent level
+    63→    63→
+    64→    64→### AiHealthCheck Table (lines 554–573)
+    65→    65→- Per-provider health: status, consecutive failures, avg latency, uptime %, rate limits, quota
+    66→    66→
+    67→    67→### Other Relevant Schema Notes
+    68→    68→- **Chat model** (line 106): `model String @default("openai/gpt-4o-mini")` — **HARDCODED default in schema**
+    69→    69→- **Agent model** (line 198): `model String @default("openai/gpt-4o-mini")` — **HARDCODED default in schema**
+    70→    70→
+    71→    71→---
+    72→    72→
+    73→    73→## 2. Provider Registry
+    74→    74→**File:** `src/lib/ai-infra/providers.ts` (291 lines)
+    75→    75→
+    76→    76→### ProviderDefinition Interface (lines 8–29)
+    77→    77→```typescript
+    78→    78→interface ProviderDefinition {
+    79→    79→  id: string;
+    80→    80→  name: string;
+    81→    81→  description: string;
+    82→    82→  color: string;
+    83→    83→  defaultBaseUrl: string;
+    84→    84→  modelsEndpoint: string;
+    85→    85→  category: 'cloud' | 'local' | 'aws' | 'azure';
+    86→    86→  supportsCustomBaseUrl: boolean;
+    87→    87→  needsOrgId: boolean;
+    88→    88→  needsProjectId: boolean;
+    89→    89→  needsRegion: boolean;
+    90→    90→  defaultCapabilities: {
+    91→    91→    streaming: boolean;
+    92→    92→    vision: boolean;
+    93→    93→    embedding: boolean;
+    94→    94→    audio: boolean;
+    95→    95→    imageGen: boolean;
+    96→    96→    videoGen: boolean;
+    97→    97→    reasoning: boolean;
+    98→    98→  };
+    99→    99→}
+   100→   100→```
+   101→   101→
+   102→   102→### PROVIDERS Constant (lines 31–270)
+   103→   103→17 providers defined:
+   104→   104→| ID | Name | Category | Vision | Reasoning | Image Gen | Embedding |
+   105→   105→|---|---|---|---|---|---|---|
+   106→   106→| openai | OpenAI | cloud | ✅ | ✅ | ✅ | ✅ |
+   107→   107→| openrouter | OpenRouter | cloud | ✅ | ✅ | ❌ | ❌ |
+   108→   108→| anthropic | Anthropic | cloud | ✅ | ✅ | ❌ | ❌ |
+   109→   109→| google-gemini | Google Gemini | cloud | ✅ | ✅ | ✅ | ✅ |
+   110→   110→| xai | xAI | cloud | ✅ | ✅ | ❌ | ❌ |
+   111→   111→| deepseek | DeepSeek | cloud | ❌ | ✅ | ❌ | ✅ |
+   112→   112→| groq | Groq | cloud | ✅ | ❌ | ❌ | ❌ |
+   113→   113→| mistral | Mistral AI | cloud | ✅ | ✅ | ❌ | ✅ |
+   114→   114→| cohere | Cohere | cloud | ✅ | ❌ | ❌ | ✅ |
+   115→   115→| ollama | Ollama (Local) | local | ✅ | ❌ | ❌ | ✅ |
+   116→   116→| lm-studio | LM Studio (Local) | local | ❌ | ❌ | ❌ | ❌ |
+   117→   117→| azure-openai | Azure OpenAI | azure | ✅ | ✅ | ✅ | ✅ |
+   118→   118→| aws-bedrock | AWS Bedrock | aws | ✅ | ✅ | ✅ | ✅ |
+   119→   119→| together-ai | Together AI | cloud | ✅ | ✅ | ✅ | ✅ |
+   120→   120→| fireworks-ai | Fireworks AI | cloud | ✅ | ✅ | ✅ | ❌ |
+   121→   121→| cerebras | Cerebras | cloud | ❌ | ❌ | ❌ | ❌ |
+   122→   122→| openai-compatible | Custom | cloud | ❌ | ❌ | ❌ | ❌ |
+   123→   123→
+   124→   124→### USE_CASES Constant (lines 274–288)
+   125→   125→13 use cases defined:
+   126→   126→`chat`, `reasoning`, `coding`, `writing`, `research`, `vision`, `image`, `video`, `audio`, `embeddings`, `moderation`, `employees`, `workflows`
+   127→   127→
+   128→   128→**Hardcoded model names:** None in this file.
+   129→   129→**Hardcoded provider references:** None — uses the PROVIDERS registry.
+   130→   130→**Capability-based routing logic:** None — this file only defines metadata.
+   131→   131→
+   132→   132→---
+   133→   133→
+   134→   134→## 3. Defaults API
+   135→   135→**File:** `src/app/api/ai-infra/defaults/route.ts` (108 lines)
+   136→   136→
+   137→   137→### GET Handler
+   138→   138→- Reads all `AiDefaultModel` records for the session's workspace
+   139→   139→- Returns `{ defaults: [...] }`
+   140→   140→
+   141→   141→### PUT Handler
+   142→   142→- Accepts: `{ useCase, providerId, modelId }`
+   143→   143→- Validates useCase against `USE_CASES` from providers.ts
+   144→   144→- Validates modelId exists, is enabled (`isEnabled: true`), and belongs to workspace
+   145→   145→- Upserts into `AiDefaultModel` (one per workspace+useCase)
+   146→   146→- Manages `isDefault` flag on `AiDiscoveredModel` records
+   147→   147→- Logs audit event
+   148→   148→
+   149→   149→**Hardcoded model names:** None.
+   150→   150→**Capability-based routing logic:** None — pure CRUD.
+   151→   151→
+   152→   152→---
+   153→   153→
+   154→   154→## 4. Providers API
+   155→   155→**File:** `src/app/api/ai-infra/providers/route.ts` (842 lines)
+   156→   156→
+   157→   157→### Constants (lines 1–55)
+   158→   158→- `VALID_PROVIDERS`: 17 provider types (same as providers.ts)
+   159→   159→- `PROVIDER_DEFAULTS`: hardcoded base URLs per provider type (duplicates providers.ts)
+   160→   160→- `MAX_PROVIDERS_PER_WORKSPACE`: 50
+   161→   161→
+   162→   162→### GET Handler (lines 170–300)
+   163→   163→- Filtering: `provider`, `status`, `isActive`, `search`, `sortBy`, `sortOrder`, `page`, `limit`, `includeUsage`
+   164→   164→- Includes model count via `_count: { models_registry: true }`
+   165→   165→- Optional usage stats from `AiUsageLog` aggregation
+   166→   166→- Optional health check status from `AiHealthCheck`
+   167→   167→- Returns paginated `{ providers, total, page, limit }`
+   168→   168→
+   169→   169→### Other Handlers
+   170→   170→- **POST** (create provider): validates provider type, API key, baseUrl, capabilities, creates AiProvider
+   171→   171→- **PUT** (update provider): full update with capability flags
+   172→   172→- **DELETE**: removes provider and cascades to models_registry
+   173→   173→
+   174→   174→**Hardcoded model names:** None.
+   175→   175→**Hardcoded provider references:** Base URLs are duplicated in both `providers.ts` and this file.
+   176→   176→
+   177→   177→---
+   178→   178→
+   179→   179→## 5. Models API
+   180→   180→**File:** `src/app/api/ai-infra/models/route.ts` (595 lines)
+   181→   181→
+   182→   182→### formatModel Function (lines 36–81)
+   183→   183→```typescript
+   184→   184→function formatModel(m: Record<string, unknown>) {
+   185→   185→  return {
+   186→   186→    id, workspaceId, providerId, providerType, modelId, modelName,
+   187→   187→    contextWindow, inputCost, outputCost, maxOutputTokens,
+   188→   188→    capabilities: {
+   189→   189→      vision, functionCalling, reasoning, streaming, json,
+   190→   190→      image, video, audio, embedding,
+   191→   191→    },
+   192→   192→    isFavorite, isEnabled, isDefault, status, providerStatus,
+   193→   193→    health, providerVerified, lastTestedAt, latencyMs,
+   194→   194→    provider: { id, name, providerType, status, isActive },
+   195→   195→  };
+   196→   196→}
+   197→   197→```
+   198→   198→
+   199→   199→### GET Handler
+   200→   200→- Filtering: `providerId`, `providerType`, `status`, `isEnabled`, `isFavorite`, `vision`, `reasoning`, `functionCalling`, `search`
+   201→   201→- Supports capability-based filtering via query params (`?vision=true&reasoning=true`)
+   202→   202→- **This is the ONLY place where capability-based model filtering exists** — but only for listing, not for runtime selection
+   203→   203→
+   204→   204→**Hardcoded model names:** None.
+   205→   205→**Capability-based routing logic:** Filtering only, no runtime selection.
+   206→   206→
+   207→   207→---
+   208→   208→
+   209→   209→## 6. AI Infra View Component
+   210→   210→**File:** `src/components/ai-infra/ai-infra-view.tsx` (2106 lines)
+   211→   211→
+   212→   212→### Component Structure (lines 1–200)
+   213→   213→- **TabId type**: `'providers' | 'models' | 'defaults' | 'usage' | 'routing' | 'credentials' | 'limits' | 'logs' | 'health'` (9 tabs)
+   214→   214→- **ProviderRecord** (line 56): provider data with modelCount, test latency, defaultModel
+   215→   215→- **ModelRecord** (line 76): model data with full `capabilities` object (vision, functionCalling, reasoning, streaming, json, image, video, audio, embedding)
+   216→   216→- **RoutingRule** (line 136): useCase, primaryModel, fallbackModel, priority, active
+   217→   217→- **LimitsConfig** (line 146): comprehensive budget/token/request limits
+   218→   218→- **LogEntry** (line 159): usage log with provider, model, type, tokens, cost, duration, success
+   219→   219→- **HealthStatus** (line 173): provider health with uptime, latency, consecutive failures
+   220→   220→- **UseCaseDefault** (line 185): useCase, modelId, providerId
+   221→   221→- **SyncReport** (line 191): model sync/refresh results
+   222→   222→
+   223→   223→The component is a comprehensive 2106-line admin interface for managing the entire AI infrastructure.
+   224→   224→
+   225→   225→**Hardcoded model names:** None detected in first 200 lines.
+   226→   226→
+   227→   227→---
+   228→   228→
+   229→   229→## 7. Types & Constants
+   230→   230→### types.ts
+   231→   231→**File:** `src/lib/types.ts` (334 lines)
+   232→   232→
+   233→   233→### AI_MODELS Constant (lines 208–287) — ⚠️ **DEPRECATED BUT STILL IN USE**
+   234→   234→```typescript
+   235→   235→/**
+   236→   236→ * @deprecated This hardcoded list will be removed in a future version.
+   237→   237→ * The AI Infrastructure Center (/api/ai-infra) is the source of truth for model lists.
+   238→   238→ * Components should fetch models from /api/ai-infra/models?isEnabled=true instead.
+   239→   239→ */
+   240→   240→export const AI_MODELS: AIModel[] = [
+   241→   241→  { id: 'openai/gpt-4o-mini', name: 'GPT-4o Mini', ... },
+   242→   242→  { id: 'openai/gpt-4o', name: 'GPT-4o', ... },
+   243→   243→  { id: 'anthropic/claude-sonnet-4', name: 'Claude Sonnet 4', ... },
+   244→   244→  { id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku', ... },
+   245→   245→  { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash', ... },
+   246→   246→  { id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro', ... },
+   247→   247→  { id: 'meta-llama/llama-4-maverick', name: 'Llama 4 Maverick', ... },
+   248→   248→  { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', ... },
+   249→   249→];
+   250→   250→```
+   251→   251→
+   252→   252→**Still consumed by 3 components:**
+   253→   253→1. `src/components/conversations/nova-chat.tsx` — model selector in chat UI
+   254→   254→2. `src/components/platform-admin/platform-admin-view.tsx` — default model selector
+   255→   255→3. `src/components/chatbots/chatbots-view.tsx` — chatbot model selector
+   256→   256→
+   257→   257→### constants.ts
+   258→   258→**File:** `src/lib/constants.ts` (130 lines)
+   259→   259→
+   260→   260→### CHATBOT_TEMPLATES (lines 107–117) — ⚠️ **HARDCODED MODELS**
+   261→   261→```typescript
+   262→   262→export const CHATBOT_TEMPLATES = [
+   263→   263→  { ..., model: 'anthropic/claude-sonnet-4', ... },  // research-assistant
+   264→   264→  { ..., model: 'anthropic/claude-sonnet-4', ... },  // code-reviewer
+   265→   265→  { ..., model: 'openai/gpt-4o', ... },              // content-writer
+   266→   266→  { ..., model: 'openai/gpt-4o', ... },              // data-analyst
+   267→   267→  { ..., model: 'openai/gpt-4o-mini', ... },         // support-bot
+   268→   268→  { ..., model: 'openai/gpt-4o-mini', ... },         // translator
+   269→   269→];
+   270→   270→```
+   271→   271→
+   272→   272→---
+   273→   273→
+   274→   274→## 8. Chat API — Model Selection
+   275→   275→**File:** `src/app/api/ai/chat/route.ts` (423 lines)
+   276→   276→
+   277→   277→### SUPPORTED_MODELS (lines 7–22) — ⚠️ **HARDCODED ALLOWLIST**
+   278→   278→```typescript
+   279→   279→const SUPPORTED_MODELS = [
+   280→   280→  'openai/gpt-4o-mini',
+   281→   281→  'openai/gpt-4o',
+   282→   282→  'openai/gpt-4.1-mini',
+   283→   283→  'openai/gpt-4.1-nano',
+   284→   284→  'anthropic/claude-3.5-sonnet',
+   285→   285→  'anthropic/claude-3-haiku',
+   286→   286→  'anthropic/claude-sonnet-4',
+   287→   287→  'google/gemini-2.0-flash',
+   288→   288→  'google/gemini-2.5-flash',
+   289→   289→  'google/gemini-2.5-flash-preview',
+   290→   290→  'google/gemini-2.5-pro',
+   291→   291→  'deepseek/deepseek-chat',
+   292→   292→  'deepseek/deepseek-reasoner',
+   293→   293→  'meta-llama/llama-4-maverick',
+   294→   294→] as const;
+   295→   295→```
+   296→   296→
+   297→   297→### Model Selection Logic (lines 319–325)
+   298→   298→```typescript
+   299→   299→const defaultModelStr = await getPlatformSetting('default_model');
+   300→   300→const defaultModel =
+   301→   301→  defaultModelStr && isValidModel(defaultModelStr)
+   302→   302→    ? defaultModelStr
+   303→   303→    : 'openai/gpt-4o-mini';  // ⚠️ HARDCODED FALLBACK
+   304→   304→const model = requestedModel && isValidModel(requestedModel) ? requestedModel : defaultModel;
+   305→   305→```
+   306→   306→
+   307→   307→### Provider Selection Logic (lines 352–375)
+   308→   308→```typescript
+   309→   309→const openrouter = await isOpenRouterEnabled();
+   310→   310→if (openrouter.enabled) {
+   311→   311→  // Use OpenRouter with platform-level API key
+   312→   312→} else {
+   313→   313→  // Use ZAI SDK
+   314→   314→}
+   315→   315→```
+   316→   316→
+   317→   317→**Issues:**
+   318→   318→1. Models are validated against a **hardcoded allowlist** — not against the AI infra system
+   319→   319→2. Default model falls back to `'openai/gpt-4o-mini'` even though the infra system has workspace-specific defaults
+   320→   320→3. Provider selection is a **binary OpenRouter vs ZAI SDK** toggle — does not use the AiProvider/AiDefaultModel/AiRoutingRule system at all
+   321→   321→4. No capability-based routing — a vision request would use the same model as a text request
+   322→   322→5. No workspace-scoped provider resolution — uses platform-level settings only
+   323→   323→
+   324→   324→---
+   325→   325→
+   326→   326→## 9. Image Generation API
+   327→   327→**File:** `src/app/api/media/route.ts` (75 lines)
+   328→   328→
+   329→   329→### Model Selection
+   330→   330→```typescript
+   331→   331→const response = await zai.images.generations.create({
+   332→   332→  prompt: `${prompt}, ${style || 'realistic'} style, high quality`,
+   333→   333→  size: '1024x1024',
+   334→   334→});
+   335→   335→```
+   336→   336→
+   337→   337→**Issues:**
+   338→   338→1. **No model selection at all** — relies entirely on ZAI SDK's default image model
+   339→   339→2. Does not use the AI infra system for image generation
+   340→   340→3. No capability check for `imageGenSupport`
+   341→   341→4. No workspace-specific image model default
+   342→   342→5. No AiDefaultModel or AiRoutingRule lookup for `useCase: 'image'`
+   343→   343→
+   344→   344→---
+   345→   345→
+   346→   346→## 10. Widget Chat API
+   347→   347→**File:** `src/app/api/widget/[id]/chat/route.ts` (280 lines)
+   348→   348→
+   349→   349→### Model Selection (line 191)
+   350→   350→```typescript
+   351→   351→const modelToUse = agent.model || 'openai/gpt-4o-mini';  // ⚠️ HARDCODED FALLBACK
+   352→   352→```
+   353→   353→
+   354→   354→### Provider Selection (lines 189–218)
+   355→   355→```typescript
+   356→   356→const openrouter = await isOpenRouterEnabled();
+   357→   357→if (openrouter.enabled) {
+   358→   358→  // Use OpenRouter
+   359→   359→} else {
+   360→   360→  // Use ZAI SDK
+   361→   361→}
+   362→   362→```
+   363→   363→
+   364→   364→**Issues:**
+   365→   365→1. Falls back to `'openai/gpt-4o-mini'` — does not check AiDefaultModel for `useCase: 'employees'`
+   366→   366→2. Uses the same binary OpenRouter vs ZAI SDK toggle
+   367→   367→3. Agent's `model` field comes from DB (could be user-selected) but defaults to schema default `'openai/gpt-4o-mini'`
+   368→   368→4. No workspace-scoped provider resolution
+   369→   369→5. No routing rule fallback if the selected model fails
+   370→   370→
+   371→   371→---
+   372→   372→
+   373→   373→## 11. Assistant Messages API
+   374→   374→**File:** `src/app/api/assistant/[id]/messages/route.ts` (97 lines)
+   375→   375→
+   376→   376→### Model Selection (lines 38–39)
+   377→   377→```typescript
+   378→   378→const result = await zai.chat.completions.create({
+   379→   379→  model: model || 'openai/gpt-4o-mini',  // ⚠️ HARDCODED FALLBACK
+   380→   380→  ...
+   381→   381→});
+   382→   382→```
+   383→   383→
+   384→   384→### Message Save (line 72)
+   385→   385→```typescript
+   386→   386→await db.message.create({
+   387→   387→  data: { chatId: id, role: 'assistant', content: aiContent, model: model || 'openai/gpt-4o-mini' },
+   388→   388→});
+   389→   389→```
+   390→   390→
+   391→   391→**Issues:**
+   392→   392→1. Falls back to `'openai/gpt-4o-mini'`
+   393→   393→2. **Always uses ZAI SDK** — no OpenRouter toggle (inconsistent with ai/chat/route.ts and widget)
+   394→   394→3. No workspace-scoped provider resolution
+   395→   395→4. No AiDefaultModel lookup
+   396→   396→5. No routing rule support
+   397→   397→
+   398→   398→---
+   399→   399→
+   400→   400→## 12. Additional Routes with Hardcoded Models
+   401→   401→
+   402→   402→### Assistant Creation (src/app/api/assistant/route.ts, line 47)
+   403→   403→```typescript
+   404→   404→model: model || 'openai/gpt-4o-mini',  // New chat default model
+   405→   405→```
+   406→   406→
+   407→   407→### Chatbot Creation (src/app/api/chatbots/route.ts, line 50)
+   408→   408→```typescript
+   409→   409→model: model || 'openai/gpt-4o-mini',  // New chatbot default model
+   410→   410→```
+   411→   411→
+   412→   412→### Zustand Store (src/lib/store.ts, line 71)
+   413→   413→```typescript
+   414→   414→currentModel: 'openai/gpt-4o-mini',  // Global store default
+   415→   415→```
+   416→   416→
+   417→   417→### Workflow Templates (src/components/workflows/workflows-view.tsx)
+   418→   418→Multiple workflow template nodes hardcode `model: 'gpt-4o'` (lines 131, 152, 206, 277, 455, 556)
+   419→   419→Workflow model selector also hardcodes `<SelectItem value="gpt-4o">GPT-4o</SelectItem>` (line 1121)
+   420→   420→
+   421→   421→### Knowledge View (src/components/knowledge/knowledge-view.tsx, line 210)
+   422→   422→```typescript
+   423→   423→model: 'openai/gpt-4o-mini',  // Knowledge base AI chat
+   424→   424→```
+   425→   425→
+   426→   426→### Pages View (src/components/pages/pages-view.tsx, line 349)
+   427→   427→```typescript
+   428→   428→model: 'openai/gpt-4o-mini',  // Page generation
+   429→   429→```
+   430→   430→
+   431→   431→### Chatbots View (src/components/chatbots/chatbots-view.tsx, lines 62, 137)
+   432→   432→```typescript
+   433→   433→const [model, setModel] = useState('openai/gpt-4o-mini');
+   434→   434→setModel('openai/gpt-4o-mini');  // reset on new chatbot
+   435→   435→```
+   436→   436→
+   437→   437→### API Keys View (src/components/apikeys/api-keys-view.tsx, lines 611, 623, 648, 665)
+   438→   438→Example curl/JS code uses `model: 'gpt-4o-mini'` in documentation strings
+   439→   439→
+   440→   440→### Activity View (src/components/activity/activity-view.tsx, lines 251, 605)
+   441→   441→Mock/demo data uses `model: 'gpt-4o-mini'`
+   442→   442→
+   443→   443→### Platform Admin (src/components/platform-admin/platform-admin-view.tsx, line 513)
+   444→   444→Default model selector: `value={settings.default_model || 'openai/gpt-4o-mini'}`
+   445→   445→Also uses `AI_MODELS` for the dropdown options
+   446→   446→
+   447→   447→---
+   448→   448→
+   449→   449→## 13. Codebase-Wide Search Results
+   450→   450→
+   451→   451→### Pattern: `gpt-4` in src/
+   452→   452→**16 files matched:**
+   453→   453→| File | Type | Lines | Nature |
+   454→   454→|---|---|---|---|
+   455→   455→| `src/lib/types.ts` | Constant | 224,232 | AI_MODELS list (deprecated) |
+   456→   456→| `src/lib/store.ts` | Store default | 71 | currentModel default |
+   457→   457→| `src/lib/constants.ts` | Template | 110,111,112,113 | Chatbot template models |
+   458→   458→| `src/lib/ai-infra/model-fetcher.ts` | Logic | 85,101,159 | Capability heuristic detection |
+   459→   459→| `src/app/api/ai/chat/route.ts` | Allowlist | 8,9,323 | SUPPORTED_MODELS + fallback |
+   460→   460→| `src/app/api/assistant/route.ts` | Fallback | 47 | Chat creation default |
+   461→   461→| `src/app/api/assistant/[id]/messages/route.ts` | Fallback | 39,72 | Message creation default |
+   462→   462→| `src/app/api/chatbots/route.ts` | Fallback | 50 | Chatbot creation default |
+   463→   463→| `src/app/api/widget/[id]/chat/route.ts` | Fallback | 191 | Widget chat fallback |
+   464→   464→| `src/components/conversations/nova-chat.tsx` | Via AI_MODELS | — | Model selector |
+   465→   465→| `src/components/chatbots/chatbots-view.tsx` | Direct + AI_MODELS | 62,137,307 | Model state + selector |
+   466→   466→| `src/components/workflows/workflows-view.tsx` | Template nodes | 131,152,206,277,455,556,1121 | Workflow model configs |
+   467→   467→| `src/components/knowledge/knowledge-view.tsx` | Direct | 210 | Knowledge AI call |
+   468→   468→| `src/components/pages/pages-view.tsx` | Direct | 349 | Page generation |
+   469→   469→| `src/components/platform-admin/platform-admin-view.tsx` | Via AI_MODELS | 513,516 | Admin settings |
+   470→   470→| `src/components/activity/activity-view.tsx` | Mock data | 251,605 | Demo data |
+   471→   471→| `src/components/apikeys/api-keys-view.tsx` | Docs | 611,623,648,665 | Example code |
+   472→   472→
+   473→   473→### Pattern: `claude` in src/
+   474→   474→**5 files matched:**
+   475→   475→| File | Nature |
+   476→   476→|---|---|
+   477→   477→| `src/lib/types.ts` | AI_MODELS (claude-sonnet-4, claude-3.5-haiku) |
+   478→   478→| `src/lib/constants.ts` | Chatbot templates (claude-sonnet-4) |
+   479→   479→| `src/lib/ai-infra/model-fetcher.ts` | Vision heuristic detection |
+   480→   480→| `src/app/api/ai/chat/route.ts` | SUPPORTED_MODELS allowlist |
+   481→   481→| `src/components/workflows/workflows-view.tsx` | Workflow node models |
+   482→   482→
+   483→   483→### Pattern: `gemini` in src/
+   484→   484→**6 files matched:**
+   485→   485→| File | Nature |
+   486→   486→|---|---|
+   487→   487→| `src/lib/types.ts` | AI_MODELS (gemini-2.5-flash, gemini-2.5-pro) |
+   488→   488→| `src/lib/ai-infra/providers.ts` | Provider registry (google-gemini) |
+   489→   489→| `src/lib/ai-infra/model-fetcher.ts` | Vision heuristic + Gemini fetcher |
+   490→   490→| `src/app/api/ai/chat/route.ts` | SUPPORTED_MODELS allowlist |
+   491→   491→| `src/app/api/ai-infra/providers/route.ts` | Provider list + baseUrl |
+   492→   492→| `src/components/workflows/workflows-view.tsx` | Workflow node models |
+   493→   493→
+   494→   494→### Pattern: `deepseek` in src/
+   495→   495→**5 files matched:**
+   496→   496→| File | Nature |
+   497→   497→|---|---|
+   498→   498→| `src/lib/types.ts` | AI_MODELS (deepseek-chat) |
+   499→   499→| `src/lib/ai-infra/providers.ts` | Provider registry |
+   500→   500→| `src/lib/ai-infra/model-fetcher.ts` | Vision/reasoning heuristics |
+   501→   501→| `src/app/api/ai/chat/route.ts` | SUPPORTED_MODELS allowlist |
+   502→   502→| `src/app/api/ai-infra/providers/route.ts` | Provider list + baseUrl |
+   503→   503→
+   504→   504→### Pattern: `model.*=.*"` in src/app/api/
+   505→   505→**No matches** (the single-quote versions were matched instead)
+   506→   506→
+   507→   507→### Pattern: `AI_MODELS` in src/
+   508→   508→**4 files matched:**
+   509→   509→| File | Usage |
+   510→   510→|---|---|
+   511→   511→| `src/lib/types.ts` | Definition (deprecated) |
+   512→   512→| `src/components/conversations/nova-chat.tsx` | Model selector dropdown, model name display |
+   513→   513→| `src/components/platform-admin/platform-admin-view.tsx` | Default model dropdown in admin |
+   514→   514→| `src/components/chatbots/chatbots-view.tsx` | Chatbot model selector dropdown |
+   515→   515→
+   516→   516→### Pattern: `isOpenRouter` in src/
+   517→   517→**4 files matched:**
+   518→   518→| File | Nature |
+   519→   519→|---|---|
+   520→   520→| `src/lib/platform-settings.ts` | Definition of isOpenRouterEnabled() |
+   521→   521→| `src/app/api/ai/chat/route.ts` | Provider toggle for main chat |
+   522→   522→| `src/app/api/widget/[id]/chat/route.ts` | Provider toggle for widget chat |
+   523→   523→| `worklog.md` | Reference only |
+   524→   524→
+   525→   525→### Pattern: `hardcoded|hardcode|HARDCODE` in src/
+   526→   526→**1 file matched:**
+   527→   527→| File | Nature |
+   528→   528→|---|---|
+   529→   529→| `src/lib/types.ts` | The `@deprecated` comment on AI_MODELS says "This hardcoded list will be removed" |
+   530→   530→
+   531→   531→---
+   532→   532→
+   533→   533→## 14. Summary of Findings & Gap Analysis
+   534→   534→
+   535→   535→### ✅ What's Working Well (AI Infra System)
+   536→   536→1. **Comprehensive schema**: AiProvider, AiDiscoveredModel, AiRoutingRule, AiDefaultModel, AiUsageLog, AiHealthCheck, AiWorkspaceLimit — all well-designed
+   537→   537→2. **Model discovery**: Full provider-specific fetchers (OpenAI-compatible, Anthropic, Gemini, Ollama) with capability detection
+   538→   538→3. **17-provider registry** with capability metadata
+   539→   539→4. **13 use cases** defined for routing/defaults
+   540→   540→5. **Admin UI**: 2106-line comprehensive ai-infra-view.tsx with 9 tabs
+   541→   541→6. **Model capability flags**: Per-model vision, reasoning, function calling, streaming, json, image, video, audio, embedding
+   542→   542→7. **Health checks, usage logging, rate limits, budgets** — all in place
+   543→   543→
+   544→   544→### ⚠️ Critical Gap: Infra System Is NOT Connected to Runtime
+   545→   545→The AI Infrastructure Center (schema + API + UI) is **fully built but completely disconnected** from the actual AI call paths:
+   546→   546→
+   547→   547→1. **`/api/ai/chat/route.ts`** — Uses hardcoded `SUPPORTED_MODELS` allowlist + binary OpenRouter/ZAI toggle
+   548→   548→2. **`/api/assistant/[id]/messages/route.ts`** — Uses ZAI SDK directly, no OpenRouter toggle, no infra lookup
+   549→   549→3. **`/api/widget/[id]/chat/route.ts`** — Uses OpenRouter/ZAI toggle, no infra lookup
+   550→   550→4. **`/api/media/route.ts`** — Uses ZAI SDK image generation, no infra lookup
+   551→   551→
+   552→   552→### 📋 Complete Inventory of `'openai/gpt-4o-mini'` Hardcoded Fallbacks
+   553→   553→| # | File | Line | Context |
+   554→   554→|---|---|---|---|
+   555→   555→| 1 | `prisma/schema.prisma` | 106 | Chat.model default |
+   556→   556→| 2 | `prisma/schema.prisma` | 198 | Agent.model default |
+   557→   557→| 3 | `src/app/api/ai/chat/route.ts` | 323 | Default model fallback |
+   558→   558→| 4 | `src/app/api/assistant/route.ts` | 47 | New chat creation |
+   559→   559→| 5 | `src/app/api/assistant/[id]/messages/route.ts` | 39, 72 | Message generation + save |
+   560→   560→| 6 | `src/app/api/chatbots/route.ts` | 50 | New chatbot creation |
+   561→   561→| 7 | `src/app/api/widget/[id]/chat/route.ts` | 191 | Widget chat fallback |
+   562→   562→| 8 | `src/lib/store.ts` | 71 | Zustand store default |
+   563→   563→| 9 | `src/lib/types.ts` | 224 | AI_MODELS list (entry 1) |
+   564→   564→| 10 | `src/lib/constants.ts` | 113, 114 | Chatbot templates (support-bot, translator) |
+   565→   565→| 11 | `src/components/chatbots/chatbots-view.tsx` | 62, 137 | Component state default + reset |
+   566→   566→| 12 | `src/components/knowledge/knowledge-view.tsx` | 210 | Knowledge AI call |
+   567→   567→| 13 | `src/components/pages/pages-view.tsx` | 349 | Page generation |
+   568→   568→| 14 | `src/components/platform-admin/platform-admin-view.tsx` | 513 | Admin default model selector |
+   569→   569→
+   570→   570→### 📋 Complete Inventory of Other Hardcoded Models
+   571→   571→| Model | Files |
+   572→   572→|---|---|
+   573→   573→| `openai/gpt-4o` | types.ts, constants.ts (×2), workflows-view.tsx (×5 + select item) |
+   574→   574→| `anthropic/claude-sonnet-4` | types.ts, constants.ts (×2), chat route allowlist |
+   575→   575→| `anthropic/claude-3.5-sonnet` | chat route allowlist |
+   576→   576→| `anthropic/claude-3-haiku` | chat route allowlist |
+   577→   577→| `anthropic/claude-3.5-haiku` | types.ts |
+   578→   578→| `google/gemini-2.5-flash` | types.ts, chat route allowlist |
+   579→   579→| `google/gemini-2.5-pro` | types.ts, chat route allowlist |
+   580→   580→| `google/gemini-2.0-flash` | chat route allowlist |
+   581→   581→| `google/gemini-2.5-flash-preview` | chat route allowlist |
+   582→   582→| `deepseek/deepseek-chat` | types.ts, chat route allowlist |
+   583→   583→| `deepseek/deepseek-reasoner` | chat route allowlist |
+   584→   584→| `meta-llama/llama-4-maverick` | types.ts, chat route allowlist |
+   585→   585→| `openai/gpt-4.1-mini` | chat route allowlist |
+   586→   586→| `openai/gpt-4.1-nano` | chat route allowlist |
+   587→   587→
+   588→   588→### 🚫 Missing Capability-Based Routing
+   589→   589→- **Zero runtime capability-based routing exists anywhere in the codebase**
+   590→   590→- The `AiRoutingRule` and `AiDefaultModel` tables exist but are **never queried by any AI-calling route**
+   591→   591→- The `AiRoutingRule` has `fallbackProviderId`/`fallbackModelId` but no route uses fallback logic
+   592→   592→- No route checks `AiDiscoveredModel` capabilities (e.g., selecting a vision-capable model for image inputs)
+   593→   593→
+   594→   594→### 🔌 Provider Resolution Is Fragmented
+   595→   595→Three different provider resolution strategies exist:
+   596→   596→1. **Binary OpenRouter toggle** (`isOpenRouterEnabled()` in platform-settings.ts) — used by ai/chat and widget chat
+   597→   597→2. **ZAI SDK only** — used by assistant/messages and media routes
+   598→   598→3. **AI Infra system** (AiProvider with API keys, base URLs) — used by NO runtime routes
+   599→   599→
+   600→   600→### 📌 Recommendations for Next Phase
+   601→   601→1. **Create a unified model resolution function** that:
+   602→   602→   - Accepts a useCase and optional requested model
+   603→   603→   - Checks `AiDefaultModel` for workspace-specific defaults
+   604→   604→   - Falls back to `AiRoutingRule` if default not set
+   605→   605→   - Resolves the provider's API key and base URL from `AiProvider`
+   606→   606→   - Implements fallback logic from routing rules
+   607→   607→2. **Replace all `SUPPORTED_MODELS` allowlists** with dynamic validation against `AiDiscoveredModel` (workspace-scoped, enabled models)
+   608→   608→3. **Replace all `'openai/gpt-4o-mini'` fallbacks** with the unified resolver
+   609→   609→4. **Migrate AI_MODELS consumers** (nova-chat, chatbots-view, platform-admin) to fetch from `/api/ai-infra/models`
+   610→   610→5. **Add capability-aware model selection** (e.g., if request includes images, select a vision-capable model)
+   611→   611→6. **Connect media/image generation** to the AI infra system (use `imageGenSupport` capability)
+   612→   612→

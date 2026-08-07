@@ -346,7 +346,6 @@ export function PagesView() {
             { role: 'system', content: `You are a professional writer. Write a ${templateInfo?.name || type}. Use proper formatting with headers, bullet points, and structure. Output in markdown.` },
             { role: 'user', content: userPrompt },
           ],
-          model: 'openai/gpt-4o-mini',
         }),
       });
       if (!aiRes.ok) { toast.error('Failed to generate'); return; }

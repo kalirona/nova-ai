@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
 import { requirePermission, logAuditEvent } from '@/lib/permissions';
+import { resolveModel } from '@/lib/ai-infra/resolve-model';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -10,14 +11,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const session = await validateSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
-    // RBAC: check message:create permission
     const permCheck = requirePermission(session, 'message:create');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
-    const { messages, model } = await request.json();
+    const { messages, model: requestedModel } = await request.json();
 
-    // IDOR fix: verify chat belongs to the requesting user
     const chat = await db.chat.findFirst({ where: { id, userId: session.user.id } });
     if (!chat) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
@@ -26,39 +25,71 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       data: { chatId: id, role: 'user', content: userMessage.content },
     });
 
-    // Update chat title from first user message
     if (chat.title === 'New Chat' && userMessage.content) {
       const title = userMessage.content.slice(0, 60) + (userMessage.content.length > 60 ? '...' : '');
       await db.chat.update({ where: { id }, data: { title } });
     }
 
-    // Call AI via SDK (non-streaming for reliability)
-    const ZAI = (await import('z-ai-web-dev-sdk')).default;
-    const zai = await ZAI.create();
-    const result = await zai.chat.completions.create({
-      model: model || 'openai/gpt-4o-mini',
-      messages: messages.map((m: { role: string; content: string }) => ({ role: m.role, content: m.content })),
-      stream: false,
-      thinking: { type: 'disabled' },
-    });
+    // ── Resolve model via AI Gateway ──
+    let resolved;
+    try {
+      resolved = await resolveModel({
+        workspaceId: session.workspaceId,
+        useCase: 'chat',
+        requestedModel: requestedModel || chat.model || undefined,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Model resolution failed';
+      return NextResponse.json({ error: msg }, { status: 503 });
+    }
 
-    const aiContent = result?.choices?.[0]?.message?.content || '';
+    // ── Call provider directly ──
+    const baseUrl = resolved.baseUrl.replace(/\/+$/, '');
+    const isAnthropic = resolved.providerType === 'anthropic';
+    const isGemini = resolved.providerType === 'google-gemini';
+
+    let aiContent = '';
+    try {
+      if (isAnthropic) {
+        const res = await fetch(`${baseUrl}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': resolved.apiKey, 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({ model: resolved.modelId, max_tokens: 4096, messages: messages.map((m: { role: string; content: string }) => ({ role: m.role, content: m.content })) }),
+        });
+        const data = await res.json();
+        aiContent = data?.content?.[0]?.text || '';
+      } else if (isGemini) {
+        const res = await fetch(`${baseUrl}/models/${resolved.modelId}:generateContent?key=${resolved.apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: messages.map((m: { role: string; content: string }) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: 4096 } }),
+        });
+        const data = await res.json();
+        aiContent = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } else {
+        const res = await fetch(`${baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${resolved.apiKey}` },
+          body: JSON.stringify({ model: resolved.modelId, messages, max_tokens: 4096 }),
+        });
+        const data = await res.json();
+        aiContent = data?.choices?.[0]?.message?.content || '';
+      }
+    } catch {
+      return NextResponse.json({ error: 'AI service unavailable' }, { status: 502 });
+    }
+
     if (!aiContent) {
       return NextResponse.json({ error: 'AI returned an empty response' }, { status: 502 });
     }
 
-    // Log audit event
     await logAuditEvent({
-      userId: session.user.id,
-      workspaceId: session.workspaceId,
-      action: 'message:create',
-      resource: 'chat',
-      resourceId: id,
-      details: `User sent a message in chat ${id}`,
+      userId: session.user.id, workspaceId: session.workspaceId,
+      action: 'message:create', resource: 'chat', resourceId: id,
+      details: `Message via ${resolved.providerType}/${resolved.modelId} (${resolved.source})`,
       status: 'success',
     });
 
-    // Atomic credit check + deduct (prevent race condition)
     const updatedUser = await db.user.updateMany({
       where: { id: session.user.id, credits: { gt: 0 } },
       data: { credits: { decrement: 1 } },
@@ -67,13 +98,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 });
     }
 
-    // Save assistant message to DB
     await db.message.create({
-      data: { chatId: id, role: 'assistant', content: aiContent, model: model || 'openai/gpt-4o-mini' },
+      data: { chatId: id, role: 'assistant', content: aiContent, model: resolved.modelId },
     });
-    await db.chat.update({ where: { id }, data: { updatedAt: new Date() } });
+    await db.chat.update({ where: { id }, data: { updatedAt: new Date(), model: resolved.modelId } });
 
-    // Return as SSE stream
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       start(controller) {
@@ -84,14 +113,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
 
     return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        'Connection': 'keep-alive',
-      },
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' },
     });
   } catch (error) {
-    console.error('Chat messages error:', error);
     return NextResponse.json({ error: 'Failed to generate response' }, { status: 500 });
   }
 }

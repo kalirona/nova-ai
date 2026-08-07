@@ -68,7 +68,7 @@ const initialState = {
   permissions: [] as PermissionAction[],
   businesses: [] as Business[],
   currentThreads: [] as AssistantThread[],
-  currentModel: 'openai/gpt-4o-mini',
+  currentModel: '',
   notifications: [] as Activity[],
   onboardingDone: false,
   commandPaletteOpen: false,

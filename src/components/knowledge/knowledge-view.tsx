@@ -207,7 +207,6 @@ export function KnowledgeView() {
             { role: 'system', content: `You are a helpful assistant. Answer questions based on this knowledge base context. If the answer isn't in the context, say so.\n\nContext:\n${selectedItem.content}` },
             ...newHistory.slice(-6),
           ],
-          model: 'openai/gpt-4o-mini',
         }),
       });
       const data = await res.json();

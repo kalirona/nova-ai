@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
         name,
         description: description || null,
         instructions: instructions || '',
-        model: model || 'openai/gpt-4o-mini',
+        model: model || '',
         temperature: temperature ?? 0.7,
         avatar: avatar || null,
         projectId: projectId || null,

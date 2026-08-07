@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
+import { USE_CASE_TO_CAPABILITY_FIELD } from '@/lib/ai-infra/capability-router';
 
 /**
  * GET /api/ai-infra/models/available
- * 
+ *
  * Creator-facing endpoint: returns ONLY enabled, verified models.
  * This is what the chat UI, agent creator, and model selector should use.
- * 
+ *
+ * Query params:
+ *   ?capability=vision       — filter by model capability field
+ *   ?useCase=chat            — filter by use case (maps to capability field)
+ *   ?search=gpt-4            — search by modelId or modelName
+ *
  * SECURITY: Never exposes API keys, provider secrets, internal routing,
  * provider priorities, raw provider IDs, or disabled models.
  */
@@ -19,21 +25,24 @@ export async function GET(request: NextRequest) {
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
-    const capability = searchParams.get('capability'); // vision, reasoning, embedding, etc.
+    const capability = searchParams.get('capability');
+    const useCase = searchParams.get('useCase');
     const search = searchParams.get('search')?.trim() || undefined;
 
-    // Only return enabled models with available status
     const where: Record<string, unknown> = {
       workspaceId: session.workspaceId,
       isEnabled: true,
       providerStatus: 'available',
     };
 
-    // Optional capability filter
-    if (capability === 'vision') where.visionSupport = true;
-    else if (capability === 'reasoning') where.reasoning = true;
-    else if (capability === 'functionCalling') where.functionCalling = true;
-    else if (capability === 'streaming') where.streaming = true;
+    // UseCase-based filtering: map useCase to the corresponding model capability field
+    const resolvedCapability = useCase
+      ? USE_CASE_TO_CAPABILITY_FIELD[useCase]
+      : capability || undefined;
+
+    if (resolvedCapability) {
+      (where as Record<string, boolean>)[resolvedCapability] = true;
+    }
 
     if (search) {
       where.OR = [
@@ -71,8 +80,7 @@ export async function GET(request: NextRequest) {
       take: 200,
     });
 
-    // Format for creator consumption — safe, clean, no internals
-    const formatted = models.map(m => ({
+    const formatted = models.map((m) => ({
       id: m.modelId,
       name: m.modelName,
       provider: m.providerType,
@@ -92,7 +100,6 @@ export async function GET(request: NextRequest) {
       health: m.health,
       latencyMs: m.latencyMs,
       lastTestedAt: m.lastTestedAt?.toISOString() || null,
-      // Cost info (safe to expose)
       pricing: {
         input: m.inputCost > 0 ? `$${m.inputCost.toFixed(2)}/1M` : null,
         output: m.outputCost > 0 ? `$${m.outputCost.toFixed(2)}/1M` : null,
@@ -101,7 +108,6 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ models: formatted });
   } catch (error) {
-    console.error('Available models GET error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

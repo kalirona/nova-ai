@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { authHeaders } from '@/hooks/use-auth-headers';
 import { useAppStore } from '@/lib/store';
-import { AI_MODELS } from '@/lib/types';
+// Models fetched from AI Infrastructure API
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -510,12 +510,10 @@ export function PlatformAdminView() {
 
               <div className="space-y-2">
                 <Label>Default Model</Label>
-                <Select value={settings.default_model || 'openai/gpt-4o-mini'} onValueChange={(v) => handleFieldChange('default_model', v)}>
-                  <SelectTrigger className="w-full max-w-xs"><SelectValue /></SelectTrigger>
+                <Select value={settings.default_model || ''} onValueChange={(v) => handleFieldChange('default_model', v)}>
+                  <SelectTrigger className="w-full max-w-xs"><SelectValue placeholder="Resolved by AI Gateway" /></SelectTrigger>
                   <SelectContent>
-                    {AI_MODELS.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>{m.name} — {m.provider}</SelectItem>
-                    ))}
+                    <SelectItem value="">Resolved by AI Gateway</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-[11px] text-muted-foreground">This model is used when users don&apos;t specify one</p>

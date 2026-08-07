@@ -5,6 +5,7 @@ import { authHeaders } from '@/hooks/use-auth-headers';
 import { useAppStore } from '@/lib/store';
 import { PROVIDERS, PROVIDER_LIST, USE_CASES } from '@/lib/ai-infra/providers';
 import type { ProviderDefinition } from '@/lib/ai-infra/providers';
+import { CapabilityRoutingTab } from './capability-routing-tab';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -208,7 +209,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'models', label: 'Models', icon: Cpu },
   { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
   { id: 'usage', label: 'Usage', icon: BarChart3 },
-  { id: 'routing', label: 'Routing', icon: Route },
+  { id: 'routing', label: 'Capability Routing', icon: Route },
   { id: 'credentials', label: 'Credentials', icon: KeyRound },
   { id: 'limits', label: 'Limits', icon: Gauge },
   { id: 'logs', label: 'Logs', icon: ScrollText },
@@ -2091,7 +2092,7 @@ export function AiInfraView() {
               {activeTab === 'models' && renderModels()}
               {activeTab === 'defaults' && renderDefaults()}
               {activeTab === 'usage' && renderUsage()}
-              {activeTab === 'routing' && renderRouting()}
+              {activeTab === 'routing' && <CapabilityRoutingTab authHeaders={authHeaders} />}
               {activeTab === 'credentials' && renderCredentials()}
               {activeTab === 'limits' && renderLimits()}
               {activeTab === 'logs' && renderLogs()}

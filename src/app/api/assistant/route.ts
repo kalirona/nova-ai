@@ -41,10 +41,11 @@ export async function POST(request: NextRequest) {
     if (!permCheck.allowed) return permCheck.response;
 
     const { model, projectId, title } = await request.json();
+    // Chat model is now resolved at message time via AI Gateway
     const chat = await db.chat.create({
       data: {
         userId: session.user.id,
-        model: model || 'openai/gpt-4o-mini',
+        model: model || '',
         projectId: projectId || null,
         title: title || 'New Chat',
       },
