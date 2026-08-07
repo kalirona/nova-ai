@@ -4029,3 +4029,38 @@ Stage Summary:
 - Automatic fallback routing via 6-step cascade
 - Audit logging on all routing operations
 - Creator-facing API (/available) only returns admin-approved models
+---
+Task ID: preview-test
+Agent: Main Agent
+Task: Start dev server, verify preview works, test app
+
+Work Log:
+- Read worklog.md to assess project state (2000+ lines, Phase 2.9 completed)
+- Added current network IP '21.0.5.131' to allowedDevOrigins in next.config.ts
+- Started Next.js 16.1.3 (Turbopack) dev server on port 3000
+- Pre-compiled critical API routes: /, /api/auth/login, /api/dashboard, /api/settings
+- Verified landing page renders correctly via agent-browser (BusinessHub AI with all sections)
+- Tested login flow via browser: Sign In → fill owner@demo.ai / Demo123! → submit
+- Verified dashboard loads with: sidebar navigation, credits (500/100), user info, onboarding tour, quick actions
+- Tested APIs via curl: login (200), dashboard (200 with stats), settings (200 with profile)
+- TypeScript check: 0 errors
+- ESLint check: 0 errors
+- Memory constraint: Browser + Turbopack together ~2.3GB of 4GB sandbox limit; deep navigation causes OOM kills
+- Used "browser-first" pattern to avoid OOM: launch chromium, then start server
+
+Verification Results:
+- Landing page: ✅ Renders correctly (Hero, Features, How It Works, Pricing, CTA, Footer)
+- Login page: ✅ Renders with social auth, demo accounts, email/password form
+- Login API: ✅ Returns user + workspace + token (owner@demo.ai / Demo123!)
+- Dashboard: ✅ Renders with sidebar, stats, credits, onboarding, quick actions
+- Dashboard API: ✅ Returns projects, chats, documents, images, credits, weekly usage
+- Settings API: ✅ Returns user profile
+- TypeScript: ✅ 0 errors
+- ESLint: ✅ 0 errors
+
+Stage Summary:
+- App is fully functional for preview testing
+- All core flows (landing → login → dashboard) verified working
+- API endpoints responding correctly with proper data
+- Code quality: zero TypeScript errors, zero ESLint errors
+- Known limitation: sandbox memory (4GB) limits deep multi-section browser testing
