@@ -31,13 +31,15 @@ import {
   Edit2, Eye, Download, RefreshCw, AlertTriangle, Clock, Server, MemoryStick,
   MessageSquare, Bot, FileText, Image as ImageIcon, BookOpen, Workflow,
   MessageSquareCode, Key, CheckCircle2, XCircle, ArrowUpDown, TrendingUp, Zap,
+  CreditCard,
 } from 'lucide-react';
+import AdminPlanManager from '@/components/admin/admin-plan-manager';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type TabId = 'overview' | 'ai-provider' | 'users' | 'registration' | 'rate-limiting' |
+type TabId = 'overview' | 'ai-provider' | 'users' | 'plans' | 'registration' | 'rate-limiting' |
   'branding' | 'email' | 'security' | 'maintenance' | 'storage' | 'audit-logs';
 
 interface PlatformSettings {
@@ -77,6 +79,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
   { id: 'overview', label: 'Overview', icon: Activity },
   { id: 'ai-provider', label: 'AI Provider', icon: Cpu },
   { id: 'users', label: 'Users', icon: Users },
+  { id: 'plans', label: 'Plans', icon: CreditCard },
   { id: 'registration', label: 'Registration', icon: Globe },
   { id: 'rate-limiting', label: 'Rate Limiting', icon: Gauge },
   { id: 'branding', label: 'Branding', icon: Paintbrush },
@@ -1094,6 +1097,7 @@ export function PlatformAdminView() {
       case 'overview': return renderOverview();
       case 'ai-provider': return renderAIProvider();
       case 'users': return renderUsers();
+      case 'plans': return <AdminPlanManager />;
       case 'registration': return renderRegistration();
       case 'rate-limiting': return renderRateLimiting();
       case 'branding': return renderBranding();

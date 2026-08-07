@@ -312,23 +312,29 @@ model AuditLog {
 model Subscription {
   id                String    @id @default(cuid())
   workspaceId       String
-  plan              String    // free, pro, business, enterprise
+  planKey           String    @default("free")             // references Plan.key
+  planId            String?                              // FK to Plan table
   status            String    @default("active") // active, cancelled, past_due, trialing
-  provider          String    @default("paypal") // paypal, stripe
+  billingCycle      String    @default("monthly") // monthly, annual, lifetime
+  provider          String    @default("paypal") // paypal, stripe, lemon_squeezy
   providerSubId     String?   @unique // PayPal subscription ID or Stripe subscription ID
   providerCustId    String?   // PayPal customer ID or Stripe customer ID
+  currentPeriodStart DateTime?
   currentPeriodEnd  DateTime?
+  trialStartsAt     DateTime?
   trialEndsAt       DateTime?
   cancelledAt       DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
   workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  plan             Plan?     @relation(fields: [planId], references: [id])
   payments          Payment[]
 
   @@unique([workspaceId])
   @@index([providerSubId])
   @@index([status])
+  @@index([planId])
 }
 
 model Payment {
@@ -585,4 +591,94 @@ model WidgetMessage {
   conversation    WidgetConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId])
+}
+
+// ============================================================================
+// Subscription Plan System (Phase 3.2)
+// ============================================================================
+
+model Plan {
+  id              String    @id @default(cuid())
+  key             String    @unique                    // e.g. 'free', 'pro', 'business', 'enterprise'
+  name            String                               // display name: 'Starter', 'Pro', 'Business', 'Enterprise'
+  description     String    @default("")
+  status          String    @default("active")        // active, archived, draft
+  billingType     String    @default("subscription")  // subscription, lifetime, free
+  sortOrder       Int       @default(0)                // display order on pricing page
+  isPopular       Boolean   @default(false)            // highlight "Most Popular" badge
+  trialDays       Int       @default(0)                // 0 = no trial
+
+  // Pricing (in cents to avoid floating point)
+  monthlyPrice    Int       @default(0)                // e.g. 4900 = $49.00
+  annualPrice     Int       @default(0)                // e.g. 47000 = $470.00/year (with discount)
+  annualSavings   Int       @default(0)                // percentage savings for annual, e.g. 20
+
+  // Credit allocation
+  monthlyCredits  Int       @default(0)                // 0 = none, -1 = unlimited
+  oneTimeCredits  Int       @default(0)                // credits granted on plan activation
+
+  // Storage
+  storageMb       Int       @default(0)                // 0 = none, -1 = unlimited
+
+  // Limits (stored as JSON for flexibility, also available via PlanLimit for structured queries)
+  limits          String    @default("{}")            // JSON: { maxTeamMembers, maxProjects, maxAgents, maxChatbots, maxWorkflows, maxApiKeys, maxKnowledgeBases, maxMediaStorage, apiRateLimit, aiRateLimit }
+
+  // AI model permissions
+  allowedModelTypes String @default("[]")             // JSON array: ["openai", "anthropic", "google", "xai", "deepseek", ...] — empty = all
+  allowedCapabilities String @default("[]")             // JSON array: ["chat", "vision", "reasoning", "function_calling", ...] — empty = all
+
+  // Metadata
+  features        String    @default("[]")            // JSON: array of { key, label, value, type } for plan comparison table
+  highlightedFeatures String @default("[]")           // JSON: array of strings — top 3-5 features shown on pricing cards
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  subscriptions   Subscription[]
+  featureFlags    PlanFeatureFlag[]
+  planLimits      PlanLimit[]
+
+  @@index([status])
+  @@index([sortOrder])
+}
+
+model PlanLimit {
+  id          String   @id @default(cuid())
+  planId      String
+  plan        Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  resource    String                               // e.g. 'team_members', 'projects', 'agents', 'chatbots', 'workflows', 'api_keys', 'knowledge_bases'
+  limitValue  Int                                // numeric limit, -1 = unlimited
+  label       String   @default("")            // display label for UI: 'Team Members', 'Projects'
+
+  @@unique([planId, resource])
+  @@index([planId])
+}
+
+model PlanFeatureFlag {
+  id          String   @id @default(cuid())
+  planId      String
+  plan        Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  featureKey  String                               // e.g. 'custom_domains', 'api_access', 'team_collaboration', 'advanced_analytics', 'sso_saml', 'white_label', 'audit_logs'
+  label       String                               // display label
+  description String   @default("")
+  enabled     Boolean  @default(true)
+
+  @@unique([planId, featureKey])
+  @@index([planId])
+  @@index([featureKey])
+}
+
+/// Global feature flags (platform-wide, not plan-specific)
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  key         String   @unique                    // e.g. 'research_v2', 'workflow_engine', 'marketplace'
+  label       String
+  description String   @default("")
+  enabled     Boolean  @default(false)
+  environments String  @default("[\"production\",\"staging\",\"development\"]") // JSON: where this flag is active
+  rolloutPercentage Int @default(100)              // 0-100, percentage of users who see this
+  metadata    String   @default("{}")             // JSON: extra config for the feature
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([enabled])
 }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
-import { PLAN_PRICES, PLAN_CREDITS, CREDIT_PACKS } from '@/lib/payment';
+import { CREDIT_PACKS } from '@/lib/payment';
+import { getActivePlans } from '@/lib/plan-service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,12 +16,11 @@ export async function GET(request: NextRequest) {
     const permCheck = requirePermission(session, 'billing:read');
     if (!permCheck.allowed) return permCheck.response;
 
-    const member = await db.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      include: { workspace: true },
+    const workspace = await db.workspace.findUnique({
+      where: { id: session.workspaceId },
+      select: { plan: true },
     });
-
-    const plan = member?.workspace?.plan || 'free';
+    const plan = workspace?.plan || 'free';
 
     // Fetch subscription info
     const subscription = await db.subscription.findUnique({
@@ -56,60 +56,25 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       plan,
       credits: session.user.credits,
-      planDetails: {
-        free: {
-          name: 'Free',
-          price: 0,
-          credits: 100,
-          features: [
-            '100 AI credits/month',
-            '5 projects',
-            'Basic AI models',
-            'Community support',
-          ],
-        },
-        pro: {
-          name: 'Pro',
-          price: PLAN_PRICES.pro,
-          credits: PLAN_CREDITS.pro,
-          features: [
-            `${PLAN_CREDITS.pro.toLocaleString()} AI credits/month`,
-            '50 projects',
-            'All AI models',
-            'Priority support',
-            'API access',
-          ],
-        },
-        business: {
-          name: 'Business',
-          price: PLAN_PRICES.business,
-          credits: PLAN_CREDITS.business,
-          features: [
-            `${PLAN_CREDITS.business.toLocaleString()} AI credits/month`,
-            'Unlimited projects',
-            'All AI models',
-            'Dedicated support',
-            'API access',
-            'Custom integrations',
-            'Team collaboration',
-          ],
-        },
-        enterprise: {
-          name: 'Enterprise',
-          price: 0,
-          credits: -1,
-          features: [
-            'Unlimited credits',
-            'Unlimited projects',
-            'All AI models',
-            '24/7 dedicated support',
-            'Full API access',
-            'Custom integrations',
-            'SSO/SAML',
-            'SLA guarantee',
-          ],
-        },
-      },
+      planDetails: Object.fromEntries(
+        (await getActivePlans()).map((p) => [
+          p.key,
+          {
+            name: p.name,
+            price: p.monthlyPrice,
+            annualPrice: p.annualPrice,
+            annualSavings: p.annualSavings,
+            credits: p.monthlyCredits,
+            storageMb: p.storageMb,
+            billingType: p.billingType,
+            trialDays: p.trialDays,
+            isPopular: p.isPopular,
+            limits: p.limits,
+            featureFlags: p.featureFlags,
+            features: p.features,
+          },
+        ])
+      ),
       subscription: subscription
         ? {
             id: subscription.id,
