@@ -59,9 +59,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         const data = await res.json();
         aiContent = data?.content?.[0]?.text || '';
       } else if (isGemini) {
-        const res = await fetch(`${baseUrl}/models/${resolved.modelId}:generateContent?key=${resolved.apiKey}`, {
+        // SECURITY: Pass API key in header, not URL
+        const res = await fetch(`${baseUrl}/models/${resolved.modelId}:generateContent`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.apiKey },
           body: JSON.stringify({ contents: messages.map((m: { role: string; content: string }) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: 4096 } }),
         });
         const data = await res.json();

@@ -66,6 +66,7 @@ model WorkspaceMember {
   @@unique([userId, workspaceId])
   @@index([userId])
   @@index([workspaceId])
+  @@index([role])
 }
 
 model Invitation {
@@ -118,6 +119,7 @@ model Chat {
   @@index([userId])
   @@index([projectId])
   @@index([updatedAt])
+  @@index([model])
 }
 
 model Message {
@@ -223,6 +225,7 @@ model Agent {
 
   @@index([userId])
   @@index([projectId])
+  @@index([status])
 }
 
 model Session {

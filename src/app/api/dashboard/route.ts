@@ -7,6 +7,10 @@ import { PLAN_DETAILS } from '@/lib/constants';
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 type DayLabel = (typeof DAY_LABELS)[number];
 
+// PERF: Simple in-memory cache (10s TTL) to avoid hitting DB on every dashboard load
+const dashCache = new Map<string, { data: unknown; expiry: number }>();
+const DASH_CACHE_TTL = 10_000; // 10 seconds
+
 function getDayLabel(date: Date): DayLabel {
   return DAY_LABELS[date.getDay()];
 }
@@ -63,6 +67,13 @@ export async function GET(request: NextRequest) {
     if (!permCheck.allowed) return permCheck.response;
 
     const userId = session.user.id;
+
+    // Check cache
+    const cached = dashCache.get(userId);
+    if (cached && cached.expiry > Date.now()) {
+      return NextResponse.json(cached.data);
+    }
+
     const member = await db.workspaceMember.findFirst({
       where: { userId },
       include: { workspace: true },
@@ -180,7 +191,7 @@ export async function GET(request: NextRequest) {
     const isUnlimited = planCredits < 0;
     const creditsUsed = isUnlimited ? 0 : Math.max(planCredits - session.user.credits, 0);
 
-    return NextResponse.json({
+    const result = {
       // Existing fields (preserved)
       totalProjects,
       totalChats,
@@ -196,7 +207,12 @@ export async function GET(request: NextRequest) {
       weeklyUsage: finalWeeklyUsage,
       modelUsage,
       recentNotifications,
-    });
+    };
+
+    // Store in cache
+    dashCache.set(userId, { data: result, expiry: Date.now() + DASH_CACHE_TTL });
+
+    return NextResponse.json(result);
   } catch (error) {
     console.error('Dashboard error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -73,7 +73,9 @@ async function callProvider(
       stream,
     };
   } else if (isGemini) {
-    url = `${baseUrl}/models/${resolved.modelId}:streamGenerateContent?alt=sse&key=${resolved.apiKey}`;
+    // SECURITY: Pass API key in header, not URL (avoids logging in access/proxy logs)
+    url = `${baseUrl}/models/${resolved.modelId}:streamGenerateContent?alt=sse`;
+    headers['x-goog-api-key'] = resolved.apiKey;
     body = {
       contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
       generationConfig: { maxOutputTokens: 4096 },

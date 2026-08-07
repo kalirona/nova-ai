@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
       db.chat.findMany({
         where: { userId },
         include: {
-          messages: { orderBy: { createdAt: 'asc' } },
+          messages: { select: { id: true, role: true, content: true, tokens: true, model: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
         },
         orderBy: { createdAt: 'desc' },
       }),

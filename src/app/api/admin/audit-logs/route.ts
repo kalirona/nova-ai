@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
 
-function requireAdmin(session: { user: { role: string } }) {
-  return ['owner', 'admin'].includes(session.user.role);
+function requireAdmin(session: { memberRole: string }) {
+  return ['owner', 'admin'].includes(session.memberRole);
 }
 
 // GET: fetch audit logs with pagination and filters

@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 
@@ -10,8 +10,23 @@ const DEMO_ACCOUNTS = [
   { email: 'guest@demo.ai', password: 'Demo123!', name: 'Guest User', role: 'guest' },
 ] as const;
 
-export async function POST() {
+// Seed endpoint — requires owner or admin authentication
+export async function POST(request: NextRequest) {
   try {
+    // SECURITY: Require authentication
+    const token = request.headers.get('authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    // Lazy import to avoid circular dependency
+    const { validateSession } = await import('@/lib/auth');
+    const session = await validateSession(token);
+    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+
+    // SECURITY: Only owner or admin can seed demo accounts
+    if (!['owner', 'admin'].includes(session.memberRole)) {
+      return NextResponse.json({ error: 'Forbidden — admin only' }, { status: 403 });
+    }
+
     const results: { email: string; status: string; workspaceRole: string }[] = [];
 
     // Find or create a shared demo workspace
@@ -25,9 +40,7 @@ export async function POST() {
     for (const acct of DEMO_ACCOUNTS) {
       const existing = await db.user.findUnique({ where: { email: acct.email } });
       if (existing) {
-        // Update role if needed
         await db.user.update({ where: { id: existing.id }, data: { role: acct.role } });
-        // Ensure workspace membership with correct role
         const member = await db.workspaceMember.findUnique({
           where: { userId_workspaceId: { userId: existing.id, workspaceId: workspace.id } },
         });
@@ -57,11 +70,12 @@ export async function POST() {
     return NextResponse.json({ success: true, workspace: workspace.name, accounts: results });
   } catch (error) {
     console.error('Seed error:', error);
-    return NextResponse.json({ error: 'Seed failed', details: String(error) }, { status: 500 });
+    // SECURITY: Do not leak internal error details
+    return NextResponse.json({ error: 'Seed failed' }, { status: 500 });
   }
 }
 
-// GET = check which demo accounts exist
+// GET = check which demo accounts exist (no auth needed — only returns email/name/role of known demo accounts)
 export async function GET() {
   try {
     const emails = DEMO_ACCOUNTS.map(a => a.email);
@@ -70,7 +84,7 @@ export async function GET() {
       select: { email: true, name: true, role: true },
     });
     return NextResponse.json({ accounts: users });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed' }, { status: 500 });
   }
 }

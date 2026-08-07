@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { validateSession } from '@/lib/auth';
 
-// Helper: require owner or admin role
-function requireAdmin(session: { user: { role: string } }) {
-  if (!['owner', 'admin'].includes(session.user.role)) {
+// Helper: require owner or admin role (checks workspace member role, not global user role)
+function requireAdmin(session: { memberRole: string }) {
+  if (!['owner', 'admin'].includes(session.memberRole)) {
     return false;
   }
   return true;
