@@ -1,0 +1,625 @@
+     1→'use client';
+     2→import { authHeaders } from '@/hooks/use-auth-headers';
+     3→
+     4→import { useEffect, useState, useRef, useCallback, type DragEvent } from 'react';
+     5→import { useAppStore } from '@/lib/store';
+     6→import type { KnowledgeBase } from '@/lib/types';
+     7→import { Button } from '@/components/ui/button';
+     8→import { Input } from '@/components/ui/input';
+     9→import { Card, CardContent } from '@/components/ui/card';
+    10→import { Badge } from '@/components/ui/badge';
+    11→import { Brain, Upload, Trash2, FileText, Plus, MessageSquare, Loader2, X, Send, Sparkles, FileSpreadsheet, FileType, FileCode, Network, Search, Lightbulb, Database, Clock, FileStack } from 'lucide-react';
+    12→import { Textarea } from '@/components/ui/textarea';
+    13→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+    14→import { Label } from '@/components/ui/label';
+    15→import { ScrollArea } from '@/components/ui/scroll-area';
+    16→import { Separator } from '@/components/ui/separator';
+    17→import { motion, AnimatePresence } from 'framer-motion';
+    18→import { toast } from 'sonner';
+    19→import ReactMarkdown from 'react-markdown';
+    20→
+    21→const FILE_TYPE_CONFIG: Record<string, { icon: typeof FileText; color: string; label: string }> = {
+    22→  pdf: { icon: FileType, color: 'text-red-500', label: 'PDF' },
+    23→  txt: { icon: FileText, color: 'text-bh', label: 'TXT' },
+    24→  md: { icon: FileCode, color: 'text-purple-500', label: 'MD' },
+    25→  csv: { icon: FileSpreadsheet, color: 'text-emerald-500', label: 'CSV' },
+    26→  json: { icon: FileCode, color: 'text-amber-500', label: 'JSON' },
+    27→};
+    28→
+    29→function getFileTypeInfo(fileType: string) {
+    30→  return FILE_TYPE_CONFIG[fileType.toLowerCase()] || { icon: FileText, color: 'text-muted-foreground', label: fileType.toUpperCase() };
+    31→}
+    32→
+    33→const CONTEXT_SUGGESTIONS = [
+    34→  { label: 'Summarize the key points', prompt: 'Summarize the key points of this document' },
+    35→  { label: 'What are the main topics?', prompt: 'What are the main topics covered in this knowledge base?' },
+    36→  { label: 'Extract important facts', prompt: 'Extract all the important facts and data points' },
+    37→  { label: 'Find contradictions', prompt: 'Are there any contradictions or inconsistencies in the content?' },
+    38→];
+    39→
+    40→// Knowledge Graph mock data
+    41→const GRAPH_NODES = [
+    42→  { id: '1', x: 150, y: 80, label: 'Core API', size: 28 },
+    43→  { id: '2', x: 80, y: 180, label: 'Auth', size: 22 },
+    44→  { id: '3', x: 240, y: 160, label: 'Database', size: 24 },
+    45→  { id: '4', x: 60, y: 300, label: 'OAuth', size: 16 },
+    46→  { id: '5', x: 160, y: 310, label: 'JWT', size: 16 },
+    47→  { id: '6', x: 300, y: 80, label: 'Models', size: 20 },
+    48→  { id: '7', x: 340, y: 200, label: 'ORM', size: 18 },
+    49→  { id: '8', x: 260, y: 300, label: 'Migrations', size: 16 },
+    50→  { id: '9', x: 130, y: 40, label: 'Routes', size: 18 },
+    51→  { id: '10', x: 50, y: 100, label: 'Middleware', size: 14 },
+    52→];
+    53→
+    54→const GRAPH_EDGES = [
+    55→  { from: '1', to: '2' }, { from: '1', to: '3' }, { from: '1', to: '9' },
+    56→  { from: '2', to: '4' }, { from: '2', to: '5' }, { from: '3', to: '7' },
+    57→  { from: '3', to: '8' }, { from: '1', to: '6' }, { from: '6', to: '7' },
+    58→  { from: '9', to: '10' }, { from: '1', to: '10' }, { from: '7', to: '8' },
+    59→];
+    60→
+    61→function KnowledgeGraphPlaceholder() {
+    62→  return (
+    63→    <div className="relative w-full h-[280px] bg-muted/30 rounded-lg border border-dashed overflow-hidden">
+    64→      <svg width="100%" height="100%" viewBox="0 0 400 360" className="opacity-80">
+    65→        {/* Edges */}
+    66→        {GRAPH_EDGES.map((edge, i) => {
+    67→          const from = GRAPH_NODES.find(n => n.id === edge.from)!;
+    68→          const to = GRAPH_NODES.find(n => n.id === edge.to)!;
+    69→          return (
+    70→            <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="currentColor" className="text-bh/20" strokeWidth="1.5" />
+    71→          );
+    72→        })}
+    73→        {/* Nodes */}
+    74→        {GRAPH_NODES.map((node) => (
+    75→          <g key={node.id}>
+    76→            <circle cx={node.x} cy={node.y} r={node.size / 2} fill="currentColor" className="text-bh/15" stroke="currentColor" strokeWidth="1.5" />
+    77→            <text x={node.x} y={node.y + 1} textAnchor="middle" dominantBaseline="central" className="fill-current text-[9px] font-medium text-foreground" fontSize="9">
+    78→              {node.label}
+    79→            </text>
+    80→          </g>
+    81→        ))}
+    82→      </svg>
+    83→      <div className="absolute bottom-3 left-0 right-0 flex justify-center">
+    84→        <Badge variant="outline" className="text-[10px] bg-background/80 backdrop-blur-sm">
+    85→          <Network className="w-3 h-3 mr-1" />
+    86→          Knowledge Graph — {GRAPH_NODES.length} entities, {GRAPH_EDGES.length} relations
+    87→        </Badge>
+    88→      </div>
+    89→    </div>
+    90→  );
+    91→}
+    92→
+    93→export function KnowledgeView() {
+    94→  const [items, setItems] = useState<KnowledgeBase[]>([]);
+    95→  const [open, setOpen] = useState(false);
+    96→  const [name, setName] = useState('');
+    97→  const [content, setContent] = useState('');
+    98→  const [creating, setCreating] = useState(false);
+    99→  const [fileType, setFileType] = useState('text');
+   100→  const [selectedItem, setSelectedItem] = useState<KnowledgeBase | null>(null);
+   101→  const [chatQuery, setChatQuery] = useState('');
+   102→  const [chatting, setChatting] = useState(false);
+   103→  const [chatHistory, setChatHistory] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+   104→  const [isDragging, setIsDragging] = useState(false);
+   105→  const [searchQuery, setSearchQuery] = useState('');
+   106→
+   107→  // Floating chat panel state
+   108→  const [floatingChatOpen, setFloatingChatOpen] = useState(false);
+   109→  const [floatingChatQuery, setFloatingChatQuery] = useState('');
+   110→  const [floatingChatting, setFloatingChatting] = useState(false);
+   111→  const [floatingChatHistory, setFloatingChatHistory] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+   112→
+   113→  const fileRef = useRef<HTMLInputElement>(null);
+   114→  const dragCounter = useRef(0);
+   115→
+   116→  const load = () => {
+   117→    fetch('/api/knowledge', { headers: authHeaders() }).then((r) => r.json()).then(setItems).catch(() => {});
+   118→  };
+   119→
+   120→  useEffect(() => { load(); }, []);
+   121→
+   122→  // Filter items by search query
+   123→  const filteredItems = searchQuery.trim()
+   124→    ? items.filter((item) => item.name.toLowerCase().includes(searchQuery.toLowerCase()))
+   125→    : items;
+   126→
+   127→  // Stats: total documents across all knowledge bases, last updated
+   128→  const totalDocs = items.length;
+   129→  const lastUpdated = items.length > 0
+   130→    ? new Date(Math.max(...items.map((i) => new Date(i.updatedAt).getTime()))).toLocaleDateString()
+   131→    : 'N/A';
+   132→
+   133→  const create = async () => {
+   134→    if (!name.trim()) return;
+   135→    setCreating(true);
+   136→    try {
+   137→      const res = await fetch('/api/knowledge', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ name, content, fileType }) });
+   138→      if (!res.ok) { toast.error('Failed'); return; }
+   139→      toast.success('Added to knowledge base');
+   140→      setOpen(false); setName(''); setContent(''); setFileType('text'); load();
+   141→    } catch { toast.error('Failed'); } finally { setCreating(false); }
+   142→  };
+   143→
+   144→  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+   145→    const file = e.target.files?.[0];
+   146→    if (!file) return;
+   147→    const text = await file.text();
+   148→    setName(file.name);
+   149→    setContent(text);
+   150→    const ext = file.name.split('.').pop()?.toLowerCase() || 'txt';
+   151→    setFileType(ext);
+   152→    toast.success(`File "${file.name}" loaded (${(file.size / 1024).toFixed(1)} KB)`);
+   153→  };
+   154→
+   155→  const handleDragEnter = useCallback((e: DragEvent<HTMLDivElement>) => {
+   156→    e.preventDefault();
+   157→    e.stopPropagation();
+   158→    dragCounter.current++;
+   159→    setIsDragging(true);
+   160→  }, []);
+   161→
+   162→  const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+   163→    e.preventDefault();
+   164→    e.stopPropagation();
+   165→    dragCounter.current--;
+   166→    if (dragCounter.current === 0) setIsDragging(false);
+   167→  }, []);
+   168→
+   169→  const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+   170→    e.preventDefault();
+   171→    e.stopPropagation();
+   172→  }, []);
+   173→
+   174→  const handleDrop = useCallback(async (e: DragEvent<HTMLDivElement>) => {
+   175→    e.preventDefault();
+   176→    e.stopPropagation();
+   177→    setIsDragging(false);
+   178→    dragCounter.current = 0;
+   179→
+   180→    const file = e.dataTransfer.files?.[0];
+   181→    if (!file) return;
+   182→    const text = await file.text();
+   183→    setName(file.name);
+   184→    setContent(text);
+   185→    const ext = file.name.split('.').pop()?.toLowerCase() || 'txt';
+   186→    setFileType(ext);
+   187→    if (['pdf', 'txt', 'md', 'csv', 'json'].includes(ext)) {
+   188→      toast.success(`File "${file.name}" loaded successfully`);
+   189→      setOpen(true);
+   190→    } else {
+   191→      toast.error(`Unsupported file type: .${ext}. Use PDF, TXT, MD, CSV, or JSON.`);
+   192→    }
+   193→  }, []);
+   194→
+   195→  const chatWithKnowledge = async (query?: string) => {
+   196→    const q = query || chatQuery;
+   197→    if (!q.trim() || !selectedItem) return;
+   198→    setChatting(true);
+   199→    setChatQuery('');
+   200→    const newHistory = [...chatHistory, { role: 'user' as const, content: q }];
+   201→    setChatHistory(newHistory);
+   202→    try {
+   203→      const res = await fetch('/api/ai/chat', {
+   204→        method: 'POST', headers: authHeaders(),
+   205→        body: JSON.stringify({
+   206→          messages: [
+   207→            { role: 'system', content: `You are a helpful assistant. Answer questions based on this knowledge base context. If the answer isn't in the context, say so.\n\nContext:\n${selectedItem.content}` },
+   208→            ...newHistory.slice(-6),
+   209→          ],
+   210→        }),
+   211→      });
+   212→      const data = await res.json();
+   213→      const response = data.content || JSON.stringify(data);
+   214→      setChatHistory(prev => [...prev, { role: 'assistant' as const, content: response }]);
+   215→    } catch { setChatHistory(prev => [...prev, { role: 'assistant' as const, content: 'Failed to get response.' }]); } finally { setChatting(false); }
+   216→  };
+   217→
+   218→  // Floating chat with knowledge
+   219→  const floatingChatSend = async () => {
+   220→    const q = floatingChatQuery.trim();
+   221→    if (!q) return;
+   222→    setFloatingChatting(true);
+   223→    const newHistory = [...floatingChatHistory, { role: 'user' as const, content: q }];
+   224→    setFloatingChatHistory(newHistory);
+   225→    setFloatingChatQuery('');
+   226→
+   227→    // Simulate a brief delay for mock response
+   228→    setTimeout(() => {
+   229→      const topic = q.toLowerCase().includes('topic') ? q : q.split(' ').slice(0, 5).join(' ');
+   230→      const knowledgeNames = items.map((i) => i.name);
+   231→      const mockResponse = knowledgeNames.length > 0
+   232→        ? `Based on your knowledge base, I found relevant information about "${topic}" in your documents: ${knowledgeNames.slice(0, 3).join(', ')}. These sources contain key data points that relate to your query. Would you like me to elaborate on any specific aspect?`
+   233→        : `I don't have any knowledge bases to search yet. Upload some documents to start building your knowledge.`;
+   234→      setFloatingChatHistory(prev => [...prev, { role: 'assistant' as const, content: mockResponse }]);
+   235→      setFloatingChatting(false);
+   236→    }, 1000);
+   237→  };
+   238→
+   239→  const deleteItem = async (id: string) => {
+   240→    await fetch(`/api/knowledge/${id}`, { method: 'DELETE', headers: authHeaders() });
+   241→    if (selectedItem?.id === id) setSelectedItem(null);
+   242→    load();
+   243→  };
+   244→
+   245→  if (selectedItem) {
+   246→    const fileTypeInfo = getFileTypeInfo(selectedItem.fileType);
+   247→    const FileIcon = fileTypeInfo.icon;
+   248→    return (
+   249→      <div className="flex-1 flex flex-col lg:flex-row h-screen overflow-hidden">
+   250→        <div className="flex-1 min-h-0 overflow-y-auto p-6">
+   251→          <Button variant="ghost" size="sm" className="mb-4" onClick={() => { setSelectedItem(null); setChatHistory([]); }}>
+   252→            ← Back
+   253→          </Button>
+   254→          <div className="flex items-center gap-3 mb-4">
+   255→            <div className={`w-10 h-10 rounded-lg flex items-center justify-center bg-muted`}>
+   256→              <FileIcon className={`w-5 h-5 ${fileTypeInfo.color}`} />
+   257→            </div>
+   258→            <div>
+   259→              <h3 className="text-lg font-bold">{selectedItem.name}</h3>
+   260→              <div className="flex items-center gap-2 mt-0.5">
+   261→                <Badge variant="outline" className="text-[10px]">{selectedItem.fileType}</Badge>
+   262→                {selectedItem.fileSize && <span className="text-[11px] text-muted-foreground">{(selectedItem.fileSize / 1024).toFixed(1)} KB</span>}
+   263→                <span className="text-[11px] text-muted-foreground">· {new Date(selectedItem.updatedAt).toLocaleDateString()}</span>
+   264→              </div>
+   265→            </div>
+   266→          </div>
+   267→
+   268→          {/* Knowledge Graph */}
+   269→          <div className="mb-6">
+   270→            <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
+   271→              <Network className="w-4 h-4 text-bh" />
+   272→              Knowledge Graph
+   273→            </h4>
+   274→            <KnowledgeGraphPlaceholder />
+   275→          </div>
+   276→
+   277→          <Separator className="my-4" />
+   278→
+   279→          <h4 className="text-sm font-semibold mb-2">Content Preview</h4>
+   280→          <ScrollArea className="h-[calc(100vh-520px)]">
+   281→            <pre className="text-sm text-muted-foreground whitespace-pre-wrap font-sans">{selectedItem.content.slice(0, 5000)}</pre>
+   282→          </ScrollArea>
+   283→        </div>
+   284→
+   285→        {/* Chat Panel */}
+   286→        <div className="w-full lg:w-[420px] border-t lg:border-t-0 lg:border-l border-border flex flex-col">
+   287→          <div className="p-4 border-b border-border">
+   288→            <h4 className="text-sm font-semibold flex items-center gap-2">
+   289→              <MessageSquare className="w-4 h-4 text-bh" />
+   290→              Chat with Knowledge
+   291→            </h4>
+   292→            <p className="text-[11px] text-muted-foreground mt-0.5">Ask questions about this document</p>
+   293→          </div>
+   294→
+   295→          <ScrollArea className="flex-1 p-4">
+   296→            {/* Chat history */}
+   297→            <div className="space-y-4">
+   298→              {chatHistory.map((msg, i) => (
+   299→                <div key={i} className={`${msg.role === 'user' ? 'ml-auto max-w-[85%]' : 'max-w-[90%]'}`}>
+   300→                  <div className={`rounded-lg px-3 py-2 text-sm ${
+   301→                    msg.role === 'user'
+   302→                      ? 'bg-bh text-bh-foreground ml-auto'
+   303→                      : 'bg-muted'
+   304→                  }`}>
+   305→                    {msg.role === 'assistant' ? <ReactMarkdown>{msg.content}</ReactMarkdown> : msg.content}
+   306→                  </div>
+   307→                </div>
+   308→              ))}
+   309→              {chatting && (
+   310→                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+   311→                  <Loader2 className="w-4 h-4 animate-spin" />
+   312→                  <span>Thinking...</span>
+   313→                </div>
+   314→              )}
+   315→              {chatHistory.length === 0 && !chatting && (
+   316→                <div className="space-y-3">
+   317→                  <p className="text-sm text-muted-foreground">Ask a question about this knowledge base.</p>
+   318→                  <div className="space-y-2">
+   319→                    <p className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
+   320→                      <Lightbulb className="w-3 h-3" />
+   321→                      Suggested questions
+   322→                    </p>
+   323→                    {CONTEXT_SUGGESTIONS.map((s, i) => (
+   324→                      <button
+   325→                        key={i}
+   326→                        className="block w-full text-left text-xs bg-muted/50 hover:bg-muted rounded-md px-3 py-2 transition-colors"
+   327→                        onClick={() => chatWithKnowledge(s.prompt)}
+   328→                      >
+   329→                        {s.label}
+   330→                      </button>
+   331→                    ))}
+   332→                  </div>
+   333→                </div>
+   334→              )}
+   335→            </div>
+   336→          </ScrollArea>
+   337→
+   338→          <div className="p-4 border-t border-border flex gap-2">
+   339→            <Input
+   340→              placeholder="Ask a question..."
+   341→              value={chatQuery}
+   342→              onChange={(e) => setChatQuery(e.target.value)}
+   343→              onKeyDown={(e) => e.key === 'Enter' && chatWithKnowledge()}
+   344→              className="flex-1"
+   345→            />
+   346→            <Button size="icon" className="bg-bh hover:bg-bh/90 text-bh-foreground shrink-0" onClick={() => chatWithKnowledge()} disabled={chatting || !chatQuery.trim()}>
+   347→              {chatting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+   348→            </Button>
+   349→          </div>
+   350→        </div>
+   351→      </div>
+   352→    );
+   353→  }
+   354→
+   355→  return (
+   356→    <div
+   357→      className="flex-1 min-h-0 overflow-y-auto p-6"
+   358→      onDragEnter={handleDragEnter}
+   359→      onDragLeave={handleDragLeave}
+   360→      onDragOver={handleDragOver}
+   361→      onDrop={handleDrop}
+   362→    >
+   363→      <AnimatePresence>
+   364→        {isDragging && (
+   365→          <motion.div
+   366→            initial={{ opacity: 0 }}
+   367→            animate={{ opacity: 1 }}
+   368→            exit={{ opacity: 0 }}
+   369→            className="fixed inset-0 z-50 bg-bh/10 backdrop-blur-sm flex items-center justify-center pointer-events-none"
+   370→          >
+   371→            <div className="bg-background border-2 border-dashed border-bh rounded-2xl p-12 flex flex-col items-center gap-4 shadow-2xl">
+   372→              <div className="w-16 h-16 rounded-2xl bh-gradient flex items-center justify-center">
+   373→                <Upload className="w-8 h-8 text-white" />
+   374→              </div>
+   375→              <p className="text-lg font-semibold">Drop files here</p>
+   376→              <p className="text-sm text-muted-foreground">Supports PDF, TXT, MD, CSV, JSON</p>
+   377→            </div>
+   378→          </motion.div>
+   379→        )}
+   380→      </AnimatePresence>
+   381→
+   382→      <div className="max-w-6xl mx-auto space-y-6">
+   383→        <div className="flex items-center justify-between">
+   384→          <div>
+   385→            <h2 className="text-xl font-bold">Knowledge Base</h2>
+   386→            <p className="text-sm text-muted-foreground">Upload documents and chat with your knowledge.</p>
+   387→          </div>
+   388→          <Dialog open={open} onOpenChange={setOpen}>
+   389→            <DialogTrigger asChild>
+   390→              <Button className="bg-bh hover:bg-bh/90 text-bh-foreground"><Plus className="w-4 h-4 mr-2" />Add Knowledge</Button>
+   391→            </DialogTrigger>
+   392→            <DialogContent>
+   393→              <DialogHeader><DialogTitle>Add to Knowledge Base</DialogTitle></DialogHeader>
+   394→              <div className="space-y-4 mt-2">
+   395→                <div className="space-y-2"><Label>Name</Label><Input placeholder="Knowledge name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+   396→                <div className="space-y-2">
+   397→                  <Label>Upload File</Label>
+   398→                  <Input ref={fileRef} type="file" accept=".txt,.md,.csv,.json,.pdf" onChange={handleFileUpload} />
+   399→                </div>
+   400→                <div className="space-y-2"><Label>Or paste content</Label><Textarea placeholder="Paste text content..." value={content} onChange={(e) => setContent(e.target.value)} rows={4} /></div>
+   401→                <Button onClick={create} disabled={creating || !name.trim()} className="w-full bg-bh hover:bg-bh/90 text-bh-foreground">
+   402→                  {creating ? 'Adding...' : 'Add Knowledge'}
+   403→                </Button>
+   404→              </div>
+   405→            </DialogContent>
+   406→          </Dialog>
+   407→        </div>
+   408→
+   409→        {/* Stats Bar */}
+   410→        <div className="flex flex-wrap items-center gap-3">
+   411→          <Badge variant="outline" className="text-xs gap-1.5 px-3 py-1.5 bg-muted/50">
+   412→            <Database className="w-3.5 h-3.5 text-bh" />
+   413→            {totalDocs} {totalDocs === 1 ? 'base' : 'bases'}
+   414→          </Badge>
+   415→          <Badge variant="outline" className="text-xs gap-1.5 px-3 py-1.5 bg-muted/50">
+   416→            <FileStack className="w-3.5 h-3.5 text-bh" />
+   417→            {totalDocs} {totalDocs === 1 ? 'document' : 'documents'}
+   418→          </Badge>
+   419→          <Badge variant="outline" className="text-xs gap-1.5 px-3 py-1.5 bg-muted/50">
+   420→            <Clock className="w-3.5 h-3.5 text-bh" />
+   421→            Last updated {lastUpdated}
+   422→          </Badge>
+   423→        </div>
+   424→
+   425→        {/* Drag and Drop Upload Zone */}
+   426→        <motion.div
+   427→          initial={{ opacity: 0, y: 10 }}
+   428→          animate={{ opacity: 1, y: 0 }}
+   429→          transition={{ delay: 0.05 }}
+   430→          className={`relative rounded-xl border-2 border-dashed p-8 text-center transition-all cursor-pointer ${
+   431→            isDragging
+   432→              ? 'border-bh bg-bh/5'
+   433→              : 'border-border/50 hover:border-bh/40 hover:bg-muted/30'
+   434→          }`}
+   435→          onClick={() => fileRef.current?.click()}
+   436→        >
+   437→          <div className="flex flex-col items-center gap-3">
+   438→            <div className={`w-14 h-14 rounded-xl bg-muted flex items-center justify-center ${isDragging ? 'animate-float' : ''}`}>
+   439→              <Upload className="w-7 h-7 text-muted-foreground" />
+   440→            </div>
+   441→            <div>
+   442→              <p className="font-medium text-sm">Drag & drop files here or click to browse</p>
+   443→              <p className="text-xs text-muted-foreground mt-1">Accepted formats: .txt, .md, .json, .csv</p>
+   444→            </div>
+   445→            <div className="flex gap-2 mt-1">
+   446→              {Object.entries(FILE_TYPE_CONFIG).map(([key, config]) => (
+   447→                <Badge key={key} variant="outline" className="text-[10px] gap-1">
+   448→                  <config.icon className={`w-3 h-3 ${config.color}`} />
+   449→                  {config.label}
+   450→                </Badge>
+   451→              ))}
+   452→            </div>
+   453→          </div>
+   454→        </motion.div>
+   455→
+   456→        {/* Search / Filter for Knowledge Items */}
+   457→        {items.length > 0 && (
+   458→          <div className="flex items-center gap-3">
+   459→            <div className="relative flex-1 max-w-sm">
+   460→              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+   461→              <Input
+   462→                placeholder="Search knowledge bases..."
+   463→                value={searchQuery}
+   464→                onChange={(e) => setSearchQuery(e.target.value)}
+   465→                className="pl-9"
+   466→              />
+   467→            </div>
+   468→            <span className="text-xs text-muted-foreground">
+   469→              {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
+   470→              {searchQuery.trim() && ` matching "${searchQuery}"`}
+   471→            </span>
+   472→          </div>
+   473→        )}
+   474→
+   475→        {items.length === 0 ? (
+   476→          <motion.div 
+   477→            initial={{ opacity: 0, y: 10 }} 
+   478→            animate={{ opacity: 1, y: 0 }}
+   479→            className="flex flex-col items-center justify-center py-16 text-center"
+   480→          >
+   481→            {/* CSS Art - brain-like overlapping circles */}
+   482→            <div className="relative w-[120px] h-[120px] mb-6">
+   483→              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-20 h-20 rounded-full bg-bh/10 border border-bh/15" />
+   484→              <div className="absolute bottom-2 left-4 w-14 h-14 rounded-full bg-bh/5 border border-bh/10" />
+   485→              <div className="absolute bottom-2 right-4 w-14 h-14 rounded-full bg-bh/5 border border-bh/10" />
+   486→            </div>
+   487→            <h3 className="text-lg font-semibold mb-2">Build your knowledge base</h3>
+   488→            <p className="text-sm text-muted-foreground max-w-md mb-6">Upload documents to give AI context about your business, products, or research</p>
+   489→            <div className="flex flex-wrap justify-center gap-2">
+   490→              {['.txt', '.md', '.json', '.csv', '.pdf'].map((ext) => (
+   491→                <span key={ext} className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">{ext}</span>
+   492→              ))}
+   493→            </div>
+   494→          </motion.div>
+   495→        ) : filteredItems.length === 0 ? (
+   496→          <div className="text-center py-16">
+   497→            <Search className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
+   498→            <h3 className="font-medium">No results found</h3>
+   499→            <p className="text-sm text-muted-foreground mt-1">Try adjusting your search query.</p>
+   500→          </div>
+   501→        ) : (
+   502→          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   503→            {filteredItems.map((item, i) => {
+   504→              const fileTypeInfo = getFileTypeInfo(item.fileType);
+   505→              const FileIcon = fileTypeInfo.icon;
+   506→              return (
+   507→                <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
+   508→                  <Card className="border-border/50 hover:border-border transition-colors cursor-pointer group" onClick={() => { setSelectedItem(item); setChatHistory([]); }}>
+   509→                    <CardContent className="p-4">
+   510→                      <div className="flex items-start justify-between mb-2">
+   511→                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center bg-muted`}>
+   512→                          <FileIcon className={`w-5 h-5 ${fileTypeInfo.color}`} />
+   513→                        </div>
+   514→                        <Button variant="ghost" size="icon" className="w-7 h-7 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => { e.stopPropagation(); deleteItem(item.id); }}>
+   515→                          <Trash2 className="w-3.5 h-3.5 text-destructive" />
+   516→                        </Button>
+   517→                      </div>
+   518→                      <h3 className="font-semibold text-sm mb-1 truncate">{item.name}</h3>
+   519→                      <div className="flex items-center gap-2">
+   520→                        <Badge variant="outline" className="text-[10px] gap-1">
+   521→                          <FileIcon className={`w-3 h-3 ${fileTypeInfo.color}`} />
+   522→                          {fileTypeInfo.label}
+   523→                        </Badge>
+   524→                        {item.fileSize && <span className="text-[11px] text-muted-foreground">{(item.fileSize / 1024).toFixed(1)} KB</span>}
+   525→                      </div>
+   526→                      <p className="text-[11px] text-muted-foreground mt-2">{new Date(item.updatedAt).toLocaleDateString()}</p>
+   527→                    </CardContent>
+   528→                  </Card>
+   529→                </motion.div>
+   530→              );
+   531→            })}
+   532→          </div>
+   533→        )}
+   534→      </div>
+   535→
+   536→      {/* Floating "Chat with Knowledge" Button */}
+   537→      <AnimatePresence>
+   538→        {floatingChatOpen && (
+   539→          <motion.div
+   540→            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+   541→            animate={{ opacity: 1, y: 0, scale: 1 }}
+   542→            exit={{ opacity: 0, y: 20, scale: 0.95 }}
+   543→            transition={{ type: 'spring' as const, damping: 25, stiffness: 300 }}
+   544→            className="fixed bottom-24 right-6 w-80 sm:w-96 rounded-xl border border-border shadow-lg bg-background z-50 flex flex-col overflow-hidden"
+   545→            style={{ maxHeight: '480px' }}
+   546→          >
+   547→            {/* Panel Header */}
+   548→            <div className="p-4 border-b border-border flex items-center justify-between shrink-0">
+   549→              <div className="flex items-center gap-2">
+   550→                <div className="w-8 h-8 rounded-lg bh-gradient flex items-center justify-center">
+   551→                  <MessageSquare className="w-4 h-4 text-white" />
+   552→                </div>
+   553→                <div>
+   554→                  <h4 className="text-sm font-semibold">Ask about your knowledge</h4>
+   555→                  <p className="text-[10px] text-muted-foreground">Powered by AI</p>
+   556→                </div>
+   557→              </div>
+   558→              <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0" onClick={() => setFloatingChatOpen(false)}>
+   559→                <X className="w-4 h-4" />
+   560→              </Button>
+   561→            </div>
+   562→
+   563→            {/* Chat Messages */}
+   564→            <ScrollArea className="flex-1 p-4 min-h-[200px]">
+   565→              <div className="space-y-3">
+   566→                {floatingChatHistory.map((msg, i) => (
+   567→                  <div key={i} className={msg.role === 'user' ? 'ml-auto max-w-[85%]' : 'max-w-[90%]'}>
+   568→                    <div className={`rounded-lg px-3 py-2 text-sm ${
+   569→                      msg.role === 'user'
+   570→                        ? 'bg-bh text-bh-foreground ml-auto'
+   571→                        : 'bg-muted'
+   572→                    }`}>
+   573→                      {msg.content}
+   574→                    </div>
+   575→                  </div>
+   576→                ))}
+   577→                {floatingChatting && (
+   578→                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+   579→                    <Loader2 className="w-4 h-4 animate-spin" />
+   580→                    <span>Thinking...</span>
+   581→                  </div>
+   582→                )}
+   583→                {floatingChatHistory.length === 0 && !floatingChatting && (
+   584→                  <p className="text-sm text-muted-foreground text-center py-4">
+   585→                    Ask anything about your knowledge base.
+   586→                  </p>
+   587→                )}
+   588→              </div>
+   589→            </ScrollArea>
+   590→
+   591→            {/* Chat Input */}
+   592→            <div className="p-3 border-t border-border flex gap-2 shrink-0">
+   593→              <Input
+   594→                placeholder="Ask about your knowledge..."
+   595→                value={floatingChatQuery}
+   596→                onChange={(e) => setFloatingChatQuery(e.target.value)}
+   597→                onKeyDown={(e) => e.key === 'Enter' && floatingChatSend()}
+   598→                className="flex-1 text-sm"
+   599→              />
+   600→              <Button size="icon" className="bg-bh hover:bg-bh/90 text-bh-foreground shrink-0" onClick={floatingChatSend} disabled={floatingChatting || !floatingChatQuery.trim()}>
+   601→                {floatingChatting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+   602→              </Button>
+   603→            </div>
+   604→          </motion.div>
+   605→        )}
+   606→      </AnimatePresence>
+   607→
+   608→      {/* Floating Action Button */}
+   609→      {!floatingChatOpen && (
+   610→        <motion.button
+   611→          initial={{ scale: 0, opacity: 0 }}
+   612→          animate={{ scale: 1, opacity: 1 }}
+   613→          exit={{ scale: 0, opacity: 0 }}
+   614→          whileHover={{ scale: 1.05 }}
+   615→          whileTap={{ scale: 0.95 }}
+   616→          onClick={() => setFloatingChatOpen(true)}
+   617→          className="fixed bottom-6 right-6 w-14 h-14 rounded-full bh-gradient shadow-lg flex items-center justify-center z-50"
+   618→        >
+   619→          <MessageSquare className="w-6 h-6 text-white" />
+   620→        </motion.button>
+   621→      )}
+   622→    </div>
+   623→  );
+   624→}
+   625→

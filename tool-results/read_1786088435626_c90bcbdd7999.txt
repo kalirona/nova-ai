@@ -1,0 +1,681 @@
+     1→'use client';
+     2→
+     3→import { useEffect, useState, useCallback, useRef } from 'react';
+     4→import type { LucideIcon } from 'lucide-react';
+     5→import { motion, useInView, useReducedMotion } from 'framer-motion';
+     6→import { toast } from 'sonner';
+     7→import { Button } from '@/components/ui/button';
+     8→import { Badge } from '@/components/ui/badge';
+     9→import { Card, CardContent } from '@/components/ui/card';
+    10→import { Separator } from '@/components/ui/separator';
+    11→import { APP_NAME } from '@/lib/constants';
+    12→import {
+    13→  MessageSquare,
+    14→  Bot,
+    15→  BookOpen,
+    16→  LayoutTemplate,
+    17→  ImageIcon,
+    18→  Workflow,
+    19→  Search,
+    20→  Video,
+    21→  Sparkles,
+    22→  ArrowRight,
+    23→  UserPlus,
+    24→  Settings2,
+    25→  Zap,
+    26→  Check,
+    27→  Star,
+    28→  Users,
+    29→  MessageCircle,
+    30→  Image,
+    31→  Activity,
+    32→  Globe,
+    33→} from 'lucide-react';
+    34→
+    35→// ---------- Animation helpers ----------
+    36→const fadeUp = {
+    37→  hidden: { opacity: 0, y: 24 },
+    38→  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' as const } },
+    39→};
+    40→
+    41→const staggerContainer = {
+    42→  hidden: {},
+    43→  visible: { transition: { staggerChildren: 0.08 } },
+    44→};
+    45→
+    46→function FadeSection({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+    47→  return (
+    48→    <motion.section
+    49→      initial="hidden"
+    50→      whileInView="visible"
+    51→      viewport={{ once: true, margin: '-80px' }}
+    52→      variants={staggerContainer}
+    53→      className={className}
+    54→    >
+    55→      {children}
+    56→    </motion.section>
+    57→  );
+    58→}
+    59→
+    60→function FadeItem({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+    61→  return (
+    62→    <motion.div variants={fadeUp} className={className}>
+    63→      {children}
+    64→    </motion.div>
+    65→  );
+    66→}
+    67→
+    68→// ---------- Typing Animation ----------
+    69→const TYPING_PHRASES = [
+    70→  'Build websites with AI',
+    71→  'Automate customer support',
+    72→  'Generate stunning images',
+    73→  'Analyze your data',
+    74→];
+    75→
+    76→type TypingPhase = 'typing' | 'pausing' | 'deleting';
+    77→
+    78→function TypingTagline({ phrases }: { phrases: readonly string[] }) {
+    79→  const prefersReduced = useReducedMotion();
+    80→  const [currentPhraseIndex, setCurrentPhraseIndex] = useState(0);
+    81→  const [displayedText, setDisplayedText] = useState(() =>
+    82→    prefersReduced ? phrases[0] : ''
+    83→  );
+    84→  const [phase, setPhase] = useState<TypingPhase>(() =>
+    85→    prefersReduced ? 'pausing' : 'typing'
+    86→  );
+    87→
+    88→  useEffect(() => {
+    89→    if (prefersReduced) return;
+    90→
+    91→    const currentPhrase = phrases[currentPhraseIndex];
+    92→    let timeout: ReturnType<typeof setTimeout>;
+    93→
+    94→    if (phase === 'typing') {
+    95→      if (displayedText.length < currentPhrase.length) {
+    96→        timeout = setTimeout(() => {
+    97→          setDisplayedText(currentPhrase.slice(0, displayedText.length + 1));
+    98→        }, 60 + Math.random() * 40);
+    99→      } else {
+   100→        timeout = setTimeout(() => setPhase('pausing'), 2000);
+   101→      }
+   102→    } else if (phase === 'pausing') {
+   103→      timeout = setTimeout(() => setPhase('deleting'), 100);
+   104→    } else if (phase === 'deleting') {
+   105→      if (displayedText.length > 0) {
+   106→        timeout = setTimeout(() => {
+   107→          setDisplayedText(displayedText.slice(0, -1));
+   108→        }, 30);
+   109→      } else {
+   110→        timeout = setTimeout(() => {
+   111→          setCurrentPhraseIndex((prev) => (prev + 1) % phrases.length);
+   112→          setPhase('typing');
+   113→        }, 0);
+   114→      }
+   115→    }
+   116→
+   117→    return () => clearTimeout(timeout);
+   118→  }, [displayedText, phase, currentPhraseIndex, phrases, prefersReduced]);
+   119→
+   120→  return (
+   121→    <span className="inline-flex items-center">
+   122→      <span>{displayedText}</span>
+   123→      {!prefersReduced && (
+   124→        <span className="inline-block w-0.5 h-5 bg-bh ml-0.5 animate-[blink_1s_step-end_infinite]" />
+   125→      )}
+   126→    </span>
+   127→  );
+   128→}
+   129→
+   130→// ---------- Social Proof Companies ----------
+   131→const COMPANIES = [
+   132→  { name: 'Acme Corp', shape: 'pill' as const },
+   133→  { name: 'TechFlow', shape: 'circle' as const },
+   134→  { name: 'DataVerse', shape: 'rounded' as const },
+   135→  { name: 'NovaTech', shape: 'pill' as const },
+   136→  { name: 'Synthwave', shape: 'circle' as const },
+   137→  { name: 'CloudPeak', shape: 'rounded' as const },
+   138→  { name: 'Axiom AI', shape: 'pill' as const },
+   139→  { name: 'Meridian', shape: 'rounded' as const },
+   140→];
+   141→
+   142→const SOCIAL_STATS = [
+   143→  { icon: Users, value: '10K+', label: 'Users' },
+   144→  { icon: MessageCircle, value: '500K+', label: 'AI Chats' },
+   145→  { icon: Image, value: '2M+', label: 'Images Generated' },
+   146→  { icon: Activity, value: '99.9%', label: 'Uptime' },
+   147→];
+   148→
+   149→// ---------- Data ----------
+   150→
+   151→interface FeatureItem {
+   152→  icon: LucideIcon;
+   153→  title: string;
+   154→  description: string;
+   155→  badge?: string;
+   156→}
+   157→
+   158→const FEATURES: FeatureItem[] = [
+   159→  {
+   160→    icon: MessageSquare,
+   161→    title: 'AI Chat Assistants',
+   162→    description: 'Conversational AI that understands your business context and delivers expert-level responses.',
+   163→    badge: 'Popular',
+   164→  },
+   165→  {
+   166→    icon: Bot,
+   167→    title: 'Custom Chatbots',
+   168→    description: 'Build and deploy AI chatbots for your website with custom instructions and personalities.',
+   169→  },
+   170→  {
+   171→    icon: BookOpen,
+   172→    title: 'Knowledge Base',
+   173→    description: 'Upload your documents and let AI learn from them to answer questions accurately.',
+   174→  },
+   175→  {
+   176→    icon: LayoutTemplate,
+   177→    title: 'Page Builder',
+   178→    description: 'Create professional web pages with AI-powered content generation and templates.',
+   179→    badge: 'New',
+   180→  },
+   181→  {
+   182→    icon: ImageIcon,
+   183→    title: 'Media Library',
+   184→    description: 'Organize, manage, and generate images and media assets for all your business needs.',
+   185→  },
+   186→  {
+   187→    icon: Workflow,
+   188→    title: 'Workflows',
+   189→    description: 'Automate repetitive tasks with AI-powered workflow pipelines and templates.',
+   190→  },
+   191→  {
+   192→    icon: Search,
+   193→    title: 'Deep Research',
+   194→    description: 'AI research assistant that analyzes topics in depth with sourced, structured reports.',
+   195→  },
+   196→  {
+   197→    icon: Video,
+   198→    title: 'Video Studio',
+   199→    description: 'Create and edit video content with AI assistance for marketing and training.',
+   200→    badge: 'Beta',
+   201→  },
+   202→];
+   203→
+   204→const STATS = [
+   205→  { value: '10K+', label: 'Businesses' },
+   206→  { value: '50M+', label: 'AI Tasks' },
+   207→  { value: '99.9%', label: 'Uptime' },
+   208→  { value: '4.9', label: 'Rating', isStar: true },
+   209→];
+   210→
+   211→const STEPS = [
+   212→  {
+   213→    number: '1',
+   214→    icon: UserPlus,
+   215→    title: 'Create Account',
+   216→    description: 'Sign up for free in seconds. No credit card required — start exploring right away.',
+   217→  },
+   218→  {
+   219→    number: '2',
+   220→    icon: Settings2,
+   221→    title: 'Set Up Your Workspace',
+   222→    description: 'Add your business details, upload documents to the knowledge base, and configure your AI tools.',
+   223→  },
+   224→  {
+   225→    number: '3',
+   226→    icon: Zap,
+   227→    title: 'Let AI Do The Work',
+   228→    description: 'Deploy chatbots, generate content, automate workflows, and watch your productivity soar.',
+   229→  },
+   230→];
+   231→
+   232→const PLANS = [
+   233→  {
+   234→    name: 'Starter',
+   235→    price: '$0',
+   236→    period: '/forever',
+   237→    description: 'Perfect for trying out BusinessHub AI',
+   238→    popular: false,
+   239→    features: ['1 Business', '5 Website Pages', 'Basic AI models', '1 GB media storage'],
+   240→    cta: 'Get Started Free',
+   241→  },
+   242→  {
+   243→    name: 'Business',
+   244→    price: '$49',
+   245→    period: '/month',
+   246→    description: 'For growing teams that need more power',
+   247→    popular: true,
+   248→    features: ['Unlimited Businesses', 'All AI models', '50 GB storage', 'AI Chatbots', 'Custom domains'],
+   249→    cta: 'Start Free Trial',
+   250→  },
+   251→  {
+   252→    name: 'Growth',
+   253→    price: '$149',
+   254→    period: '/month',
+   255→    description: 'For scaling operations with advanced needs',
+   256→    popular: false,
+   257→    features: ['Unlimited everything', '500 GB storage', 'Team collaboration', 'Advanced analytics', 'Priority support'],
+   258→    cta: 'Start Free Trial',
+   259→  },
+   260→  {
+   261→    name: 'Enterprise',
+   262→    price: 'Custom',
+   263→    period: '',
+   264→    description: 'Tailored solutions for large organizations',
+   265→    popular: false,
+   266→    features: ['Dedicated support', 'SLA guarantee', 'Custom integrations', 'Unlimited storage'],
+   267→    cta: 'Contact Sales',
+   268→  },
+   269→];
+   270→
+   271→// ---------- Company Logo Placeholder ----------
+   272→function CompanyLogo({ name, shape }: { name: string; shape: 'pill' | 'circle' | 'rounded' }) {
+   273→  const shapeClass =
+   274→    shape === 'pill'
+   275→      ? 'rounded-full'
+   276→      : shape === 'circle'
+   277→        ? 'rounded-full aspect-square'
+   278→        : 'rounded-lg';
+   279→
+   280→  return (
+   281→    <div
+   282→      className={`${shapeClass} flex items-center justify-center px-5 py-2.5 bg-muted/60 border border-border/50 text-muted-foreground/50 select-none min-w-[110px]`}
+   283→      aria-hidden="true"
+   284→    >
+   285→      <Globe className="w-3.5 h-3.5 mr-2 shrink-0 opacity-40" />
+   286→      <span className="text-xs font-medium tracking-wide whitespace-nowrap">{name}</span>
+   287→    </div>
+   288→  );
+   289→}
+   290→
+   291→// ---------- Animated Gradient Mesh ----------
+   292→function GradientMesh() {
+   293→  const prefersReduced = useReducedMotion();
+   294→
+   295→  return (
+   296→    <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+   297→      {/* Primary mesh blob - animated */}
+   298→      <div
+   299→        className={`absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[700px] rounded-full opacity-60 ${prefersReduced ? '' : 'animate-mesh-1'}`}
+   300→        style={{
+   301→          background: 'radial-gradient(ellipse at 30% 50%, oklch(0.696 0.17 162.48 / 0.12) 0%, transparent 70%)',
+   302→        }}
+   303→      />
+   304→      {/* Secondary mesh blob - animated */}
+   305→      <div
+   306→        className={`absolute -top-10 right-1/4 w-[500px] h-[500px] rounded-full opacity-50 ${prefersReduced ? '' : 'animate-mesh-2'}`}
+   307→        style={{
+   308→          background: 'radial-gradient(ellipse at 70% 30%, oklch(0.65 0.15 200 / 0.10) 0%, transparent 70%)',
+   309→        }}
+   310→      />
+   311→      {/* Tertiary mesh blob - animated */}
+   312→      <div
+   313→        className={`absolute -bottom-20 left-1/4 w-[400px] h-[400px] rounded-full opacity-50 ${prefersReduced ? '' : 'animate-mesh-3'}`}
+   314→        style={{
+   315→          background: 'radial-gradient(ellipse at 40% 70%, oklch(0.7 0.18 140 / 0.08) 0%, transparent 70%)',
+   316→        }}
+   317→      />
+   318→      {/* Fourth accent blob */}
+   319→      <div
+   320→        className={`absolute top-1/3 left-1/4 w-[300px] h-[300px] rounded-full opacity-40 ${prefersReduced ? '' : 'animate-mesh-4'}`}
+   321→        style={{
+   322→          background: 'radial-gradient(ellipse at 50% 50%, oklch(0.75 0.12 180 / 0.06) 0%, transparent 70%)',
+   323→        }}
+   324→      />
+   325→      {/* Subtle grid pattern overlay */}
+   326→      <div
+   327→        className="absolute inset-0 opacity-[0.03]"
+   328→        style={{
+   329→          backgroundImage: `radial-gradient(oklch(0.696 0.17 162.48) 1px, transparent 1px)`,
+   330→          backgroundSize: '32px 32px',
+   331→        }}
+   332→      />
+   333→    </div>
+   334→  );
+   335→}
+   336→
+   337→// ---------- Noise Overlay ----------
+   338→function NoiseOverlay() {
+   339→  return (
+   340→    <div
+   341→      className="pointer-events-none fixed inset-0 -z-[1] opacity-[0.015] mix-blend-overlay"
+   342→      aria-hidden="true"
+   343→      style={{
+   344→        backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
+   345→        backgroundRepeat: 'repeat',
+   346→        backgroundSize: '256px 256px',
+   347→      }}
+   348→    />
+   349→  );
+   350→}
+   351→
+   352→// ---------- Glow CTA Button ----------
+   353→function GlowButton({ children, onClick, className = '' }: { children: React.ReactNode; onClick: () => void; className?: string }) {
+   354→  const prefersReduced = useReducedMotion();
+   355→  return (
+   356→    <Button
+   357→      size="lg"
+   358→      className={
+   359→        `h-12 px-8 bh-gradient text-white font-semibold hover:shadow-xl hover:shadow-bh/25 active:scale-[0.98] transition-all relative ${
+   360→          prefersReduced ? '' : 'animate-[cta-pulse_3s_ease-in-out_infinite]'
+   361→        } ${className}`
+   362→      }
+   363→      onClick={onClick}
+   364→    >
+   365→      {children}
+   366→    </Button>
+   367→  );
+   368→}
+   369→
+   370→// ---------- Social Stats Counter ----------
+   371→function AnimatedCounter({ value, suffix = '' }: { value: string; suffix?: string }) {
+   372→  const ref = useRef<HTMLSpanElement>(null);
+   373→  const isInView = useInView(ref, { once: true, margin: '-40px' });
+   374→  const prefersReduced = useReducedMotion();
+   375→  const numericPart = parseFloat(value.replace(/[^0-9.]/g, ''));
+   376→  const suffixPart = value.replace(/[0-9.]/g, '');
+   377→
+   378→  if (!isInView || prefersReduced) {
+   379→    return (
+   380→      <span ref={ref}>
+   381→        {value}
+   382→      </span>
+   383→    );
+   384→  }
+   385→
+   386→  return (
+   387→    <motion.span
+   388→      ref={ref}
+   389→      initial={{ opacity: 0, y: 10 }}
+   390→      animate={{ opacity: 1, y: 0 }}
+   391→      transition={{ duration: 0.5 }}
+   392→    >
+   393→      {value}
+   394→    </motion.span>
+   395→  );
+   396→}
+   397→
+   398→// ---------- Component ----------
+   399→
+   400→export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
+   401→  const handleGetStarted = useCallback(() => {
+   402→    onGetStarted();
+   403→  }, [onGetStarted]);
+   404→
+   405→  return (
+   406→    <div className="min-h-screen flex flex-col bg-background" style={{ scrollBehavior: 'smooth' }}>
+   407→      {/* ========== Noise overlay ========== */}
+   408→      <NoiseOverlay />
+   409→
+   410→      {/* ========== Top gradient bar ========== */}
+   411→      <div className="h-1 bh-gradient" />
+   412→
+   413→      {/* ========== Hero Section ========== */}
+   414→      <header className="relative overflow-hidden">
+   415→        <GradientMesh />
+   416→
+   417→        {/* Nav bar */}
+   418→        <nav className="max-w-6xl mx-auto px-4 md:px-6 py-5 flex items-center justify-between">
+   419→          <div className="flex items-center gap-2.5">
+   420→            <div className="flex items-center justify-center w-8 h-8 rounded-lg bh-gradient">
+   421→              <Sparkles className="w-4 h-4 text-white" />
+   422→            </div>
+   423→            <span className="font-bold text-lg tracking-tight">{APP_NAME}</span>
+   424→          </div>
+   425→          <Button variant="ghost" size="sm" className="text-sm text-muted-foreground hover:text-foreground" onClick={handleGetStarted}>
+   426→            Sign In
+   427→          </Button>
+   428→        </nav>
+   429→
+   430→        {/* Hero content */}
+   431→        <div className="max-w-6xl mx-auto px-4 md:px-6 pt-12 pb-20 md:pt-20 md:pb-28 text-center">
+   432→          <motion.div
+   433→            initial={{ opacity: 0, y: 20 }}
+   434→            animate={{ opacity: 1, y: 0 }}
+   435→            transition={{ duration: 0.6, ease: 'easeOut' as const }}
+   436→            className="max-w-3xl mx-auto"
+   437→          >
+   438→            <Badge variant="secondary" className="mb-6 text-xs font-medium">
+   439→              <Sparkles className="w-3 h-3 mr-1.5 text-bh" />
+   440→              Trusted by 10,000+ businesses worldwide
+   441→            </Badge>
+   442→            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-tight">
+   443→              Your{' '}
+   444→              <span className="bg-gradient-to-r from-bh to-emerald-400 bg-clip-text text-transparent">
+   445→                AI-Powered
+   446→              </span>{' '}
+   447→              Business Hub
+   448→            </h1>
+   449→            <p className="mt-5 text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+   450→              <TypingTagline phrases={TYPING_PHRASES} />
+   451→            </p>
+   452→            <p className="mt-3 text-base text-muted-foreground/80 max-w-xl mx-auto leading-relaxed">
+   453→              From chatbots to content, workflows to research — everything you need in one platform.
+   454→            </p>
+   455→            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+   456→              <GlowButton onClick={handleGetStarted}>
+   457→                Get Started Free
+   458→                <ArrowRight className="w-4 h-4 ml-2" />
+   459→              </GlowButton>
+   460→              <span className="text-sm text-muted-foreground">No credit card required</span>
+   461→            </div>
+   462→          </motion.div>
+   463→        </div>
+   464→      </header>
+   465→
+   466→      {/* ========== Social Proof Section ========== */}
+   467→      <section className="border-y bg-muted/20">
+   468→        <FadeSection className="max-w-6xl mx-auto px-4 md:px-6 py-12 md:py-16">
+   469→          <FadeItem className="text-center mb-8">
+   470→            <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Trusted by teams worldwide</p>
+   471→          </FadeItem>
+   472→          <FadeItem className="mb-10">
+   473→            <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6">
+   474→              {COMPANIES.map((company) => (
+   475→                <CompanyLogo key={company.name} name={company.name} shape={company.shape} />
+   476→              ))}
+   477→            </div>
+   478→          </FadeItem>
+   479→          <FadeItem>
+   480→            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto">
+   481→              {SOCIAL_STATS.map((stat) => (
+   482→                <div key={stat.label} className="flex flex-col items-center text-center">
+   483→                  <stat.icon className="w-4.5 h-4.5 text-bh/60 mb-2" />
+   484→                  <span className="text-xl md:text-2xl font-bold tracking-tight">
+   485→                    <AnimatedCounter value={stat.value} />
+   486→                  </span>
+   487→                  <span className="text-xs text-muted-foreground mt-1">{stat.label}</span>
+   488→                </div>
+   489→              ))}
+   490→            </div>
+   491→          </FadeItem>
+   492→        </FadeSection>
+   493→      </section>
+   494→
+   495→      {/* ========== Stats Bar ========== */}
+   496→      <section className="border-y bg-muted/30">
+   497→        <div className="max-w-6xl mx-auto px-4 md:px-6 py-8">
+   498→          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-0">
+   499→            {STATS.map((stat, i) => (
+   500→              <div key={stat.label} className="flex flex-col items-center text-center">
+   501→                {i > 0 && <Separator orientation="vertical" className="hidden md:block absolute left-0 top-2 bottom-2" />}
+   502→                <div className="flex items-baseline gap-1">
+   503→                  <span className="text-2xl md:text-3xl font-bold tracking-tight">{stat.value}</span>
+   504→                  {stat.isStar && <Star className="w-4 h-4 fill-amber-400 text-amber-400" />}
+   505→                </div>
+   506→                <span className="text-sm text-muted-foreground mt-1">{stat.label}</span>
+   507→              </div>
+   508→            ))}
+   509→          </div>
+   510→        </div>
+   511→      </section>
+   512→
+   513→      {/* ========== Features Grid ========== */}
+   514→      <FadeSection className="max-w-6xl mx-auto px-4 md:px-6 py-16 md:py-24">
+   515→        <FadeItem className="text-center mb-12">
+   516→          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">All the tools you need, in one place</h2>
+   517→          <p className="mt-3 text-muted-foreground max-w-xl mx-auto">
+   518→            Eight powerful AI-driven modules designed to handle every aspect of your business operations.
+   519→          </p>
+   520→        </FadeItem>
+   521→        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+   522→          {FEATURES.map((feature) => (
+   523→            <FadeItem key={feature.title}>
+   524→              <motion.div
+   525→                whileHover={{ y: -4, transition: { duration: 0.2, ease: 'easeOut' } }}
+   526→                className="h-full"
+   527→              >
+   528→                <Card className="rounded-xl border bg-card shadow-sm hover:shadow-lg hover:shadow-bh/[0.06] hover:border-bh/30 transition-all duration-200 h-full">
+   529→                  <CardContent className="p-5">
+   530→                    <div className="flex items-start justify-between mb-4">
+   531→                      <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-bh/10">
+   532→                        <feature.icon className="w-5 h-5 text-bh" />
+   533→                      </div>
+   534→                      {feature.badge && (
+   535→                        <Badge
+   536→                          variant="secondary"
+   537→                          className="text-[10px] font-medium px-2 py-0 h-5"
+   538→                        >
+   539→                          {feature.badge}
+   540→                        </Badge>
+   541→                      )}
+   542→                    </div>
+   543→                    <h3 className="font-semibold mb-1.5">{feature.title}</h3>
+   544→                    <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
+   545→                  </CardContent>
+   546→                </Card>
+   547→              </motion.div>
+   548→            </FadeItem>
+   549→          ))}
+   550→        </div>
+   551→      </FadeSection>
+   552→
+   553→      {/* ========== How It Works ========== */}
+   554→      <section className="bg-muted/30">
+   555→        <FadeSection className="max-w-6xl mx-auto px-4 md:px-6 py-16 md:py-24">
+   556→          <FadeItem className="text-center mb-12">
+   557→            <h2 className="text-2xl md:text-3xl font-bold tracking-tight">How it works</h2>
+   558→            <p className="mt-3 text-muted-foreground max-w-xl mx-auto">
+   559→              Get up and running in minutes, not days.
+   560→            </p>
+   561→          </FadeItem>
+   562→          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
+   563→            {STEPS.map((step) => (
+   564→              <FadeItem key={step.number} className="text-center">
+   565→                <div className="relative inline-flex items-center justify-center w-12 h-12 rounded-full bh-gradient text-white font-bold text-lg mb-5">
+   566→                  {step.number}
+   567→                </div>
+   568→                <h3 className="font-semibold text-lg mb-2">{step.title}</h3>
+   569→                <p className="text-sm text-muted-foreground leading-relaxed max-w-xs mx-auto">
+   570→                  {step.description}
+   571→                </p>
+   572→              </FadeItem>
+   573→            ))}
+   574→          </div>
+   575→        </FadeSection>
+   576→      </section>
+   577→
+   578→      {/* ========== Pricing ========== */}
+   579→      <FadeSection className="max-w-6xl mx-auto px-4 md:px-6 py-16 md:py-24">
+   580→        <FadeItem className="text-center mb-12">
+   581→          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">Simple, transparent pricing</h2>
+   582→          <p className="mt-3 text-muted-foreground max-w-xl mx-auto">
+   583→            Start free and scale as you grow. No hidden fees, no surprises.
+   584→          </p>
+   585→        </FadeItem>
+   586→        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 max-w-5xl mx-auto">
+   587→          {PLANS.map((plan) => (
+   588→            <FadeItem key={plan.name}>
+   589→              <Card
+   590→                className={`
+   591→                  rounded-xl bg-card h-full flex flex-col transition-all duration-300
+   592→                  ${
+   593→                    plan.popular
+   594→                      ? 'border-bh shadow-lg shadow-bh/10 relative pricing-glow'
+   595→                      : 'border shadow-sm hover:shadow-md hover:border-border/80'
+   596→                  }
+   597→                `}
+   598→              >
+   599→                {plan.popular && (
+   600→                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+   601→                    <Badge className="bh-gradient text-white border-0 text-xs font-semibold px-3 py-0.5 shadow-sm">
+   602→                      Most Popular
+   603→                    </Badge>
+   604→                  </div>
+   605→                )}
+   606→                <CardContent className="p-5 flex flex-col flex-1">
+   607→                  <div className="mb-4">
+   608→                    <h3 className="font-semibold">{plan.name}</h3>
+   609→                    <p className="text-xs text-muted-foreground mt-1">{plan.description}</p>
+   610→                  </div>
+   611→                  <div className="flex items-baseline gap-1 mb-5">
+   612→                    <span className="text-3xl font-bold tracking-tight">{plan.price}</span>
+   613→                    {plan.period && <span className="text-sm text-muted-foreground">{plan.period}</span>}
+   614→                  </div>
+   615→                  <ul className="space-y-2.5 mb-6 flex-1">
+   616→                    {plan.features.map((f) => (
+   617→                      <li key={f} className="flex items-start gap-2 text-sm">
+   618→                        <Check className="w-4 h-4 text-bh mt-0.5 shrink-0" />
+   619→                        <span>{f}</span>
+   620→                      </li>
+   621→                    ))}
+   622→                  </ul>
+   623→                  <Button
+   624→                    variant={plan.popular ? 'default' : 'outline'}
+   625→                    className={`
+   626→                      w-full mt-auto
+   627→                      ${plan.popular ? 'bh-gradient text-white hover:shadow-lg hover:shadow-bh/25' : ''}
+   628→                    `}
+   629→                    onClick={handleGetStarted}
+   630→                  >
+   631→                    {plan.cta}
+   632→                  </Button>
+   633→                </CardContent>
+   634→              </Card>
+   635→            </FadeItem>
+   636→          ))}
+   637→        </div>
+   638→      </FadeSection>
+   639→
+   640→      {/* ========== Final CTA ========== */}
+   641→      <section className="bg-muted/30">
+   642→        <motion.section
+   643→          initial="hidden"
+   644→          whileInView="visible"
+   645→          viewport={{ once: true, margin: '-80px' }}
+   646→          variants={fadeUp}
+   647→          className="max-w-6xl mx-auto px-4 md:px-6 py-16 md:py-24 text-center"
+   648→        >
+   649→          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
+   650→            Ready to Transform Your Business?
+   651→          </h2>
+   652→          <p className="mt-3 text-muted-foreground max-w-xl mx-auto mb-8">
+   653→            Join thousands of businesses already using BusinessHub AI to work smarter and grow faster.
+   654→          </p>
+   655→          <GlowButton onClick={handleGetStarted}>
+   656→            Get Started Free
+   657→            <ArrowRight className="w-4 h-4 ml-2" />
+   658→          </GlowButton>
+   659→        </motion.section>
+   660→      </section>
+   661→
+   662→      {/* ========== Footer ========== */}
+   663→      <footer className="mt-auto border-t">
+   664→        <div className="max-w-6xl mx-auto px-4 md:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+   665→          <div className="flex items-center gap-2">
+   666→            <div className="flex items-center justify-center w-6 h-6 rounded-md bh-gradient">
+   667→              <Sparkles className="w-3 h-3 text-white" />
+   668→            </div>
+   669→            <span className="text-sm text-muted-foreground">© {new Date().getFullYear()} {APP_NAME}. All rights reserved.</span>
+   670→          </div>
+   671→          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+   672→            <a href="#" className="hover:text-foreground transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Privacy</a>
+   673→            <a href="#" className="hover:text-foreground transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Terms</a>
+   674→            <a href="#" className="hover:text-foreground transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); toast.info('Page coming soon'); }}>Contact</a>
+   675→          </div>
+   676→        </div>
+   677→      </footer>
+   678→    </div>
+   679→  );
+   680→}
+   681→
