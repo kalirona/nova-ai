@@ -1,0 +1,1002 @@
+     1→/**
+     2→ * BusinessHub AI — Payment Provider Service (Phase 3.3)
+     3→ *
+     4→ * Unified service for managing payment provider configurations.
+     5→ * Handles:
+     6→ *   - CRUD for PaymentProviderConfig
+     7→ *   - Encrypted credential storage/retrieval
+     8→ *   - Real connection testing against provider APIs
+     9→ *   - Provider resolution (get active/default provider)
+    10→ *   - Webhook signature verification for all 4 providers
+    11→ *   - Retry logic with exponential backoff
+    12→ *   - Webhook event deduplication and logging
+    13→ */
+    14→
+    15→import { db } from '@/lib/db';
+    16→import { encrypt, decrypt, maskSecret } from '@/lib/crypto';
+    17→
+    18→// ---------------------------------------------------------------------------
+    19→// Types
+    20→// ---------------------------------------------------------------------------
+    21→
+    22→export type PaymentProviderType = 'stripe' | 'paypal' | 'lemon_squeezy' | 'paddle';
+    23→export type ProviderMode = 'sandbox' | 'live';
+    24→
+    25→export const PROVIDER_TYPES: Array<{
+    26→  id: PaymentProviderType;
+    27→  name: string;
+    28→  icon: string;
+    29→  color: string;
+    30→  docsUrl: string;
+    31→  requiredFields: Array<{ key: string; label: string; type: 'secret' | 'text'; placeholder: string; helpText: string }>;
+    32→  webhookDocsUrl: string;
+    33→}> = [
+    34→  {
+    35→    id: 'stripe',
+    36→    name: 'Stripe',
+    37→    icon: 'stripe',
+    38→    color: '#635BFF',
+    39→    docsUrl: 'https://stripe.com/docs/api',
+    40→    webhookDocsUrl: 'https://stripe.com/docs/webhooks',
+    41→    requiredFields: [
+    42→      { key: 'secretKey', label: 'Secret Key', type: 'secret', placeholder: 'sk_test_... or sk_live_...', helpText: 'Found in Stripe Dashboard → Developers → API Keys' },
+    43→      { key: 'publishableKey', label: 'Publishable Key', type: 'text', placeholder: 'pk_test_... or pk_live_...', helpText: 'Safe to expose client-side' },
+    44→      { key: 'webhookSecret', label: 'Webhook Signing Secret', type: 'secret', placeholder: 'whsec_...', helpText: 'Created in Stripe Dashboard → Developers → Webhooks → Signing secret' },
+    45→    ],
+    46→  },
+    47→  {
+    48→    id: 'paypal',
+    49→    name: 'PayPal',
+    50→    icon: 'paypal',
+    51→    color: '#003087',
+    52→    docsUrl: 'https://developer.paypal.com/docs/api/',
+    53→    webhookDocsUrl: 'https://developer.paypal.com/docs/api/webhooks/v1/',
+    54→    requiredFields: [
+    55→      { key: 'clientId', label: 'Client ID', type: 'text', placeholder: 'AW...', helpText: 'Found in PayPal Developer Dashboard → Apps & Credentials' },
+    56→      { key: 'clientSecret', label: 'Client Secret', type: 'secret', placeholder: 'EL...', helpText: 'Found in PayPal Developer Dashboard → Apps & Credentials' },
+    57→      { key: 'webhookId', label: 'Webhook ID', type: 'text', placeholder: 'WH-...', helpText: 'Found in PayPal Developer Dashboard → Webhooks' },
+    58→    ],
+    59→  },
+    60→  {
+    61→    id: 'lemon_squeezy',
+    62→    name: 'Lemon Squeezy',
+    63→    icon: 'lemon',
+    64→    color: '#F5C542',
+    65→    docsUrl: 'https://docs.lemonsqueezy.com/api',
+    66→    webhookDocsUrl: 'https://docs.lemonsqueezy.com/help/webhooks',
+    67→    requiredFields: [
+    68→      { key: 'apiKey', label: 'API Key', type: 'secret', placeholder: 'lsq_...', helpText: 'Found in Lemon Squeezy → Settings → API → API Keys' },
+    69→      { key: 'webhookSecret', label: 'Webhook Signing Secret', type: 'secret', placeholder: 'Signing secret from webhook settings', helpText: 'Found in Lemon Squeezy → Settings → Webhooks → Signing secret' },
+    70→      { key: 'storeId', label: 'Store ID', type: 'text', placeholder: 'Store ID (from Lemon Squeezy URL)', helpText: 'Found in Lemon Squeezy → Stores → click store → ID in URL' },
+    71→    ],
+    72→  },
+    73→  {
+    74→    id: 'paddle',
+    75→    name: 'Paddle',
+    76→    icon: 'paddle',
+    77→    color: '#2D2D2D',
+    78→    docsUrl: 'https://developer.paddle.com/api-reference',
+    79→    webhookDocsUrl: 'https://developer.paddle.com/webhooks',
+    80→    requiredFields: [
+    81→      { key: 'apiKey', label: 'API Key', type: 'secret', placeholder: 'pdl_ntf...', helpText: 'Found in Paddle Dashboard → Developer Tools → Authentication' },
+    82→      { key: 'webhookSecret', label: 'Webhook Signing Secret', type: 'secret', placeholder: 'pdl_ntf...', helpText: 'Found in Paddle Dashboard → Developer Tools → Notifications → Webhook signing secret' },
+    83→    ],
+    84→  },
+    85→];
+    86→
+    87→export interface ProviderCredentials {
+    88→  [key: string]: string;
+    89→}
+    90→
+    91→export interface ConnectionTestResult {
+    92→  success: boolean;
+    93→  latencyMs: number;
+    94→  message: string;
+    95→  details?: Record<string, unknown>;
+    96→  timestamp: string;
+    97→}
+    98→
+    99→export interface ProviderConfigSummary {
+   100→  id: string;
+   101→  provider: PaymentProviderType;
+   102→  displayName: string;
+   103→  mode: ProviderMode;
+   104→  isActive: boolean;
+   105→  isDefault: boolean;
+   106→  lastTestedAt: string | null;
+   107→  lastTestResult: ConnectionTestResult | null;
+   108→  lastError: string;
+   109→  consecutiveFailures: number;
+   110→  webhookEventCount: number;
+   111→  lastWebhookAt: string | null;
+   112→  maskedCredentials: ProviderCredentials;
+   113→  configMeta: Record<string, unknown>;
+   114→  retryMaxAttempts: number;
+   115→  retryBaseDelayMs: number;
+   116→  retryMaxDelayMs: number;
+   117→  createdAt: string;
+   118→  updatedAt: string;
+   119→}
+   120→
+   121→// ---------------------------------------------------------------------------
+   122→// Cache
+   123→// ---------------------------------------------------------------------------
+   124→
+   125→const configCache = new Map<string, { data: ProviderConfigSummary[]; expiresAt: number }>();
+   126→const CACHE_TTL = 30_000; // 30s
+   127→
+   128→function invalidateConfigCache() {
+   129→  configCache.clear();
+   130→}
+   131→
+   132→// ---------------------------------------------------------------------------
+   133→// CRUD
+   134→// ---------------------------------------------------------------------------
+   135→
+   136→export async function listProviderConfigs(): Promise<ProviderConfigSummary[]> {
+   137→  const cached = configCache.get('all');
+   138→  if (cached && cached.expiresAt > Date.now()) return cached.data;
+   139→
+   140→  const configs = await db.paymentProviderConfig.findMany({
+   141→    orderBy: [{ provider: 'asc' }, { mode: 'asc' }],
+   142→  });
+   143→
+   144→  const results = configs.map(toSummary);
+   145→  configCache.set('all', { data: results, expiresAt: Date.now() + CACHE_TTL });
+   146→  return results;
+   147→}
+   148→
+   149→export async function getProviderConfig(id: string): Promise<ProviderConfigSummary | null> {
+   150→  const config = await db.paymentProviderConfig.findUnique({ where: { id } });
+   151→  return config ? toSummary(config) : null;
+   152→}
+   153→
+   154→export async function getProviderConfigByProviderAndMode(
+   155→  provider: PaymentProviderType,
+   156→  mode: ProviderMode
+   157→): Promise<ProviderConfigSummary | null> {
+   158→  const config = await db.paymentProviderConfig.findUnique({
+   159→    where: { provider_mode: { provider, mode } },
+   160→  });
+   161→  return config ? toSummary(config) : null;
+   162→}
+   163→
+   164→export async function createProviderConfig(data: {
+   165→  provider: PaymentProviderType;
+   166→  displayName?: string;
+   167→  mode?: ProviderMode;
+   168→  credentials: ProviderCredentials;
+   169→  configMeta?: Record<string, unknown>;
+   170→  retryMaxAttempts?: number;
+   171→  retryBaseDelayMs?: number;
+   172→  retryMaxDelayMs?: number;
+   173→}): Promise<ProviderConfigSummary> {
+   174→  // Validate required fields
+   175→  const providerDef = PROVIDER_TYPES.find((p) => p.id === data.provider);
+   176→  if (!providerDef) throw new Error(`Unknown provider: ${data.provider}`);
+   177→
+   178→  const missingFields = providerDef.requiredFields
+   179→    .filter((f) => !data.credentials[f.key]?.trim())
+   180→    .map((f) => f.label);
+   181→  if (missingFields.length > 0) {
+   182→    throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
+   183→  }
+   184→
+   185→  const credentialsJson = JSON.stringify(data.credentials);
+   186→  const encrypted = encrypt(credentialsJson);
+   187→
+   188→  const config = await db.paymentProviderConfig.create({
+   189→    data: {
+   190→      provider: data.provider,
+   191→      displayName: data.displayName || `${providerDef.name} (${data.mode || 'sandbox'})`,
+   192→      mode: data.mode || 'sandbox',
+   193→      credentialsEncrypted: encrypted,
+   194→      configMeta: JSON.stringify(data.configMeta || {}),
+   195→      retryMaxAttempts: data.retryMaxAttempts ?? 3,
+   196→      retryBaseDelayMs: data.retryBaseDelayMs ?? 1000,
+   197→      retryMaxDelayMs: data.retryMaxDelayMs ?? 30000,
+   198→    },
+   199→  });
+   200→
+   201→  invalidateConfigCache();
+   202→  return toSummary(config);
+   203→}
+   204→
+   205→export async function updateProviderConfig(
+   206→  id: string,
+   207→  data: {
+   208→    displayName?: string;
+   209→    mode?: ProviderMode;
+   210→    isActive?: boolean;
+   211→    isDefault?: boolean;
+   212→    credentials?: ProviderCredentials;
+   213→    configMeta?: Record<string, unknown>;
+   214→    retryMaxAttempts?: number;
+   215→    retryBaseDelayMs?: number;
+   216→    retryMaxDelayMs?: number;
+   217→  }
+   218→): Promise<ProviderConfigSummary> {
+   219→  const existing = await db.paymentProviderConfig.findUnique({ where: { id } });
+   220→  if (!existing) throw new Error('Provider config not found');
+   221→
+   222→  const updateData: Record<string, unknown> = {};
+   223→
+   224→  if (data.displayName !== undefined) updateData.displayName = data.displayName;
+   225→  if (data.mode !== undefined) updateData.mode = data.mode;
+   226→  if (data.isActive !== undefined) updateData.isActive = data.isActive;
+   227→  if (data.isDefault !== undefined) {
+   228→    // If setting as default, unset all other defaults
+   229→    if (data.isDefault) {
+   230→      await db.paymentProviderConfig.updateMany({
+   231→        where: { isDefault: true, id: { not: id } },
+   232→        data: { isDefault: false },
+   233→      });
+   234→    }
+   235→    updateData.isDefault = data.isDefault;
+   236→  }
+   237→  if (data.configMeta !== undefined) updateData.configMeta = JSON.stringify(data.configMeta);
+   238→  if (data.retryMaxAttempts !== undefined) updateData.retryMaxAttempts = data.retryMaxAttempts;
+   239→  if (data.retryBaseDelayMs !== undefined) updateData.retryBaseDelayMs = data.retryBaseDelayMs;
+   240→  if (data.retryMaxDelayMs !== undefined) updateData.retryMaxDelayMs = data.retryMaxDelayMs;
+   241→
+   242→  // Handle credential update (encrypt new, keep old if not provided)
+   243→  if (data.credentials) {
+   244→    const providerDef = PROVIDER_TYPES.find((p) => p.id === existing.provider);
+   245→    if (providerDef) {
+   246→      const missingFields = providerDef.requiredFields
+   247→        .filter((f) => !data.credentials[f.key]?.trim())
+   248→        .map((f) => f.label);
+   249→      if (missingFields.length > 0) {
+   250→        throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
+   251→      }
+   252→    }
+   253→    updateData.credentialsEncrypted = encrypt(JSON.stringify(data.credentials));
+   254→  }
+   255→
+   256→  const updated = await db.paymentProviderConfig.update({
+   257→    where: { id },
+   258→    data: updateData,
+   259→  });
+   260→
+   261→  invalidateConfigCache();
+   262→  return toSummary(updated);
+   263→}
+   264→
+   265→export async function deleteProviderConfig(id: string): Promise<void> {
+   266→  const existing = await db.paymentProviderConfig.findUnique({ where: { id } });
+   267→  if (!existing) throw new Error('Provider config not found');
+   268→
+   269→  await db.paymentProviderConfig.delete({ where: { id } });
+   270→  invalidateConfigCache();
+   271→}
+   272→
+   273→// ---------------------------------------------------------------------------
+   274→// Credential decryption
+   275→// ---------------------------------------------------------------------------
+   276→
+   277→export async function decryptCredentials(id: string): Promise<ProviderCredentials> {
+   278→  const config = await db.paymentProviderConfig.findUnique({ where: { id } });
+   279→  if (!config) throw new Error('Provider config not found');
+   280→  if (!config.credentialsEncrypted) throw new Error('No credentials stored');
+   281→
+   282→  try {
+   283→    const json = decrypt(config.credentialsEncrypted);
+   284→    return JSON.parse(json) as ProviderCredentials;
+   285→  } catch (err) {
+   286→    throw new Error(`Failed to decrypt credentials: ${err instanceof Error ? err.message : 'unknown'}`);
+   287→  }
+   288→}
+   289→
+   290→// ---------------------------------------------------------------------------
+   291→// Active / Default provider resolution
+   292→// ---------------------------------------------------------------------------
+   293→
+   294→export async function getActiveProviders(): Promise<ProviderConfigSummary[]> {
+   295→  const all = await listProviderConfigs();
+   296→  return all.filter((c) => c.isActive);
+   297→}
+   298→
+   299→export async function getDefaultProvider(): Promise<ProviderConfigSummary | null> {
+   300→  const all = await listProviderConfigs();
+   301→  return all.find((c) => c.isDefault && c.isActive) || null;
+   302→}
+   303→
+   304→export async function getProviderForCheckout(): Promise<ProviderConfigSummary | null> {
+   305→  // 1. Try default active provider
+   306→  const def = await getDefaultProvider();
+   307→  if (def) return def;
+   308→
+   309→  // 2. Try first active provider in preference order
+   310→  const active = await getActiveProviders();
+   311→  const preference: PaymentProviderType[] = ['stripe', 'lemon_squeezy', 'paddle', 'paypal'];
+   312→  for (const p of preference) {
+   313→    const found = active.find((a) => a.provider === p);
+   314→    if (found) return found;
+   315→  }
+   316→
+   317→  return null;
+   318→}
+   319→
+   320→// ---------------------------------------------------------------------------
+   321→// Connection Testing — Real API calls
+   322→// ---------------------------------------------------------------------------
+   323→
+   324→export async function testConnection(id: string): Promise<ConnectionTestResult> {
+   325→  const config = await db.paymentProviderConfig.findUnique({ where: { id } });
+   326→  if (!config) throw new Error('Provider config not found');
+   327→
+   328→  if (!config.credentialsEncrypted) {
+   329→    const result: ConnectionTestResult = {
+   330→      success: false,
+   331→      latencyMs: 0,
+   332→      message: 'No credentials configured',
+   333→      timestamp: new Date().toISOString(),
+   334→    };
+   335→    await saveTestResult(id, result);
+   336→    return result;
+   337→  }
+   338→
+   339→  let credentials: ProviderCredentials;
+   340→  try {
+   341→    const json = decrypt(config.credentialsEncrypted);
+   342→    credentials = JSON.parse(json) as ProviderCredentials;
+   343→  } catch {
+   344→    const result: ConnectionTestResult = {
+   345→      success: false,
+   346→      latencyMs: 0,
+   347→      message: 'Failed to decrypt credentials. They may have been encrypted with a different key.',
+   348→      timestamp: new Date().toISOString(),
+   349→    };
+   350→    await saveTestResult(id, result, 'Decryption failed');
+   351→    return result;
+   352→  }
+   353→
+   354→  const start = Date.now();
+   355→  let result: ConnectionTestResult;
+   356→
+   357→  try {
+   358→    switch (config.provider) {
+   359→      case 'stripe':
+   360→        result = await testStripeConnection(credentials, config.mode);
+   361→        break;
+   362→      case 'paypal':
+   363→        result = await testPayPalConnection(credentials, config.mode);
+   364→        break;
+   365→      case 'lemon_squeezy':
+   366→        result = await testLemonSqueezyConnection(credentials, config.mode);
+   367→        break;
+   368→      case 'paddle':
+   369→        result = await testPaddleConnection(credentials, config.mode);
+   370→        break;
+   371→      default:
+   372→        result = {
+   373→          success: false,
+   374→          latencyMs: 0,
+   375→          message: `Unknown provider: ${config.provider}`,
+   376→          timestamp: new Date().toISOString(),
+   377→        };
+   378→    }
+   379→  } catch (err) {
+   380→    const latency = Date.now() - start;
+   381→    result = {
+   382→      success: false,
+   383→      latencyMs: latency,
+   384→      message: err instanceof Error ? err.message : 'Connection test failed',
+   385→      timestamp: new Date().toISOString(),
+   386→    };
+   387→  }
+   388→
+   389→  result.latencyMs = Date.now() - start;
+   390→  await saveTestResult(id, result, result.success ? undefined : result.message);
+   391→  return result;
+   392→}
+   393→
+   394→async function saveTestResult(id: string, result: ConnectionTestResult, error?: string) {
+   395→  await db.paymentProviderConfig.update({
+   396→    where: { id },
+   397→    data: {
+   398→      lastTestedAt: new Date(),
+   399→      lastTestResult: JSON.stringify(result),
+   400→      lastError: error || '',
+   401→      consecutiveFailures: result.success ? 0 : undefined,
+   402→    },
+   403→  }).catch(() => {});
+   404→
+   405→  if (!result.success) {
+   406→    // Increment consecutive failures atomically
+   407→    await db.paymentProviderConfig.update({
+   408→      where: { id },
+   409→      data: { consecutiveFailures: { increment: 1 } },
+   410→    }).catch(() => {});
+   411→  }
+   412→}
+   413→
+   414→// ---- Stripe ----
+   415→async function testStripeConnection(creds: ProviderCredentials, mode: ProviderMode): Promise<ConnectionTestResult> {
+   416→  const baseUrl = mode === 'live' ? 'https://api.stripe.com' : 'https://api.stripe.com';
+   417→  const auth = Buffer.from(`${creds.secretKey}:`).toString('base64');
+   418→
+   419→  const res = await fetch(`${baseUrl}/v1/balance`, {
+   420→    method: 'GET',
+   421→    headers: { Authorization: `Basic ${auth}` },
+   422→  });
+   423→
+   424→  if (res.status === 401) {
+   425→    return { success: false, latencyMs: 0, message: 'Authentication failed. Check your Secret Key.', timestamp: new Date().toISOString() };
+   426→  }
+   427→
+   428→  if (!res.ok) {
+   429→    const body = await res.text().catch(() => '');
+   430→    return {
+   431→      success: false,
+   432→      latencyMs: 0,
+   433→      message: `Stripe API error (${res.status}): ${body.slice(0, 200)}`,
+   434→      timestamp: new Date().toISOString(),
+   435→    };
+   436→  }
+   437→
+   438→  const balance = (await res.json()) as { available?: Array<{ amount: number; currency: string }> };
+   439→  const available = balance.available?.[0];
+   440→
+   441→  return {
+   442→    success: true,
+   443→    latencyMs: 0,
+   444→    message: `Connected. Mode: ${mode}. Balance: ${available ? `$${(available.amount / 100).toFixed(2)} ${available.currency.toUpperCase()}` : 'no balance data'}`,
+   445→    details: { mode, balance: available },
+   446→    timestamp: new Date().toISOString(),
+   447→  };
+   448→}
+   449→
+   450→// ---- PayPal ----
+   451→async function testPayPalConnection(creds: ProviderCredentials, mode: ProviderMode): Promise<ConnectionTestResult> {
+   452→  const baseUrl = mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+   453→  const auth = Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString('base64');
+   454→
+   455→  const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
+   456→    method: 'POST',
+   457→    headers: {
+   458→      Authorization: `Basic ${auth}`,
+   459→      'Content-Type': 'application/x-www-form-urlencoded',
+   460→    },
+   461→    body: 'grant_type=client_credentials',
+   462→  });
+   463→
+   464→  if (res.status === 401) {
+   465→    return { success: false, latencyMs: 0, message: 'Authentication failed. Check Client ID and Secret.', timestamp: new Date().toISOString() };
+   466→  }
+   467→
+   468→  if (!res.ok) {
+   469→    const body = await res.text().catch(() => '');
+   470→    return {
+   471→      success: false,
+   472→      latencyMs: 0,
+   473→      message: `PayPal API error (${res.status}): ${body.slice(0, 200)}`,
+   474→      timestamp: new Date().toISOString(),
+   475→    };
+   476→  }
+   477→
+   478→  const token = (await res.json()) as { app_id?: string; scope?: string };
+   479→
+   480→  return {
+   481→    success: true,
+   482→    latencyMs: 0,
+   483→    message: `Connected. Mode: ${mode}. App ID: ${token.app_id || 'N/A'}. Scopes: ${(token.scope || '').split(' ').length} granted.`,
+   484→    details: { mode, appId: token.app_id, scopeCount: token.scope?.split(' ').length || 0 },
+   485→    timestamp: new Date().toISOString(),
+   486→  };
+   487→}
+   488→
+   489→// ---- Lemon Squeezy ----
+   490→async function testLemonSqueezyConnection(creds: ProviderCredentials, mode: ProviderMode): Promise<ConnectionTestResult> {
+   491→  const baseUrl = 'https://api.lemonsqueezy.com/v1';
+   492→
+   493→  const res = await fetch(`${baseUrl}/stores`, {
+   494→    method: 'GET',
+   495→    headers: {
+   496→      Authorization: `Bearer ${creds.apiKey}`,
+   497→      Accept: 'application/json',
+   498→    },
+   499→  });
+   500→
+   501→  if (res.status === 401) {
+   502→    return { success: false, latencyMs: 0, message: 'Authentication failed. Check your API Key.', timestamp: new Date().toISOString() };
+   503→  }
+   504→
+   505→  if (!res.ok) {
+   506→    const body = await res.text().catch(() => '');
+   507→    return {
+   508→      success: false,
+   509→      latencyMs: 0,
+   510→      message: `Lemon Squeezy API error (${res.status}): ${body.slice(0, 200)}`,
+   511→      timestamp: new Date().toISOString(),
+   512→    };
+   513→  }
+   514→
+   515→  const data = (await res.json()) as { meta?: { store_count?: number } };
+   516→
+   517→  return {
+   518→    success: true,
+   519→    latencyMs: 0,
+   520→    message: `Connected. Stores: ${data.meta?.store_count || 0}. Mode: ${mode}.`,
+   521→    details: { mode, storeCount: data.meta?.store_count },
+   522→    timestamp: new Date().toISOString(),
+   523→  };
+   524→}
+   525→
+   526→// ---- Paddle ----
+   527→async function testPaddleConnection(creds: ProviderCredentials, mode: ProviderMode): Promise<ConnectionTestResult> {
+   528→  const baseUrl = mode === 'live'
+   529→    ? 'https://api.paddle.com'
+   530→    : 'https://sandbox-api.paddle.com';
+   531→
+   532→  const res = await fetch(`${baseUrl}/products`, {
+   533→    method: 'GET',
+   534→    headers: {
+   535→      Authorization: `Bearer ${creds.apiKey}`,
+   536→    },
+   537→  });
+   538→
+   539→  if (res.status === 401) {
+   540→    return { success: false, latencyMs: 0, message: 'Authentication failed. Check your API Key.', timestamp: new Date().toISOString() };
+   541→  }
+   542→
+   543→  if (!res.ok) {
+   544→    const body = await res.text().catch(() => '');
+   545→    return {
+   546→      success: false,
+   547→      latencyMs: 0,
+   548→      message: `Paddle API error (${res.status}): ${body.slice(0, 200)}`,
+   549→      timestamp: new Date().toISOString(),
+   550→    };
+   551→  }
+   552→
+   553→  const data = (await res.json()) as { meta?: { total?: number; has_more?: boolean } };
+   554→
+   555→  return {
+   556→    success: true,
+   557→    latencyMs: 0,
+   558→    message: `Connected. Products: ${data.meta?.total || 0}. Mode: ${mode}.`,
+   559→    details: { mode, productCount: data.meta?.total },
+   560→    timestamp: new Date().toISOString(),
+   561→  };
+   562→}
+   563→
+   564→// ---------------------------------------------------------------------------
+   565→// Webhook Verification — Real signature verification
+   566→// ---------------------------------------------------------------------------
+   567→
+   568→export interface WebhookVerificationResult {
+   569→  valid: boolean;
+   570→  eventType: string;
+   571→  providerEventId: string;
+   572→  rawBody: string;
+   573→  error?: string;
+   574→}
+   575→
+   576→export async function verifyWebhook(
+   577→  provider: PaymentProviderType,
+   578→  body: string,
+   579→  headers: Record<string, string>
+   580→): Promise<WebhookVerificationResult> {
+   581→  // Find active config for this provider
+   582→  const configs = await getActiveProviders();
+   583→  const config = configs.find((c) => c.provider === provider);
+   584→  if (!config) {
+   585→    return {
+   586→      valid: false,
+   587→      eventType: '',
+   588→      providerEventId: '',
+   589→      rawBody: body,
+   590→      error: `No active ${provider} provider configured`,
+   591→    };
+   592→  }
+   593→
+   594→  const creds = await decryptCredentials(config.id);
+   595→
+   596→  try {
+   597→    switch (provider) {
+   598→      case 'stripe':
+   599→        return await verifyStripeWebhook(body, headers, creds);
+   600→      case 'paypal':
+   601→        return await verifyPayPalWebhook(body, headers, creds);
+   602→      case 'lemon_squeezy':
+   603→        return await verifyLemonSqueezyWebhook(body, headers, creds);
+   604→      case 'paddle':
+   605→        return await verifyPaddleWebhook(body, headers, creds);
+   606→      default:
+   607→        return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: `Unknown provider: ${provider}` };
+   608→    }
+   609→  } catch (err) {
+   610→    return {
+   611→      valid: false,
+   612→      eventType: '',
+   613→      providerEventId: '',
+   614→      rawBody: body,
+   615→      error: err instanceof Error ? err.message : 'Verification failed',
+   616→    };
+   617→  }
+   618→}
+   619→
+   620→// ---- Stripe Webhook Verification ----
+   621→async function verifyStripeWebhook(
+   622→  body: string,
+   623→  headers: Record<string, string>,
+   624→  creds: ProviderCredentials
+   625→): Promise<WebhookVerificationResult> {
+   626→  const sig = headers['stripe-signature'];
+   627→  if (!sig) {
+   628→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Missing stripe-signature header' };
+   629→  }
+   630→
+   631→  const { createHmac } = await import('crypto');
+   632→  const webhookSecret = creds.webhookSecret;
+   633→  if (!webhookSecret) {
+   634→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Webhook secret not configured' };
+   635→  }
+   636→
+   637→  // Parse Stripe signature header: t=...,v1=...
+   638→  const elements = sig.split(',');
+   639→  let timestamp = '';
+   640→  let signature = '';
+   641→  for (const el of elements) {
+   642→    const [key, val] = el.split('=');
+   643→    if (key === 't') timestamp = val;
+   644→    if (key === 'v1') signature = val;
+   645→  }
+   646→
+   647→  if (!timestamp || !signature) {
+   648→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Malformed stripe-signature header' };
+   649→  }
+   650→
+   651→  // Check timestamp freshness (5 minutes)
+   652→  const tsNum = parseInt(timestamp, 10);
+   653→  if (Math.abs(Date.now() / 1000 - tsNum) > 300) {
+   654→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Webhook timestamp too old ( > 5 minutes)' };
+   655→  }
+   656→
+   657→  // Compute expected signature
+   658→  const signedPayload = `${timestamp}.${body}`;
+   659→  const expectedSig = createHmac('sha256', webhookSecret).update(signedPayload).digest('hex');
+   660→
+   661→  if (signature !== expectedSig) {
+   662→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Signature mismatch' };
+   663→  }
+   664→
+   665→  // Parse body
+   666→  const parsed = JSON.parse(body) as { id: string; type: string };
+   667→  return {
+   668→    valid: true,
+   669→    eventType: parsed.type,
+   670→    providerEventId: parsed.id,
+   671→    rawBody: body,
+   672→  };
+   673→}
+   674→
+   675→// ---- PayPal Webhook Verification ----
+   676→async function verifyPayPalWebhook(
+   677→  body: string,
+   678→  headers: Record<string, string>,
+   679→  creds: ProviderCredentials
+   680→): Promise<WebhookVerificationResult> {
+   681→  // PayPal requires a server-side verification call
+   682→  const mode = headers['paypal-transmission-sig'] ? 'live' : 'sandbox';
+   683→  const baseUrl = mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+   684→
+   685→  // Get access token first
+   686→  const auth = Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString('base64');
+   687→  const tokenRes = await fetch(`${baseUrl}/v1/oauth2/token`, {
+   688→    method: 'POST',
+   689→    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+   690→    body: 'grant_type=client_credentials',
+   691→  });
+   692→
+   693→  if (!tokenRes.ok) {
+   694→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Failed to get PayPal access token for verification' };
+   695→  }
+   696→
+   697→  const tokenData = (await tokenRes.json()) as { access_token: string };
+   698→
+   699→  // Verify webhook
+   700→  const verifyRes = await fetch(`${baseUrl}/v1/notifications/verify-webhook-signature`, {
+   701→    method: 'POST',
+   702→    headers: { Authorization: `Bearer ${tokenData.access_token}`, 'Content-Type': 'application/json' },
+   703→    body: JSON.stringify({
+   704→      auth_algo: headers['paypal-auth-algo'],
+   705→      cert_url: headers['paypal-cert-url'],
+   706→      transmission_id: headers['paypal-transmission-id'],
+   707→      transmission_sig: headers['paypal-transmission-sig'],
+   708→      transmission_time: headers['paypal-transmission-time'],
+   709→      webhook_id: creds.webhookId,
+   710→      webhook_event: JSON.parse(body),
+   711→    }),
+   712→  });
+   713→
+   714→  if (!verifyRes.ok) {
+   715→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'PayPal webhook verification API call failed' };
+   716→  }
+   717→
+   718→  const verifyData = (await verifyRes.json()) as { verification_status: string };
+   719→  if (verifyData.verification_status !== 'SUCCESS') {
+   720→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: `PayPal verification status: ${verifyData.verification_status}` };
+   721→  }
+   722→
+   723→  const parsed = JSON.parse(body) as { id: string; event_type: string };
+   724→  return {
+   725→    valid: true,
+   726→    eventType: parsed.event_type,
+   727→    providerEventId: parsed.id,
+   728→    rawBody: body,
+   729→  };
+   730→}
+   731→
+   732→// ---- Lemon Squeezy Webhook Verification ----
+   733→async function verifyLemonSqueezyWebhook(
+   734→  body: string,
+   735→  headers: Record<string, string>,
+   736→  creds: ProviderCredentials
+   737→): Promise<WebhookVerificationResult> {
+   738→  const xSignature = headers['x-signature'];
+   739→  if (!xSignature) {
+   740→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Missing x-signature header' };
+   741→  }
+   742→
+   743→  const { createHmac } = await import('crypto');
+   744→  const webhookSecret = creds.webhookSecret;
+   745→  if (!webhookSecret) {
+   746→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Webhook secret not configured' };
+   747→  }
+   748→
+   749→  const expectedSig = createHmac('sha256', webhookSecret).update(body).digest('hex');
+   750→
+   751→  if (xSignature !== expectedSig) {
+   752→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Signature mismatch' };
+   753→  }
+   754→
+   755→  const parsed = JSON.parse(body) as { meta?: { event_name?: string; webhook_id?: string } };
+   756→  return {
+   757→    valid: true,
+   758→    eventType: parsed.meta?.event_name || 'unknown',
+   759→    providerEventId: parsed.meta?.webhook_id || '',
+   760→    rawBody: body,
+   761→  };
+   762→}
+   763→
+   764→// ---- Paddle Webhook Verification ----
+   765→async function verifyPaddleWebhook(
+   766→  body: string,
+   767→  headers: Record<string, string>,
+   768→  creds: ProviderCredentials
+   769→): Promise<WebhookVerificationResult> {
+   770→  const pSignature = headers['paddle-signature'];
+   771→  if (!pSignature) {
+   772→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Missing paddle-signature header' };
+   773→  }
+   774→
+   775→  const { createHmac } = await import('crypto');
+   776→  const webhookSecret = creds.webhookSecret;
+   777→  if (!webhookSecret) {
+   778→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Webhook secret not configured' };
+   779→  }
+   780→
+   781→  // Paddle signature format: ts=timestamp;h1=hash
+   782→  let timestamp = '';
+   783→  let hash = '';
+   784→  for (const part of pSignature.split(';')) {
+   785→    const [key, val] = part.split('=');
+   786→    if (key === 'ts') timestamp = val;
+   787→    if (key === 'h1') hash = val;
+   788→  }
+   789→
+   790→  if (!timestamp || !hash) {
+   791→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Malformed paddle-signature header' };
+   792→  }
+   793→
+   794→  // Check timestamp freshness (5 minutes)
+   795→  const tsNum = parseInt(timestamp, 10);
+   796→  if (Math.abs(Date.now() / 1000 - tsNum) > 300) {
+   797→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Webhook timestamp too old (> 5 minutes)' };
+   798→  }
+   799→
+   800→  const signedPayload = `${timestamp}:${body}`;
+   801→  const expectedHash = createHmac('sha256', webhookSecret).update(signedPayload).digest('hex');
+   802→
+   803→  if (hash !== expectedHash) {
+   804→    return { valid: false, eventType: '', providerEventId: '', rawBody: body, error: 'Signature mismatch' };
+   805→  }
+   806→
+   807→  const parsed = JSON.parse(body) as { event_id: string; event_type: string };
+   808→  return {
+   809→    valid: true,
+   810→    eventType: parsed.event_type,
+   811→    providerEventId: parsed.event_id,
+   812→    rawBody: body,
+   813→  };
+   814→}
+   815→
+   816→// ---------------------------------------------------------------------------
+   817→// Retry with exponential backoff
+   818→// ---------------------------------------------------------------------------
+   819→
+   820→export async function withRetry<T>(
+   821→  fn: () => Promise<T>,
+   822→  config: { maxAttempts: number; baseDelayMs: number; maxDelayMs: number },
+   823→  onError?: (attempt: number, error: Error) => void
+   824→): Promise<T> {
+   825→  let lastError: Error | undefined;
+   826→
+   827→  for (let attempt = 1; attempt <= config.maxAttempts; attempt++) {
+   828→    try {
+   829→      return await fn();
+   830→    } catch (err) {
+   831→      lastError = err instanceof Error ? err : new Error(String(err));
+   832→      onError?.(attempt, lastError);
+   833→
+   834→      if (attempt < config.maxAttempts) {
+   835→        const delay = Math.min(
+   836→          config.baseDelayMs * Math.pow(2, attempt - 1) + Math.random() * 500, // jitter
+   837→          config.maxDelayMs
+   838→        );
+   839→        await new Promise((r) => setTimeout(r, delay));
+   840→      }
+   841→    }
+   842→  }
+   843→
+   844→  throw lastError || new Error('All retry attempts failed');
+   845→}
+   846→
+   847→// ---------------------------------------------------------------------------
+   848→// Webhook Event Logging
+   849→// ---------------------------------------------------------------------------
+   850→
+   851→export async function logWebhookEvent(data: {
+   852→  provider: PaymentProviderType;
+   853→  providerEventId: string;
+   854→  eventType: string;
+   855→  status: 'received' | 'processed' | 'failed' | 'skipped';
+   856→  payload: string;
+   857→  signature?: string;
+   858→  processingNote?: string;
+   859→  ip?: string;
+   860→  processingMs?: number;
+   861→  providerConfigId?: string;
+   862→}): Promise<string> {
+   863→  // Dedup: check if this event was already processed
+   864→  if (data.providerEventId) {
+   865→    const existing = await db.webhookEvent.findFirst({
+   866→      where: {
+   867→        provider: data.provider,
+   868→        providerEventId: data.providerEventId,
+   869→        status: { in: ['processed', 'skipped'] },
+   870→      },
+   871→    });
+   872→    if (existing) {
+   873→      return existing.id; // Already processed, return existing ID
+   874→    }
+   875→  }
+   876→
+   877→  const event = await db.webhookEvent.create({
+   878→    data: {
+   879→      provider: data.provider,
+   880→      providerEventId: data.providerEventId,
+   881→      eventType: data.eventType,
+   882→      status: data.status,
+   883→      payload: data.payload.slice(0, 100_000), // Cap payload size
+   884→      signature: data.signature?.slice(0, 2000),
+   885→      processingNote: data.processingNote?.slice(0, 2000),
+   886→      ip: data.ip?.slice(0, 45),
+   887→      processingMs: data.processingMs,
+   888→      providerConfigId: data.providerConfigId,
+   889→    },
+   890→  });
+   891→
+   892→  // Update provider config webhook counters
+   893→  if (data.providerConfigId) {
+   894→    await db.paymentProviderConfig.update({
+   895→      where: { id: data.providerConfigId },
+   896→      data: {
+   897→        webhookEventCount: { increment: 1 },
+   898→        lastWebhookAt: new Date(),
+   899→      },
+   900→    }).catch(() => {});
+   901→  }
+   902→
+   903→  return event.id;
+   904→}
+   905→
+   906→export async function updateWebhookEventStatus(
+   907→  id: string,
+   908→  status: 'received' | 'processed' | 'failed' | 'skipped',
+   909→  processingNote?: string,
+   910→  processingMs?: number
+   911→): Promise<void> {
+   912→  await db.webhookEvent.update({
+   913→    where: { id },
+   914→    data: {
+   915→      status,
+   916→      processingNote: processingNote?.slice(0, 2000),
+   917→      processingMs,
+   918→    },
+   919→  });
+   920→}
+   921→
+   922→// ---------------------------------------------------------------------------
+   923→// Helpers
+   924→// ---------------------------------------------------------------------------
+   925→
+   926→function toSummary(config: {
+   927→  id: string;
+   928→  provider: string;
+   929→  displayName: string;
+   930→  mode: string;
+   931→  isActive: boolean;
+   932→  isDefault: boolean;
+   933→  credentialsEncrypted: string;
+   934→  configMeta: string;
+   935→  lastTestedAt: Date | null;
+   936→  lastTestResult: string;
+   937→  lastError: string;
+   938→  consecutiveFailures: number;
+   939→  webhookEventCount: number;
+   940→  lastWebhookAt: Date | null;
+   941→  retryMaxAttempts: number;
+   942→  retryBaseDelayMs: number;
+   943→  retryMaxDelayMs: number;
+   944→  createdAt: Date;
+   945→  updatedAt: Date;
+   946→}): ProviderConfigSummary {
+   947→  // Extract masked credentials
+   948→  let maskedCredentials: ProviderCredentials = {};
+   949→  try {
+   950→    if (config.credentialsEncrypted) {
+   951→      const json = decrypt(config.credentialsEncrypted);
+   952→      const creds = JSON.parse(json) as ProviderCredentials;
+   953→      // Mask all secret values
+   954→      for (const [k, v] of Object.entries(creds)) {
+   955→        maskedCredentials[k] = maskSecret(String(v), 6);
+   956→      }
+   957→    }
+   958→  } catch {
+   959→    // If decryption fails, show empty
+   960→  }
+   961→
+   962→  let lastTestResult: ConnectionTestResult | null = null;
+   963→  try {
+   964→    if (config.lastTestResult) {
+   965→      lastTestResult = JSON.parse(config.lastTestResult) as ConnectionTestResult;
+   966→    }
+   967→  } catch {
+   968→    // ignore
+   969→  }
+   970→
+   971→  let configMeta: Record<string, unknown> = {};
+   972→  try {
+   973→    if (config.configMeta) {
+   974→      configMeta = JSON.parse(config.configMeta) as Record<string, unknown>;
+   975→    }
+   976→  } catch {
+   977→    // ignore
+   978→  }
+   979→
+   980→  return {
+   981→    id: config.id,
+   982→    provider: config.provider as PaymentProviderType,
+   983→    displayName: config.displayName,
+   984→    mode: config.mode as ProviderMode,
+   985→    isActive: config.isActive,
+   986→    isDefault: config.isDefault,
+   987→    lastTestedAt: config.lastTestedAt?.toISOString() || null,
+   988→    lastTestResult,
+   989→    lastError: config.lastError,
+   990→    consecutiveFailures: config.consecutiveFailures,
+   991→    webhookEventCount: config.webhookEventCount,
+   992→    lastWebhookAt: config.lastWebhookAt?.toISOString() || null,
+   993→    maskedCredentials,
+   994→    configMeta,
+   995→    retryMaxAttempts: config.retryMaxAttempts,
+   996→    retryBaseDelayMs: config.retryBaseDelayMs,
+   997→    retryMaxDelayMs: config.retryMaxDelayMs,
+   998→    createdAt: config.createdAt.toISOString(),
+   999→    updatedAt: config.updatedAt.toISOString(),
+  1000→  };
+  1001→}
+  1002→

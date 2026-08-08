@@ -682,3 +682,74 @@ model FeatureFlag {
 
   @@index([enabled])
 }
+
+// ============================================================================
+// Payment Provider Configuration (Phase 3.3)
+// ============================================================================
+
+model PaymentProviderConfig {
+  id          String   @id @default(cuid())
+  provider    String                           // 'stripe' | 'paypal' | 'lemon_squeezy' | 'paddle'
+  displayName String   @default("")           // Friendly name, e.g. "Stripe (Production)"
+  mode        String   @default("sandbox")     // 'sandbox' | 'live'
+  isActive    Boolean  @default(false)          // Whether this provider is available for use
+  isDefault   Boolean  @default(false)          // Whether this is the default checkout provider
+
+  // Encrypted credentials stored as JSON blob
+  // Each provider has different required fields:
+  //   stripe:          { secretKey, publishableKey, webhookSecret }
+  //   paypal:          { clientId, clientSecret, webhookId, mode }
+  //   lemon_squeezy:   { apiKey, webhookSecret, storeId }
+  //   paddle:          { apiKey, webhookSecret, environment }
+  credentialsEncrypted String @default("")
+  // Non-encrypted config (for display/matching, never secrets)
+  configMeta           String @default("{}")   // JSON: { webhookUrl, testUrl, liveUrl, currency, etc. }
+
+  // Connection health
+  lastTestedAt    DateTime?
+  lastTestResult  String   @default("")        // JSON: { success, latencyMs, message, timestamp }
+  lastError       String   @default("")
+  consecutiveFailures Int  @default(0)
+
+  // Retry config
+  retryMaxAttempts  Int  @default(3)
+  retryBaseDelayMs  Int  @default(1000)
+  retryMaxDelayMs   Int  @default(30000)
+
+  // Webhook delivery log
+  webhookEventCount  Int  @default(0)
+  lastWebhookAt      DateTime?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([provider, mode])               // Only one config per provider+mode
+  @@index([isActive])
+  @@index([provider])
+  @@index([isDefault])
+}
+
+model WebhookEvent {
+  id              String   @id @default(cuid())
+  provider        String                          // 'stripe' | 'paypal' | 'lemon_squeezy' | 'paddle'
+  providerEventId String   @default("")          // Provider-specific event ID (for dedup)
+  eventType       String                          // e.g. 'payment.completed', 'subscription.activated'
+  status          String   @default("received")  // 'received' | 'processed' | 'failed' | 'skipped'
+  payload         String                          // Full webhook JSON body
+  signature       String?                         // Raw signature header (for audit)
+  processingNote  String   @default("")          // Notes about processing result
+  ip              String?                         // Source IP of webhook
+  processingMs    Int?                            // How long processing took
+  retryCount      Int      @default(0)
+  nextRetryAt     DateTime?
+  providerConfigId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([provider, providerEventId])
+  @@index([provider])
+  @@index([eventType])
+  @@index([status])
+  @@index([createdAt])
+  @@index([providerConfigId])
+}

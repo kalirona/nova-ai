@@ -1,0 +1,681 @@
+   480→            Manage payment gateways, credentials, and webhook endpoints.
+   481→          </p>
+   482→        </div>
+   483→        <Button onClick={openAddDialog} className="bg-nova text-white hover:bg-nova/90">
+   484→          <Plus className="size-4 mr-2" />
+   485→          Add Provider
+   486→        </Button>
+   487→      </div>
+   488→
+   489→      {/* Loading skeletons */}
+   490→      {loading && (
+   491→        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+   492→          {Array.from({ length: 2 }).map((_, i) => (
+   493→            <Card key={i} className="p-6 space-y-4">
+   494→              <div className="flex items-start gap-4">
+   495→                <Skeleton className="size-10 rounded-full shrink-0" />
+   496→                <div className="flex-1 space-y-2">
+   497→                  <Skeleton className="h-5 w-32" />
+   498→                  <Skeleton className="h-4 w-24" />
+   499→                </div>
+   500→              </div>
+   501→              <Separator />
+   502→              <div className="space-y-2">
+   503→                <Skeleton className="h-4 w-full" />
+   504→                <Skeleton className="h-4 w-3/4" />
+   505→                <Skeleton className="h-4 w-1/2" />
+   506→              </div>
+   507→            </Card>
+   508→          ))}
+   509→        </div>
+   510→      )}
+   511→
+   512→      {/* Error state */}
+   513→      {!loading && fetchError && (
+   514→        <Card className="p-6 border-red-500/20 bg-red-500/5">
+   515→          <div className="flex items-center gap-3">
+   516→            <AlertTriangle className="size-5 text-red-400 shrink-0" />
+   517→            <div>
+   518→              <p className="font-medium text-red-300">Failed to load providers</p>
+   519→              <p className="text-sm text-red-400/80 mt-0.5">{fetchError}</p>
+   520→            </div>
+   521→            <Button variant="outline" size="sm" className="ml-auto" onClick={fetchProviders}>
+   522→              <RefreshCw className="size-3.5 mr-1.5" />
+   523→              Retry
+   524→            </Button>
+   525→          </div>
+   526→        </Card>
+   527→      )}
+   528→
+   529→      {/* Empty state */}
+   530→      {!loading && !fetchError && providers.length === 0 && (
+   531→        <motion.div
+   532→          initial={{ opacity: 0, y: 12 }}
+   533→          animate={{ opacity: 1, y: 0 }}
+   534→          transition={{ duration: 0.4 }}
+   535→        >
+   536→          <Card className="p-8 md:p-12">
+   537→            <div className="text-center space-y-4">
+   538→              <div className="flex justify-center gap-4">
+   539→                {PROVIDER_TYPES.map((pt) => (
+   540→                  <div
+   541→                    key={pt.id}
+   542→                    className="size-12 rounded-full flex items-center justify-center text-lg font-bold text-white shadow-lg"
+   543→                    style={{ backgroundColor: pt.color }}
+   544→                  >
+   545→                    {pt.letter}
+   546→                  </div>
+   547→                ))}
+   548→              </div>
+   549→              <div>
+   550→                <h3 className="text-lg font-semibold">No payment providers configured</h3>
+   551→                <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+   552→                  Connect a payment gateway to start accepting payments. We support Stripe, PayPal, Lemon Squeezy, and Paddle.
+   553→                </p>
+   554→              </div>
+   555→              <Button onClick={openAddDialog} className="bg-nova text-white hover:bg-nova/90">
+   556→                <Plus className="size-4 mr-2" />
+   557→                Add Your First Provider
+   558→              </Button>
+   559→            </div>
+   560→          </Card>
+   561→        </motion.div>
+   562→      )}
+   563→
+   564→      {/* Provider cards grid */}
+   565→      {!loading && !fetchError && providers.length > 0 && (
+   566→        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+   567→          <AnimatePresence mode="popLayout">
+   568→            {providers.map((p) => (
+   569→              <ProviderCard
+   570→                key={p.id}
+   571→                provider={p}
+   572→                providerTypes={providerTypes}
+   573→                testingIds={testingIds}
+   574→                togglingField={togglingField}
+   575→                copiedId={copiedId}
+   576→                onTest={handleTestConnection}
+   577→                onEdit={openEditDialog}
+   578→                onDelete={() => setDeleteTarget(p)}
+   579→                onToggle={handleToggle}
+   580→                onCopyWebhook={copyWebhookUrl}
+   581→              />
+   582→            ))}
+   583→          </AnimatePresence>
+   584→        </div>
+   585→      )}
+   586→
+   587→      {/* Add/Edit dialog */}
+   588→      <ProviderFormDialog
+   589→        open={dialogOpen}
+   590→        onOpenChange={setDialogOpen}
+   591→        editingId={editingId}
+   592→        formData={formData}
+   593→        setFormData={setFormData}
+   594→        providerTypes={providerTypes}
+   595→        submitting={submitting}
+   596→        onSubmit={handleSubmit}
+   597→      />
+   598→
+   599→      {/* Delete confirmation */}
+   600→      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+   601→        <AlertDialogContent>
+   602→          <AlertDialogHeader>
+   603→            <AlertDialogTitle>Delete Payment Provider</AlertDialogTitle>
+   604→            <AlertDialogDescription>
+   605→              Are you sure you want to delete <span className="font-medium text-foreground">{deleteTarget?.displayName || deleteTarget?.provider}</span>? This action cannot be undone. Any active subscriptions using this provider may be affected.
+   606→            </AlertDialogDescription>
+   607→          </AlertDialogHeader>
+   608→          <AlertDialogFooter>
+   609→            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+   610→            <AlertDialogAction
+   611→              onClick={handleDelete}
+   612→              disabled={deleting}
+   613→              className="bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500"
+   614→            >
+   615→              {deleting ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Trash2 className="size-4 mr-2" />}
+   616→              Delete Provider
+   617→            </AlertDialogAction>
+   618→          </AlertDialogFooter>
+   619→        </AlertDialogContent>
+   620→      </AlertDialog>
+   621→    </div>
+   622→  );
+   623→}
+   624→
+   625→// ─── Provider Card ───────────────────────────────────────────────────────────
+   626→
+   627→interface ProviderCardProps {
+   628→  provider: ProviderConfigSummary;
+   629→  providerTypes: ProviderTypeDefinition[];
+   630→  testingIds: Set<string>;
+   631→  togglingField: Record<string, string>;
+   632→  copiedId: string | null;
+   633→  onTest: (id: string) => void;
+   634→  onEdit: (p: ProviderCardProps['provider']) => void;
+   635→  onDelete: () => void;
+   636→  onToggle: (id: string, field: 'isActive' | 'isDefault', value: boolean) => void;
+   637→  onCopyWebhook: (id: string, provider: string) => void;
+   638→}
+   639→
+   640→function ProviderCard({
+   641→  provider: p,
+   642→  providerTypes,
+   643→  testingIds,
+   644→  togglingField,
+   645→  copiedId,
+   646→  onTest,
+   647→  onEdit,
+   648→  onDelete,
+   649→  onToggle,
+   650→  onCopyWebhook,
+   651→}: ProviderCardProps) {
+   652→  const isTesting = testingIds.has(p.id);
+   653→  const brandColor = getProviderBrandColor(p.provider, providerTypes);
+   654→  const firstLetter = (p.displayName || p.provider).charAt(0).toUpperCase();
+   655→  const webhookUrl = WEBHOOK_URLS[p.provider] ?? null;
+   656→  const credEntries = Object.entries(p.maskedCredentials);
+   657→
+   658→  return (
+   659→    <motion.div
+   660→      layout
+   661→      initial={{ opacity: 0, y: 12, scale: 0.97 }}
+   662→      animate={{ opacity: 1, y: 0, scale: 1 }}
+   663→      exit={{ opacity: 0, y: -8, scale: 0.97 }}
+   664→      transition={{ duration: 0.25, ease: 'easeOut' }}
+   665→    >
+   666→      <Card className="card-hover border-border/60 hover:border-border p-0 overflow-hidden">
+   667→        {/* Card header */}
+   668→        <CardHeader className="pb-4">
+   669→          <div className="flex items-start justify-between">
+   670→            <div className="flex items-center gap-3">
+   671→              <div
+   672→                className="size-10 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-md"
+   673→                style={{ backgroundColor: brandColor }}
+   674→              >
+   675→                {firstLetter}
+   676→              </div>
+   677→              <div className="min-w-0">
+   678→                <CardTitle className="text-base truncate">
+   679→                  {p.displayName || p.provider}
+   680→                </CardTitle>
+   681→                <div className="flex items-center gap-2 mt-1 flex-wrap">
+   682→                  <Badge
+   683→                    variant="outline"
+   684→                    className={cn(
+   685→                      'text-[10px] px-1.5 py-0 border-current/20 font-medium',
+   686→                      p.mode === 'live'
+   687→                        ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'
+   688→                        : 'text-amber-400 border-amber-500/30 bg-amber-500/10',
+   689→                    )}
+   690→                  >
+   691→                    {p.mode === 'live' ? 'Live' : 'Sandbox'}
+   692→                  </Badge>
+   693→                  {p.isActive && (
+   694→                    <Badge className="text-[10px] px-1.5 py-0 bg-emerald-600/15 text-emerald-400 border-emerald-500/20 hover:bg-emerald-600/20">
+   695→                      Active
+   696→                    </Badge>
+   697→                  )}
+   698→                  {p.isDefault && (
+   699→                    <Badge className="text-[10px] px-1.5 py-0 bg-nova/15 text-nova border-nova/20 hover:bg-nova/20">
+   700→                      Default
+   701→                    </Badge>
+   702→                  )}
+   703→                  {p.consecutiveFailures > 0 && (
+   704→                    <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+   705→                      {p.consecutiveFailures} failures
+   706→                    </Badge>
+   707→                  )}
+   708→                </div>
+   709→              </div>
+   710→            </div>
+   711→            <DropdownMenu>
+   712→              <DropdownMenuTrigger asChild>
+   713→                <Button variant="ghost" size="icon" className="size-8 text-muted-foreground">
+   714→                  <MoreVertical className="size-4" />
+   715→                  <span className="sr-only">Actions</span>
+   716→                </Button>
+   717→              </DropdownMenuTrigger>
+   718→              <DropdownMenuContent align="end">
+   719→                <DropdownMenuItem onClick={() => onEdit(p)}>
+   720→                  <Pencil className="size-4 mr-2" />
+   721→                  Edit
+   722→                </DropdownMenuItem>
+   723→                <DropdownMenuItem onClick={() => onTest(p.id)} disabled={isTesting}>
+   724→                  <Zap className="size-4 mr-2" />
+   725→                  {isTesting ? 'Testing...' : 'Test Connection'}
+   726→                </DropdownMenuItem>
+   727→                <DropdownMenuSeparator />
+   728→                <DropdownMenuItem
+   729→                  onClick={onDelete}
+   730→                  className="text-red-400 focus:text-red-400"
+   731→                >
+   732→                  <Trash2 className="size-4 mr-2" />
+   733→                  Delete
+   734→                </DropdownMenuItem>
+   735→              </DropdownMenuContent>
+   736→            </DropdownMenu>
+   737→          </div>
+   738→        </CardHeader>
+   739→
+   740→        <CardContent className="space-y-4 pt-0 px-6 pb-6">
+   741→          {/* Test result */}
+   742→          {p.lastTestResult && (
+   743→            <div
+   744→              className={cn(
+   745→                'flex items-center gap-2 text-xs rounded-md px-3 py-2',
+   746→                p.lastTestResult.success
+   747→                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/15'
+   748→                  : 'bg-red-500/10 text-red-400 border border-red-500/15',
+   749→              )}
+   750→            >
+   751→              {p.lastTestResult.success ? (
+   752→                <CheckCircle2 className="size-3.5 shrink-0" />
+   753→              ) : (
+   754→                <XCircle className="size-3.5 shrink-0" />
+   755→              )}
+   756→              <span className="truncate flex-1">
+   757→                {p.lastTestResult.success
+   758→                  ? `Connected (${p.lastTestResult.latencyMs}ms)`
+   759→                  : p.lastTestResult.message}
+   760→              </span>
+   761→            </div>
+   762→          )}
+   763→
+   764→          {/* Webhook & event count */}
+   765→          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+   766→            {webhookUrl && (
+   767→              <button
+   768→                onClick={() => onCopyWebhook(p.id, p.provider)}
+   769→                className="flex items-center gap-1.5 hover:text-nova transition-colors truncate"
+   770→                title={`Click to copy: ${webhookUrl}`}
+   771→              >
+   772→                <Webhook className="size-3.5 shrink-0" />
+   773→                <span className="truncate max-w-[160px] font-mono">{webhookUrl}</span>
+   774→                {copiedId === p.id ? (
+   775→                  <Check className="size-3 shrink-0 text-emerald-400" />
+   776→                ) : (
+   777→                  <Copy className="size-3 shrink-0" />
+   778→                )}
+   779→              </button>
+   780→            )}
+   781→            {p.webhookEventCount > 0 && (
+   782→              <span className="flex items-center gap-1 shrink-0">
+   783→                <Activity className="size-3.5" />
+   784→                {p.webhookEventCount.toLocaleString()} events
+   785→              </span>
+   786→            )}
+   787→          </div>
+   788→
+   789→          {/* Credentials */}
+   790→          {credEntries.length > 0 && (
+   791→            <div className="space-y-1.5">
+   792→              <p className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-medium">Credentials</p>
+   793→              <div className="space-y-1">
+   794→                {credEntries.map(([key, value]) => (
+   795→                  <div key={key} className="flex items-center justify-between text-xs">
+   796→                    <span className="text-muted-foreground font-medium capitalize">
+   797→                      {key.replace(/([A-Z])/g, ' $1').trim()}
+   798→                    </span>
+   799→                    <code className="font-mono text-muted-foreground/80 text-[11px] bg-muted/50 px-1.5 py-0.5 rounded">
+   800→                      {value || '••••••••'}
+   801→                    </code>
+   802→                  </div>
+   803→                ))}
+   804→              </div>
+   805→            </div>
+   806→          )}
+   807→
+   808→          <Separator />
+   809→
+   810→          {/* Toggles */}
+   811→          <div className="space-y-3">
+   812→            <div className="flex items-center justify-between">
+   813→              <Label htmlFor={`active-${p.id}`} className="text-sm cursor-pointer">
+   814→                Active
+   815→              </Label>
+   816→              <Switch
+   817→                id={`active-${p.id}`}
+   818→                checked={p.isActive}
+   819→                disabled={togglingField[`${p.id}-isActive`] === 'loading'}
+   820→                onCheckedChange={(v) => onToggle(p.id, 'isActive', v)}
+   821→              />
+   822→            </div>
+   823→            <div className="flex items-center justify-between">
+   824→              <Label htmlFor={`default-${p.id}`} className="text-sm cursor-pointer">
+   825→                Default
+   826→              </Label>
+   827→              <Switch
+   828→                id={`default-${p.id}`}
+   829→                checked={p.isDefault}
+   830→                disabled={togglingField[`${p.id}-isDefault`] === 'loading'}
+   831→                onCheckedChange={(v) => onToggle(p.id, 'isDefault', v)}
+   832→              />
+   833→            </div>
+   834→          </div>
+   835→
+   836→          <Separator />
+   837→
+   838→          {/* Action buttons */}
+   839→          <div className="flex gap-2">
+   840→            <Button
+   841→              variant="outline"
+   842→              size="sm"
+   843→              className="flex-1 text-xs"
+   844→              onClick={() => onTest(p.id)}
+   845→              disabled={isTesting}
+   846→            >
+   847→              {isTesting ? (
+   848→                <Loader2 className="size-3.5 mr-1.5 animate-spin" />
+   849→              ) : (
+   850→                <Zap className="size-3.5 mr-1.5" />
+   851→              )}
+   852→              Test Connection
+   853→            </Button>
+   854→            <Button
+   855→              variant="outline"
+   856→              size="sm"
+   857→              className="flex-1 text-xs"
+   858→              onClick={() => onEdit(p)}
+   859→            >
+   860→              <Pencil className="size-3.5 mr-1.5" />
+   861→              Edit
+   862→            </Button>
+   863→          </div>
+   864→
+   865→          {/* Audit trail */}
+   866→          <div className="flex flex-col gap-1.5 text-[11px] text-muted-foreground/60">
+   867→            <div className="flex items-center gap-1.5">
+   868→              <Clock className="size-3" />
+   869→              <span>Created {formatDate(p.createdAt)}</span>
+   870→            </div>
+   871→            <div className="flex items-center gap-1.5">
+   872→              <RefreshCw className="size-3" />
+   873→              <span>Updated {formatDate(p.updatedAt)}</span>
+   874→            </div>
+   875→            {p.lastTestedAt && (
+   876→              <div className="flex items-center gap-1.5">
+   877→                <Zap className="size-3" />
+   878→                <span>Last tested {formatDate(p.lastTestedAt)}</span>
+   879→              </div>
+   880→            )}
+   881→            {p.lastWebhookAt && (
+   882→              <div className="flex items-center gap-1.5">
+   883→                <Webhook className="size-3" />
+   884→                <span>Last webhook {formatDate(p.lastWebhookAt)}</span>
+   885→              </div>
+   886→            )}
+   887→          </div>
+   888→        </CardContent>
+   889→      </Card>
+   890→    </motion.div>
+   891→  );
+   892→}
+   893→
+   894→// ─── Provider Form Dialog ────────────────────────────────────────────────────
+   895→
+   896→interface ProviderFormDialogProps {
+   897→  open: boolean;
+   898→  onOpenChange: (open: boolean) => void;
+   899→  editingId: string | null;
+   900→  formData: FormData;
+   901→  setFormData: React.Dispatch<React.SetStateAction<FormData>>;
+   902→  providerTypes: ProviderTypeDefinition[];
+   903→  submitting: boolean;
+   904→  onSubmit: () => void;
+   905→}
+   906→
+   907→function ProviderFormDialog({
+   908→  open,
+   909→  onOpenChange,
+   910→  editingId,
+   911→  formData,
+   912→  setFormData,
+   913→  providerTypes,
+   914→  submitting,
+   915→  onSubmit,
+   916→}: ProviderFormDialogProps) {
+   917→  const isEditing = !!editingId;
+   918→  const selectedFields = formData.provider
+   919→    ? getRequiredFields(formData.provider, providerTypes)
+   920→    : [];
+   921→
+   922→  return (
+   923→    <Dialog open={open} onOpenChange={onOpenChange}>
+   924→      <DialogContent className="sm:max-w-[540px] max-h-[85vh] overflow-y-auto">
+   925→        <DialogHeader>
+   926→          <DialogTitle>{isEditing ? 'Edit Payment Provider' : 'Add Payment Provider'}</DialogTitle>
+   927→          <DialogDescription>
+   928→            {isEditing
+   929→              ? 'Update provider configuration, credentials, and retry settings.'
+   930→              : 'Select a provider type and enter your credentials.'}
+   931→          </DialogDescription>
+   932→        </DialogHeader>
+   933→
+   934→        <div className="space-y-6">
+   935→          {/* Provider type selector — only shown when adding */}
+   936→          {!isEditing && (
+   937→            <div className="space-y-2">
+   938→              <Label>Provider Type</Label>
+   939→              <div className="grid grid-cols-2 gap-3">
+   940→                {PROVIDER_TYPES.map((pt) => {
+   941→                  const isSelected = formData.provider === pt.id;
+   942→                  return (
+   943→                    <motion.button
+   944→                      key={pt.id}
+   945→                      type="button"
+   946→                      whileHover={{ scale: 1.02 }}
+   947→                      whileTap={{ scale: 0.98 }}
+   948→                      onClick={() =>
+   949→                        setFormData((prev) => ({
+   950→                          ...prev,
+   951→                          provider: pt.id,
+   952→                          displayName: prev.displayName || pt.name,
+   953→                          credentials: {},
+   954→                        }))
+   955→                      }
+   956→                      className={cn(
+   957→                        'flex items-center gap-3 rounded-lg border p-3 text-left transition-colors',
+   958→                        isSelected
+   959→                          ? 'border-nova bg-nova/10 ring-1 ring-nova/30'
+   960→                          : 'border-border hover:border-border/80 hover:bg-muted/30',
+   961→                      )}
+   962→                    >
+   963→                      <div
+   964→                        className="size-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"
+   965→                        style={{ backgroundColor: pt.color }}
+   966→                      >
+   967→                        {pt.letter}
+   968→                      </div>
+   969→                      <span className="text-sm font-medium">{pt.name}</span>
+   970→                      {isSelected && (
+   971→                        <CheckCircle2 className="size-4 text-nova ml-auto shrink-0" />
+   972→                      )}
+   973→                    </motion.button>
+   974→                  );
+   975→                })}
+   976→              </div>
+   977→            </div>
+   978→          )}
+   979→
+   980→          {isEditing && (
+   981→            <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+   982→              <div
+   983→                className="size-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"
+   984→                style={{
+   985→                  backgroundColor: getProviderBrandColor(formData.provider, providerTypes),
+   986→                }}
+   987→              >
+   988→                {(formData.displayName || formData.provider).charAt(0).toUpperCase()}
+   989→              </div>
+   990→              <div>
+   991→                <p className="text-sm font-medium">{formData.displayName || formData.provider}</p>
+   992→                <p className="text-xs text-muted-foreground">Provider type cannot be changed</p>
+   993→              </div>
+   994→            </div>
+   995→          )}
+   996→
+   997→          {/* Display name */}
+   998→          <div className="space-y-2">
+   999→            <Label htmlFor="pp-display-name">Display Name</Label>
+  1000→            <Input
+  1001→              id="pp-display-name"
+  1002→              placeholder="e.g. Production Stripe"
+  1003→              value={formData.displayName}
+  1004→              onChange={(e) => setFormData((prev) => ({ ...prev, displayName: e.target.value }))}
+  1005→            />
+  1006→          </div>
+  1007→
+  1008→          {/* Mode selector */}
+  1009→          <div className="space-y-2">
+  1010→            <Label>Mode</Label>
+  1011→            <div className="grid grid-cols-2 gap-3">
+  1012→              <button
+  1013→                type="button"
+  1014→                onClick={() => setFormData((prev) => ({ ...prev, mode: 'sandbox' }))}
+  1015→                className={cn(
+  1016→                  'rounded-lg border p-3 text-center text-sm font-medium transition-colors',
+  1017→                  formData.mode === 'sandbox'
+  1018→                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-400 ring-1 ring-amber-500/20'
+  1019→                    : 'border-border text-muted-foreground hover:bg-muted/30',
+  1020→                )}
+  1021→              >
+  1022→                <CreditCard className="size-4 mx-auto mb-1.5" />
+  1023→                Sandbox
+  1024→              </button>
+  1025→              <button
+  1026→                type="button"
+  1027→                onClick={() => setFormData((prev) => ({ ...prev, mode: 'live' }))}
+  1028→                className={cn(
+  1029→                  'rounded-lg border p-3 text-center text-sm font-medium transition-colors',
+  1030→                  formData.mode === 'live'
+  1031→                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20'
+  1032→                    : 'border-border text-muted-foreground hover:bg-muted/30',
+  1033→                )}
+  1034→              >
+  1035→                <ExternalLink className="size-4 mx-auto mb-1.5" />
+  1036→                Live
+  1037→              </button>
+  1038→            </div>
+  1039→          </div>
+  1040→
+  1041→          {/* Credential fields */}
+  1042→          {selectedFields.length > 0 && (
+  1043→            <div className="space-y-4">
+  1044→              <Label className="text-base">Credentials</Label>
+  1045→              {selectedFields.map((field) => (
+  1046→                <div key={field.key} className="space-y-1.5">
+  1047→                  <Label htmlFor={`cred-${field.key}`} className="text-sm">
+  1048→                    {field.label}
+  1049→                    {field.type === 'secret' && (
+  1050→                      <span className="text-muted-foreground ml-1 font-normal">(secret)</span>
+  1051→                    )}
+  1052→                  </Label>
+  1053→                  <Input
+  1054→                    id={`cred-${field.key}`}
+  1055→                    type={field.type === 'secret' ? 'password' : 'text'}
+  1056→                    placeholder={isEditing && !formData.credentials[field.key]
+  1057→                      ? '•••••••• (leave blank to keep current)'
+  1058→                      : field.placeholder}
+  1059→                    value={formData.credentials[field.key] ?? ''}
+  1060→                    onChange={(e) =>
+  1061→                      setFormData((prev) => ({
+  1062→                        ...prev,
+  1063→                        credentials: { ...prev.credentials, [field.key]: e.target.value },
+  1064→                      }))
+  1065→                    }
+  1066→                  />
+  1067→                  {field.helpText && (
+  1068→                    <p className="text-[11px] text-muted-foreground/70">{field.helpText}</p>
+  1069→                  )}
+  1070→                </div>
+  1071→              ))}
+  1072→            </div>
+  1073→          )}
+  1074→
+  1075→          <Separator />
+  1076→
+  1077→          {/* Retry config */}
+  1078→          <div className="space-y-4">
+  1079→            <Label className="text-base">Retry Configuration</Label>
+  1080→            <div className="grid grid-cols-3 gap-3">
+  1081→              <div className="space-y-1.5">
+  1082→                <Label htmlFor="retry-max" className="text-xs text-muted-foreground">
+  1083→                  Max Attempts
+  1084→                </Label>
+  1085→                <Input
+  1086→                  id="retry-max"
+  1087→                  type="number"
+  1088→                  min={0}
+  1089→                  max={10}
+  1090→                  value={formData.retryMaxAttempts}
+  1091→                  onChange={(e) =>
+  1092→                    setFormData((prev) => ({
+  1093→                      ...prev,
+  1094→                      retryMaxAttempts: Math.max(0, parseInt(e.target.value, 10) || 0),
+  1095→                    }))
+  1096→                  }
+  1097→                />
+  1098→              </div>
+  1099→              <div className="space-y-1.5">
+  1100→                <Label htmlFor="retry-base" className="text-xs text-muted-foreground">
+  1101→                  Base Delay (ms)
+  1102→                </Label>
+  1103→                <Input
+  1104→                  id="retry-base"
+  1105→                  type="number"
+  1106→                  min={0}
+  1107→                  value={formData.retryBaseDelayMs}
+  1108→                  onChange={(e) =>
+  1109→                    setFormData((prev) => ({
+  1110→                      ...prev,
+  1111→                      retryBaseDelayMs: Math.max(0, parseInt(e.target.value, 10) || 0),
+  1112→                    }))
+  1113→                  }
+  1114→                />
+  1115→              </div>
+  1116→              <div className="space-y-1.5">
+  1117→                <Label htmlFor="retry-max-delay" className="text-xs text-muted-foreground">
+  1118→                  Max Delay (ms)
+  1119→                </Label>
+  1120→                <Input
+  1121→                  id="retry-max-delay"
+  1122→                  type="number"
+  1123→                  min={0}
+  1124→                  value={formData.retryMaxDelayMs}
+  1125→                  onChange={(e) =>
+  1126→                    setFormData((prev) => ({
+  1127→                      ...prev,
+  1128→                      retryMaxDelayMs: Math.max(0, parseInt(e.target.value, 10) || 0),
+  1129→                    }))
+  1130→                  }
+  1131→                />
+  1132→              </div>
+  1133→            </div>
+  1134→          </div>
+  1135→        </div>
+  1136→
+  1137→        <DialogFooter className="pt-2">
+  1138→          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+  1139→            Cancel
+  1140→          </Button>
+  1141→          <Button
+  1142→            onClick={onSubmit}
+  1143→            disabled={submitting || (!isEditing && !formData.provider)}
+  1144→            className="bg-nova text-white hover:bg-nova/90"
+  1145→          >
+  1146→            {submitting ? <Loader2 className="size-4 mr-2 animate-spin" /> : null}
+  1147→            {isEditing ? 'Save Changes' : 'Add Provider'}
+  1148→          </Button>
+  1149→        </DialogFooter>
+  1150→      </DialogContent>
+  1151→    </Dialog>
+  1152→  );
+  1153→}
+  1154→
+  1155→// ─── Utility: cn (inline to avoid extra imports) ────────────────────────────
+  1156→
+  1157→function cn(...classes: (string | boolean | undefined | null)[]): string {
+  1158→  return classes.filter(Boolean).join(' ');
+  1159→}
+  1160→

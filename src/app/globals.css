@@ -43,6 +43,7 @@
   --radius-xl: calc(var(--radius) + 4px);
   --color-bh: var(--bh);
   --color-bh-foreground: var(--bh-foreground);
+  --color-nova: var(--nova);
 }
 
 :root {
@@ -80,6 +81,7 @@
   --sidebar-ring: oklch(0.708 0 0);
   --bh: oklch(0.696 0.17 162.48);
   --bh-foreground: oklch(0.985 0 0);
+  --nova: oklch(0.696 0.17 162.48);
 }
 
 .dark {
@@ -116,6 +118,7 @@
   --sidebar-ring: oklch(0.696 0.17 162.48);
   --bh: oklch(0.696 0.17 162.48);
   --bh-foreground: oklch(0.985 0 0);
+  --nova: oklch(0.696 0.17 162.48);
 }
 
 @layer base {
