@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission, logAuditEvent } from '@/lib/permissions';
+import { validateRequest, validateProjectOwnership } from '@/lib/validate-request';
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:read');
+    const permCheck = requirePermission(v.session, 'agent:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const agents = await db.agent.findMany({
-      where: { userId: session.user.id },
+      where: {
+        userId: v.session.user.id,
+        project: { workspaceId: v.session.workspaceId },
+      },
       orderBy: { updatedAt: 'desc' },
     });
     return NextResponse.json(agents);
@@ -26,12 +27,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:create');
+    const permCheck = requirePermission(v.session, 'agent:create');
     if (!permCheck.allowed) return permCheck.response;
 
     const body = await request.json();
@@ -41,9 +40,13 @@ export async function POST(request: NextRequest) {
 
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
 
+    // IDOR fix: validate projectId belongs to this workspace
+    const err = await validateProjectOwnership(projectId || null, v.session.workspaceId);
+    if (err) return err;
+
     const agent = await db.agent.create({
       data: {
-        userId: session.user.id,
+        userId: v.session.user.id,
         name,
         description: description || null,
         instructions: instructions || '',
@@ -63,8 +66,8 @@ export async function POST(request: NextRequest) {
     });
 
     await logAuditEvent({
-      userId: session.user.id,
-      workspaceId: session.workspaceId,
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
       action: 'agent:create',
       resource: 'agent',
       resourceId: agent.id,

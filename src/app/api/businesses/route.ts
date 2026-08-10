@@ -1,22 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequest } from '@/lib/validate-request';
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
     // RBAC: project:read (guest+)
-    const permCheck = requirePermission(session, 'project:read');
+    const permCheck = requirePermission(v.session, 'project:read');
     if (!permCheck.allowed) return permCheck.response;
 
-    const member = await db.workspaceMember.findFirst({ where: { userId: session.user.id } });
+    // Use session.workspaceId deterministically — no fallback, no findFirst ambiguity
     const projects = await db.project.findMany({
-      where: member ? { workspaceId: member.workspaceId } : { chats: { some: { userId: session.user.id } } },
+      where: { workspaceId: v.session.workspaceId, deletedAt: null, status: 'active' },
       include: { _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } } },
       orderBy: { updatedAt: 'desc' },
     });
@@ -29,29 +27,24 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
     // RBAC: project:create (member+)
-    const permCheck = requirePermission(session, 'project:create');
+    const permCheck = requirePermission(v.session, 'project:create');
     if (!permCheck.allowed) return permCheck.response;
 
     const { name, description, icon, color } = await request.json();
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
 
-    const member = await db.workspaceMember.findFirst({ where: { userId: session.user.id } });
-    if (!member) return NextResponse.json({ error: 'No workspace' }, { status: 400 });
-
     const project = await db.project.create({
-      data: { name, description, icon, color, workspaceId: member.workspaceId },
+      data: { name, description, icon, color, workspaceId: v.session.workspaceId },
       include: { _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } } },
     });
 
     await db.activity.create({
       data: {
-        userId: session.user.id,
+        userId: v.session.user.id,
         type: 'project_created',
         description: `Created project "${name}"`,
       },

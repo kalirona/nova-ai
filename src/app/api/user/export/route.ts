@@ -1,32 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequest } from '@/lib/validate-request';
 
 export async function POST(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    // RBAC: user:export requires member role
-    const permCheck = requirePermission(session, 'user:export');
+    const permCheck = requirePermission(v.session, 'user:export');
     if (!permCheck.allowed) return permCheck.response;
 
-    const userId = session.user.id;
+    const userId = v.session.user.id;
+    const workspaceId = v.session.workspaceId;
 
-    // Get user's workspaces via membership (sanitized)
-    const workspaceMembers = await db.workspaceMember.findMany({
-      where: { userId },
-      include: { workspace: { select: { id: true, name: true, slug: true, image: true, plan: true, createdAt: true } } },
-    });
-
-    const workspaceIds = workspaceMembers.map((m) => m.workspaceId);
-
-    // Fetch all user-associated data in parallel
+    // Fetch all data scoped to the ACTIVE workspace only (no cross-workspace leakage)
     const [
       user,
+      workspace,
+      workspaceMember,
+      projects,
       chats,
       documents,
       knowledgeBases,
@@ -39,27 +32,36 @@ export async function POST(request: NextRequest) {
         where: { id: userId },
         select: { id: true, email: true, name: true, image: true, role: true, credits: true, createdAt: true, updatedAt: true },
       }),
+      db.workspace.findUniqueOrThrow({
+        where: { id: workspaceId },
+        select: { id: true, name: true, slug: true, image: true, plan: true, createdAt: true },
+      }),
+      db.workspaceMember.findFirst({
+        where: { userId, workspaceId },
+      }),
+      db.project.findMany({
+        where: { workspaceId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+      }),
       db.chat.findMany({
-        where: { userId },
-        include: {
-          messages: { select: { id: true, role: true, content: true, tokens: true, model: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
-        },
+        where: { userId, project: { workspaceId } },
+        include: { messages: { select: { id: true, role: true, content: true, tokens: true, model: true, createdAt: true }, orderBy: { createdAt: 'asc' } } },
         orderBy: { createdAt: 'desc' },
       }),
       db.document.findMany({
-        where: { userId },
+        where: { userId, project: { workspaceId } },
         orderBy: { createdAt: 'desc' },
       }),
       db.knowledgeBase.findMany({
-        where: { userId },
+        where: { userId, project: { workspaceId } },
         orderBy: { createdAt: 'desc' },
       }),
       db.generatedImage.findMany({
-        where: { userId },
+        where: { userId, project: { workspaceId } },
         orderBy: { createdAt: 'desc' },
       }),
       db.agent.findMany({
-        where: { userId },
+        where: { userId, project: { workspaceId } },
         orderBy: { createdAt: 'desc' },
       }),
       db.apiKey.findMany({
@@ -73,18 +75,10 @@ export async function POST(request: NextRequest) {
       }),
     ]);
 
-    // Fetch projects in user's workspaces
-    const projects = workspaceIds.length
-      ? await db.project.findMany({
-          where: { workspaceId: { in: workspaceIds } },
-          orderBy: { createdAt: 'desc' },
-        })
-      : [];
-
     return NextResponse.json({
       user,
-      workspaces: workspaceMembers.map((m) => m.workspace),
-      workspaceMembers,
+      workspace,
+      workspaceMember,
       projects,
       chats,
       documents,
@@ -94,6 +88,7 @@ export async function POST(request: NextRequest) {
       apiKeys,
       activities,
       exportedAt: new Date().toISOString(),
+      note: 'Data is scoped to the active workspace only.',
     });
   } catch (error) {
     console.error('User export error:', error);

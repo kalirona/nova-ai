@@ -27,10 +27,13 @@ import {
   Sparkles, User, Moon, Sun, LogOut, ChevronRight, Zap, Settings,
   LayoutDashboard, Bot, Building2, Globe, Image as ImageIcon,
   Database, MessageSquareCode, CreditCard, HelpCircle, Activity,
+  Check,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
+import { useState, useEffect } from 'react';
+import { authHeaders } from '@/hooks/use-auth-headers';
 import type { Section } from '@/lib/types';
 
 const SECTION_LABELS: Record<string, string> = {
@@ -94,6 +97,21 @@ export function AppHeader() {
     toast.success('Signed out');
   };
 
+  // Workspace switcher
+  const [otherWorkspaces, setOtherWorkspaces] = useState<Array<{ workspaceId: string; id: string; name: string; slug: string; role: string }>>([]);
+  useEffect(() => {
+    fetch('/api/workspaces/list', { headers: authHeaders() })
+      .then((r) => r.json())
+      .then((data) => { if (Array.isArray(data)) setOtherWorkspaces(data); })
+      .catch(() => {});
+  }, []);
+  const switchWorkspace = (ws: typeof otherWorkspaces[0]) => {
+    setWorkspace({ id: ws.id, name: ws.name, slug: ws.slug, image: null, plan: 'free', createdAt: '' });
+    toast.success(`Switched to ${ws.name}`);
+    // Force full page reload to re-fetch all data with new workspace
+    window.location.reload();
+  };
+
   return (
     <header className="relative h-14 border-b border-border flex items-center justify-between px-4 md:px-6 shrink-0 bg-background/80 backdrop-blur-sm">
       {/* Gradient Accent Line */}
@@ -123,6 +141,32 @@ export function AppHeader() {
         </Breadcrumb>
         {/* Mobile: just show section title */}
         <h1 className="text-sm font-semibold sm:hidden truncate">{title}</h1>
+
+        {/* Workspace Switcher */}
+        {otherWorkspaces.length > 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-muted/40 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer shrink-0">
+                <Building2 className="w-3 h-3" />
+                <span className="max-w-[120px] truncate">{workspace?.name || 'Workspace'}</span>
+                <ChevronRight className="w-2.5 h-2.5 rotate-90" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" className="w-56">
+              <DropdownMenuLabel className="text-[10px] text-muted-foreground">Switch workspace</DropdownMenuLabel>
+              {otherWorkspaces.map((ws) => (
+                <DropdownMenuItem
+                  key={ws.workspaceId}
+                  className="text-xs cursor-pointer flex items-center justify-between"
+                  onClick={() => switchWorkspace(ws)}
+                >
+                  <span className="truncate">{ws.name}</span>
+                  {ws.workspaceId === workspace?.id && <Check className="w-3 h-3 text-bh shrink-0" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
         {/* Cmd+K badge */}
         <button

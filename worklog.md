@@ -4317,3 +4317,39 @@ Files modified (3):
 - prisma/schema.prisma (+2 models, 70 lines)
 - src/components/platform-admin/platform-admin-view.tsx (+Payment Providers tab)
 - src/app/globals.css (+--nova CSS variable by sub-agent)
+
+---
+Task ID: 2.1-b
+Agent: Main Orchestrator
+Task: PHASE 2.1-B — SECURITY HARDENING
+
+Work Log:
+- Read complete Prisma schema, auth.ts, all 5 resource API routes, businesses route, dashboard route, user/export route
+- Read businesses-view.tsx UI component, app-header.tsx, store.ts, use-auth-headers.ts
+- Created /src/lib/validate-request.ts (server-side request validator with workspace-aware session + projectId ownership check)
+- Updated auth.ts: validateSession now accepts {workspaceId} option for deterministic workspace resolution, added getUserWorkspaces(), fixed findFirst ordering
+- Updated use-auth-headers.ts: now reads workspace.id from Zustand persisted store and sends X-Workspace-Id header on every request
+- Rewrote /api/assistant/route.ts: uses validateRequest, validates projectId on POST, workspace-scoped GET
+- Rewrote /api/pages/route.ts: uses validateRequest, validates projectId on POST, workspace-scoped GET
+- Rewrote /api/knowledge/route.ts: uses validateRequest, validates projectId on POST, workspace-scoped GET
+- Rewrote /api/chatbots/route.ts: uses validateRequest, validates projectId on POST, workspace-scoped GET
+- Rewrote /api/media/route.ts: uses validateRequest, validates projectId on POST, workspace-scoped GET
+- Rewrote /api/businesses/route.ts: uses validateRequest, deterministic session.workspaceId, filters deletedAt+status
+- Rewrote /api/businesses/[id]/route.ts: soft-delete support, archive vs permanent delete via body action, soft-delete in GET/PUT filters
+- Rewrote /api/dashboard/route.ts: uses validateRequest, workspace-scoped all counts
+- Rewrote /api/user/export/route.ts: workspace-scoped all data exports
+- Created /api/workspaces/list/route.ts: returns all user workspaces for switcher UI
+- Updated app-header.tsx: added workspace switcher dropdown (shows when user has 2+ workspaces)
+- Rewrote businesses-view.tsx: archive now actually archives (not delete), delete has confirmation dialog, removed fake member avatars, fixed naming (businesses→projects), added loading skeleton, fixed Recent tab, added empty state responsive grid
+- Added Project.status + deletedAt to schema, added indexes
+- Fixed pre-existing build errors in billing, webhooks, payment-provider-service, admin-plan-manager
+
+Stage Summary:
+- S-1 FIXED: Session workspaceId is now deterministic (orderBy joinedAt desc) + accepts X-Workspace-Id header
+- S-2 FIXED: All 5 CREATE endpoints now validate projectId belongs to session workspace via validateProjectOwnership()
+- S-3 FIXED: All GET endpoints now use workspace-scoped queries (project: { workspaceId })
+- Workspace switcher: API + UI implemented in header
+- Archive: Now soft-deletes (status='archived', deletedAt set). Delete has confirmation dialog.
+- User export: Now workspace-scoped, no cross-workspace data leakage
+- Dashboard: Uses deterministic session, no findFirst fallback
+- Files modified: auth.ts, validate-request.ts (new), use-auth-headers.ts, 5 resource routes, businesses route+view, dashboard route, user/export route, workspaces/list (new), app-header.tsx, schema.prisma, plus 8 pre-existing build fixes

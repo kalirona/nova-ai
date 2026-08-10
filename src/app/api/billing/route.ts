@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
       subscription: subscription
         ? {
             id: subscription.id,
-            plan: subscription.plan,
+            plan: subscription.planKey,
             status: subscription.status,
             provider: subscription.provider,
             currentPeriodEnd: subscription.currentPeriodEnd?.toISOString() || null,

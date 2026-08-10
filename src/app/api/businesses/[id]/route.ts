@@ -1,24 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission, logAuditEvent } from '@/lib/permissions';
+import { validateRequest } from '@/lib/validate-request';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    // RBAC: check project:read permission
-    const permCheck = requirePermission(session, 'project:read');
+    const permCheck = requirePermission(v.session, 'project:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
 
-    // IDOR fix: verify project belongs to the user's workspace
     const project = await db.project.findFirst({
-      where: { id, workspaceId: session.workspaceId },
+      where: { id, workspaceId: v.session.workspaceId, deletedAt: null },
       include: {
         _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } },
         chats: { orderBy: { updatedAt: 'desc' }, take: 10 },
@@ -35,27 +31,23 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    // RBAC: check project:update permission
-    const permCheck = requirePermission(session, 'project:update');
+    const permCheck = requirePermission(v.session, 'project:update');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
     const data = await request.json();
 
     // Field allowlist: prevent overwriting protected fields
-    const PROJECT_ALLOWED = ['name', 'description', 'icon', 'color', 'isFavorite'] as const;
+    const PROJECT_ALLOWED = ['name', 'description', 'icon', 'color', 'isFavorite', 'status'] as const;
     const updateData: Record<string, unknown> = {};
     for (const field of PROJECT_ALLOWED) {
       if (data[field] !== undefined) updateData[field] = data[field];
     }
 
-    // IDOR fix: verify project belongs to the user's workspace
-    const existing = await db.project.findFirst({ where: { id, workspaceId: session.workspaceId } });
+    const existing = await db.project.findFirst({ where: { id, workspaceId: v.session.workspaceId, deletedAt: null } });
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const project = await db.project.update({
@@ -64,10 +56,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       include: { _count: { select: { chats: true, documents: true, images: true, knowledge: true, agents: true } } },
     });
 
-    // Log audit event
     await logAuditEvent({
-      userId: session.user.id,
-      workspaceId: session.workspaceId,
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
       action: 'project:update',
       resource: 'project',
       resourceId: id,
@@ -84,34 +75,50 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    // RBAC: check project:delete permission
-    const permCheck = requirePermission(session, 'project:delete');
+    const permCheck = requirePermission(v.session, 'project:delete');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
+    const { action } = await request.json().catch(() => ({ action: 'archive' }));
 
-    // IDOR fix: verify project belongs to the user's workspace
-    const existing = await db.project.findFirst({ where: { id, workspaceId: session.workspaceId } });
+    const existing = await db.project.findFirst({ where: { id, workspaceId: v.session.workspaceId, deletedAt: null } });
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-    // Log audit event
+    if (action === 'delete') {
+      // Permanent delete — requires confirmation from UI
+      await logAuditEvent({
+        userId: v.session.user.id,
+        workspaceId: v.session.workspaceId,
+        action: 'project:delete',
+        resource: 'project',
+        resourceId: id,
+        details: `Permanently deleted project "${existing.name}"`,
+        status: 'success',
+      });
+      await db.project.delete({ where: { id } });
+      return NextResponse.json({ success: true, action: 'deleted' });
+    }
+
+    // Default: archive (soft-delete)
+    await db.project.update({
+      where: { id },
+      data: { status: 'archived', deletedAt: new Date() },
+    });
+
     await logAuditEvent({
-      userId: session.user.id,
-      workspaceId: session.workspaceId,
-      action: 'project:delete',
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
+      action: 'project:archive',
       resource: 'project',
       resourceId: id,
-      details: `Deleted project ${existing.name || id}`,
+      details: `Archived project "${existing.name}"`,
       status: 'success',
     });
 
-    await db.project.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, action: 'archived' });
   } catch (error) {
     console.error('Project DELETE error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

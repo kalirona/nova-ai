@@ -334,8 +334,6 @@ function HighlightedFeaturesInput({
 // ---------------------------------------------------------------------------
 
 export default function AdminPlanManager() {
-  const { headers } = authHeaders();
-
   // Plan state
   const [plans, setPlans] = useState<Plan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
@@ -372,7 +370,7 @@ export default function AdminPlanManager() {
   const fetchPlans = useCallback(async () => {
     try {
       setPlansLoading(true);
-      const res = await fetch('/api/admin/plans', { headers });
+      const res = await fetch('/api/admin/plans', { headers: authHeaders() });
       if (!res.ok) throw new Error(`Failed to fetch plans: ${res.status}`);
       const data = await res.json();
       setPlans(Array.isArray(data) ? data : data.plans ?? []);
@@ -382,12 +380,12 @@ export default function AdminPlanManager() {
     } finally {
       setPlansLoading(false);
     }
-  }, [headers]);
+  }, []);
 
   const fetchFlags = useCallback(async () => {
     try {
       setFlagsLoading(true);
-      const res = await fetch('/api/admin/feature-flags', { headers });
+      const res = await fetch('/api/admin/feature-flags', { headers: authHeaders() });
       if (!res.ok) throw new Error(`Failed to fetch feature flags: ${res.status}`);
       const data = await res.json();
       setFlags(
@@ -399,7 +397,7 @@ export default function AdminPlanManager() {
     } finally {
       setFlagsLoading(false);
     }
-  }, [headers]);
+  }, []);
 
   useEffect(() => {
     fetchPlans();
@@ -443,7 +441,7 @@ export default function AdminPlanManager() {
 
       const res = await fetch(url, {
         method,
-        headers,
+        headers: authHeaders(),
         body: JSON.stringify(payload),
       });
 
@@ -484,7 +482,7 @@ export default function AdminPlanManager() {
       setDeletingId(id);
       const res = await fetch(`/api/admin/plans/${id}`, {
         method: 'DELETE',
-        headers,
+        headers: authHeaders(),
       });
       if (!res.ok) throw new Error(`Delete failed (${res.status})`);
 
@@ -512,7 +510,7 @@ export default function AdminPlanManager() {
     try {
       const res = await fetch(`/api/admin/feature-flags/${flag.id}`, {
         method: 'PUT',
-        headers,
+        headers: authHeaders(),
         body: JSON.stringify({ ...flag, enabled: next }),
       });
       if (!res.ok) throw new Error();
@@ -535,7 +533,7 @@ export default function AdminPlanManager() {
       setSavingFlag(true);
       const res = await fetch('/api/admin/feature-flags', {
         method: 'POST',
-        headers,
+        headers: authHeaders(),
         body: JSON.stringify(newFlag),
       });
       if (!res.ok) throw new Error();

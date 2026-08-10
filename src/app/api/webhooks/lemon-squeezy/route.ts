@@ -141,7 +141,7 @@ async function handleLemonSqueezyEvent(event: {
             status: 'completed',
             provider: 'lemon_squeezy',
             providerPayId: (data.id as string) || '',
-            description: `Lemon Squeezy Order: ${data.first_order_item?.product_name || 'credits'}`,
+            description: `Lemon Squeezy Order: ${(data as Record<string, unknown>)?.first_order_item ? String(((data as Record<string, Record<string, unknown>>).first_order_item?.product_name) || 'credits') : 'credits'}`,
           },
         });
       }

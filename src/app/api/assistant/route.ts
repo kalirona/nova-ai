@@ -1,24 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequest, validateProjectOwnership } from '@/lib/validate-request';
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    // RBAC: chat:read (guest+)
-    const permCheck = requirePermission(session, 'chat:read');
+    const permCheck = requirePermission(v.session, 'chat:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const url = new URL(request.url);
     const projectId = url.searchParams.get('projectId');
 
+    // Validate projectId belongs to this workspace if provided
+    if (projectId) {
+      const err = await validateProjectOwnership(projectId, v.session.workspaceId);
+      if (err) return err;
+    }
+
     const chats = await db.chat.findMany({
-      where: { userId: session.user.id, ...(projectId ? { projectId } : {}) },
+      where: {
+        userId: v.session.user.id,
+        // Workspace-scoped: only chats belonging to projects in this workspace,
+        // OR chats with no project (global)
+        ...(projectId
+          ? { projectId }
+          : { project: { workspaceId: v.session.workspaceId } }),
+      },
       orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
       include: { _count: { select: { messages: true } } },
     });
@@ -31,20 +41,21 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
-    // RBAC: chat:create (member+)
-    const permCheck = requirePermission(session, 'chat:create');
+    const permCheck = requirePermission(v.session, 'chat:create');
     if (!permCheck.allowed) return permCheck.response;
 
     const { model, projectId, title } = await request.json();
-    // Chat model is now resolved at message time via AI Gateway
+
+    // IDOR fix: validate projectId belongs to this workspace
+    const err = await validateProjectOwnership(projectId || null, v.session.workspaceId);
+    if (err) return err;
+
     const chat = await db.chat.create({
       data: {
-        userId: session.user.id,
+        userId: v.session.user.id,
         model: model || '',
         projectId: projectId || null,
         title: title || 'New Chat',

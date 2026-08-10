@@ -106,8 +106,9 @@ async function handleStripeEvent(event: {
     case 'checkout.session.completed': {
       // One-time payment or subscription created
       const subId = obj.subscription as string | undefined;
-      const workspaceId = obj.metadata?.workspace_id as string | undefined;
-      const planKey = obj.metadata?.plan_key as string | undefined;
+      const metadata = obj.metadata as Record<string, string> | undefined;
+      const workspaceId = metadata?.workspace_id;
+      const planKey = metadata?.plan_key;
 
       if (subId && workspaceId && planKey) {
         await db.subscription.upsert({

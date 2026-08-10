@@ -251,7 +251,7 @@ export async function updateProviderConfig(
     const providerDef = PROVIDER_TYPES.find((p) => p.id === existing.provider);
     if (providerDef) {
       const missingFields = providerDef.requiredFields
-        .filter((f) => !data.credentials[f.key]?.trim())
+        .filter((f) => !data.credentials?.[f.key]?.trim())
         .map((f) => f.label);
       if (missingFields.length > 0) {
         throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
@@ -364,16 +364,16 @@ export async function testConnection(id: string): Promise<ConnectionTestResult> 
   try {
     switch (config.provider) {
       case 'stripe':
-        result = await testStripeConnection(credentials, config.mode);
+        result = await testStripeConnection(credentials, config.mode as ProviderMode);
         break;
       case 'paypal':
-        result = await testPayPalConnection(credentials, config.mode);
+        result = await testPayPalConnection(credentials, config.mode as ProviderMode);
         break;
       case 'lemon_squeezy':
-        result = await testLemonSqueezyConnection(credentials, config.mode);
+        result = await testLemonSqueezyConnection(credentials, config.mode as ProviderMode);
         break;
       case 'paddle':
-        result = await testPaddleConnection(credentials, config.mode);
+        result = await testPaddleConnection(credentials, config.mode as ProviderMode);
         break;
       default:
         result = {

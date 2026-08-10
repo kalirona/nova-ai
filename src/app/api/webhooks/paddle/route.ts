@@ -143,7 +143,7 @@ async function handlePaddleEvent(event: {
             status: 'completed',
             provider: 'paddle',
             providerPayId: data.id as string,
-            description: `Paddle payment: ${data.details?.line_items?.[0]?.description || 'payment'}`,
+            description: `Paddle payment: ${(data as Record<string, Record<string, unknown>>)?.details?.line_items?.[0]?.description || 'payment'}`,
           },
         });
       }

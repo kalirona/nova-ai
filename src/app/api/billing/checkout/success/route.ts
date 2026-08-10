@@ -180,17 +180,20 @@ async function activateSubscription(
   currentPeriodEnd.setMonth(currentPeriodEnd.getMonth() + periodMonths);
 
   // Upsert subscription
+  const planRecord = await db.plan.findUnique({ where: { key: plan } });
   await db.subscription.upsert({
     where: { workspaceId },
     create: {
       workspaceId,
-      plan,
+      planKey: plan,
+      planId: planRecord?.id,
       status: 'active',
       provider: 'paypal',
       currentPeriodEnd,
     },
     update: {
-      plan,
+      planKey: plan,
+      planId: planRecord?.id,
       status: 'active',
       currentPeriodEnd,
       cancelledAt: null,

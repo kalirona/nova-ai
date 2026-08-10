@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequest } from '@/lib/validate-request';
 import { PLAN_DETAILS } from '@/lib/constants';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -57,16 +57,15 @@ function buildFallbackWeeklyUsage(): WeeklyUsageDay[] {
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
 
     // RBAC: workspace:read (guest+)
-    const permCheck = requirePermission(session, 'workspace:read');
+    const permCheck = requirePermission(v.session, 'workspace:read');
     if (!permCheck.allowed) return permCheck.response;
 
-    const userId = session.user.id;
+    const userId = v.session.user.id;
+    const workspaceId = v.session.workspaceId;
 
     // Check cache
     const cached = dashCache.get(userId);
@@ -74,14 +73,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(cached.data);
     }
 
-    const member = await db.workspaceMember.findFirst({
-      where: { userId },
-      include: { workspace: true },
-    });
-    const workspaceId = member?.workspaceId;
-    const projectFilter = workspaceId
-      ? { workspaceId }
-      : { chats: { some: { userId } } };
+    // Deterministic: use session.workspaceId, no findFirst ambiguity
+    const projectFilter = { workspaceId, deletedAt: null, status: 'active' } as const;
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
@@ -98,9 +91,9 @@ export async function GET(request: NextRequest) {
       recentCreditActivities,
     ] = await Promise.all([
       db.project.count({ where: projectFilter }),
-      db.chat.count({ where: { userId } }),
-      db.document.count({ where: { userId } }),
-      db.generatedImage.count({ where: { userId } }),
+      db.chat.count({ where: { userId, project: { workspaceId } } }),
+      db.document.count({ where: { userId, project: { workspaceId } } }),
+      db.generatedImage.count({ where: { userId, project: { workspaceId } } }),
       db.activity.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
@@ -114,17 +107,17 @@ export async function GET(request: NextRequest) {
       }),
       // WeeklyUsage: chats in last 7 days
       db.chat.findMany({
-        where: { userId, createdAt: { gte: sevenDaysAgo } },
+        where: { userId, createdAt: { gte: sevenDaysAgo }, project: { workspaceId } },
         select: { createdAt: true },
       }),
       // WeeklyUsage: images in last 7 days
       db.generatedImage.findMany({
-        where: { userId, createdAt: { gte: sevenDaysAgo } },
+        where: { userId, createdAt: { gte: sevenDaysAgo }, project: { workspaceId } },
         select: { createdAt: true },
       }),
       // WeeklyUsage: documents in last 7 days
       db.document.findMany({
-        where: { userId, createdAt: { gte: sevenDaysAgo } },
+        where: { userId, createdAt: { gte: sevenDaysAgo }, project: { workspaceId } },
         select: { createdAt: true },
       }),
       // WeeklyUsage: credit-consuming activities in last 7 days
@@ -186,10 +179,10 @@ export async function GET(request: NextRequest) {
 
     const favoriteProjects = projects.filter((p) => p.isFavorite);
 
-    const planKey = (member?.workspace?.plan || 'free') as keyof typeof PLAN_DETAILS;
+    const planKey = (v.session.workspace.plan || 'free') as keyof typeof PLAN_DETAILS;
     const planCredits = PLAN_DETAILS[planKey]?.credits ?? 100;
     const isUnlimited = planCredits < 0;
-    const creditsUsed = isUnlimited ? 0 : Math.max(planCredits - session.user.credits, 0);
+    const creditsUsed = isUnlimited ? 0 : Math.max(planCredits - v.session.user.credits, 0);
 
     const result = {
       // Existing fields (preserved)
@@ -198,7 +191,7 @@ export async function GET(request: NextRequest) {
       totalDocuments,
       totalImages,
       creditsUsed,
-      creditsRemaining: session.user.credits,
+      creditsRemaining: v.session.user.credits,
       creditsTotal: isUnlimited ? -1 : planCredits,
       plan: planKey,
       recentActivities,

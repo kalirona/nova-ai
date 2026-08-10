@@ -89,6 +89,8 @@ model Project {
   icon        String?
   color       String?
   isFavorite  Boolean   @default(false)
+  status      String    @default("active") // active, archived
+  deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -99,6 +101,9 @@ model Project {
   knowledge   KnowledgeBase[]
   images      GeneratedImage[]
   agents      Agent[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, updatedAt])
 }
 
 model Chat {

@@ -123,6 +123,23 @@ function legacyHash(str: string): string {
   return 'h_' + Math.abs(hash).toString(36) + '_' + btoa(str.slice(0, 8)).replace(/[^a-zA-Z0-9]/g, '');
 }
 
+/**
+ * List all workspaces a user belongs to.
+ * Used by the workspace switcher UI.
+ */
+export async function getUserWorkspaces(userId: string) {
+  const members = await db.workspaceMember.findMany({
+    where: { userId },
+    include: { workspace: true },
+    orderBy: { joinedAt: 'desc' },
+  });
+  return members.map((m) => ({
+    workspaceId: m.workspaceId,
+    role: m.role,
+    ...formatWorkspace(m.workspace),
+  }));
+}
+
 export async function loginUser(email: string, password: string, meta?: SessionMeta) {
   const cleanEmail = (email || '').toLowerCase().trim();
   if (!cleanEmail || !password) {
@@ -156,10 +173,11 @@ export async function loginUser(email: string, password: string, meta?: SessionM
     return { error: 'Invalid email or password' };
   }
 
-  // Get workspace
+  // Get workspace — pick most recent for determinism
   const member = await db.workspaceMember.findFirst({
     where: { userId: user.id },
     include: { workspace: true },
+    orderBy: { joinedAt: 'desc' },
   });
 
   let workspace = member?.workspace;
@@ -224,23 +242,43 @@ const USER_SAFE_SELECT = {
   id: true, email: true, name: true, image: true, role: true, credits: true, createdAt: true, updatedAt: true,
 } as const;
 
-export async function validateSession(token: string): Promise<SessionResult | null> {
+export async function validateSession(
+  token: string,
+  options?: { workspaceId?: string },
+): Promise<SessionResult | null> {
   const session = await db.session.findUnique({
     where: { token },
     include: { user: { select: USER_SAFE_SELECT } },
   });
 
   if (!session || session.expiresAt < new Date()) {
-    // Clean up this expired session if found
     if (session) {
       db.session.delete({ where: { id: session.id } }).catch(() => {});
     }
     return null;
   }
 
+  // If a specific workspaceId is requested, look up that membership.
+  // This is the primary path for API routes (deterministic, no ambiguity).
+  if (options?.workspaceId) {
+    const member = await db.workspaceMember.findFirst({
+      where: { userId: session.userId, workspaceId: options.workspaceId },
+      include: { workspace: true },
+    });
+    if (!member) return null;
+    return {
+      user: formatUser(session.user),
+      workspace: formatWorkspace(member.workspace),
+      memberRole: (member.role || 'member') as WorkspaceRole,
+      workspaceId: member.workspaceId,
+    };
+  }
+
+  // Fallback: pick the most recently created workspace membership (deterministic).
   const member = await db.workspaceMember.findFirst({
     where: { userId: session.userId },
     include: { workspace: true },
+    orderBy: { joinedAt: 'desc' },
   });
 
   if (!member) return null;

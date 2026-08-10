@@ -95,7 +95,7 @@ async function handleCancel(session: {
     action: 'billing:subscription_cancelled',
     resource: 'subscription',
     resourceId: subscription.id,
-    details: `Cancelled ${subscription.plan} subscription. Active until ${subscription.currentPeriodEnd?.toISOString() || 'end of period'}`,
+    details: `Cancelled ${subscription.planKey} subscription. Active until ${subscription.currentPeriodEnd?.toISOString() || 'end of period'}`,
     status: 'success',
   });
 
