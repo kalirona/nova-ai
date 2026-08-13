@@ -4353,3 +4353,959 @@ Stage Summary:
 - User export: Now workspace-scoped, no cross-workspace data leakage
 - Dashboard: Uses deterministic session, no findFirst fallback
 - Files modified: auth.ts, validate-request.ts (new), use-auth-headers.ts, 5 resource routes, businesses route+view, dashboard route, user/export route, workspaces/list (new), app-header.tsx, schema.prisma, plus 8 pre-existing build fixes
+
+---
+Task ID: b1
+Agent: Explore
+Task: AUDIT — AI Infrastructure Systems for Directus Migration Feasibility
+
+## 1. Files Under src/lib/ai-infra/ (5 files, 1,678 lines total)
+
+### encryption.ts (57 lines)
+- **Purpose:** AES-256-GCM symmetric encryption/decryption for API key storage
+- **Key Functions:** `encrypt()`, `decrypt()`, `maskApiKey()`
+- **Dependencies:** Node.js `crypto` only. Uses `ENCRYPTION_SECRET` env var (fallback: hardcoded default)
+- **External calls:** None
+- **Migration note:** Pure utility. Could be replaced by Directus secrets management, but the decrypt() function is called throughout resolve-model.ts and health routes — would need a Directus extension or middleware to decrypt on-the-fly.
+
+### providers.ts (290 lines)
+- **Purpose:** Static registry of 17 provider definitions (OpenAI, Anthropic, Google Gemini, xAI, DeepSeek, Groq, Mistral, Cohere, Ollama, LM Studio, Azure OpenAI, AWS Bedrock, Together AI, Fireworks AI, Cerebras, OpenRouter, OpenAI-compatible)
+- **Key exports:** `PROVIDERS` record, `PROVIDER_LIST` array, `USE_CASES` (13 use cases: chat, reasoning, coding, writing, research, vision, image, video, audio, embeddings, moderation, employees, workflows), `UseCaseId` type
+- **Dependencies:** None (pure data)
+- **External calls:** None
+- **Migration note:** Pure static config. Mappable to Directus collection as reference data, but currently consumed as a TypeScript constant — no DB dependency. Easy to migrate.
+
+### capability-router.ts (216 lines)
+- **Purpose:** Defines capability taxonomy (6 categories, 33 capabilities), cost profile presets (economy/balanced/premium/highest-quality/custom), bidirectional mappings between capability IDs and DB boolean fields
+- **Key exports:** `CAPABILITY_CATEGORIES`, `COST_PROFILES`, `CAPABILITY_TO_USE_CASE`, `USE_CASE_TO_CAPABILITY_FIELD`, `HEALTH_PRIORITY`, `PROVIDER_STATUS_PRIORITY`
+- **Dependencies:** Only imports `USE_CASES` from providers.ts
+- **External calls:** None. Safe for both server and client import.
+- **Migration note:** Pure static config. No DB dependency. Would live as frontend/backend constants in a Directus-based system.
+
+### model-fetcher.ts (601 lines)
+- **Purpose:** Fetches real model lists from provider APIs. Core model discovery engine.
+- **Key Functions:** `fetchModels()`, `testConnection()`, `testSingleModel()`, `fetchOpenAICompatible()`, `fetchAnthropicModels()`, `fetchGeminiModels()`, `fetchOllamaModels()`, `mapOpenRouterModel()`
+- **Dependencies:** `decrypt()` from encryption.ts, `PROVIDERS` from providers.ts
+- **External calls:** YES — makes real HTTP `fetch()` calls to:
+  - OpenAI-compatible: `{baseUrl}/models` (GET, 30s timeout)
+  - Anthropic: `{baseUrl}/models` with `x-api-key` + `anthropic-version` headers (30s timeout)
+  - Google Gemini: `{baseUrl}/models?key={apiKey}` (30s timeout)
+  - Ollama/LM Studio: `{baseUrl}/api/tags` (15s timeout)
+  - `testSingleModel()` sends a real `POST /chat/completions` or `/messages` or `generateContent` with `max_tokens: 10` to verify individual models (15s timeout)
+- **Migration note:** **CANNOT be replaced by Directus.** This is custom backend logic that makes external API calls to 17 different AI providers with provider-specific auth schemes and response parsing. Would need a Directus custom endpoint (extension) or remain a separate microservice.
+
+### resolve-model.ts (414 lines)
+- **Purpose:** Core model resolution engine — the single entry-point every AI route calls to determine which provider+model to use
+- **Key Functions:** `resolveModel()` (main), `fireUsageLog()` (fire-and-forget), `validateAndBuild()`, `scoreModel()`, `hasCapability()`
+- **Resolution cascade:** 1) Requested model → 2) Default model (AiDefaultModel) → 3) Routing rule (AiRoutingRule with fallback) → 4) Capability-based fallback → 5) Chat fallback → 6) Error
+- **Dependencies:** `db` (Prisma), `decrypt()` from encryption.ts, `PROVIDERS` from providers.ts, capability-router mappings
+- **External calls:** No direct external API calls, but decrypts API keys for downstream use
+- **Migration note:** **CANNOT be replaced by Directus alone.** Complex multi-step resolution logic with DB queries (AiProvider, AiDiscoveredModel, AiDefaultModel, AiRoutingRule), capability scoring, key decryption, and fire-and-forget logging. Would require a Directus custom endpoint.
+
+## 2. API Routes Under src/app/api/ai-infra/ (10 routes, 2,960 lines total)
+
+### /api/ai-infra/providers/route.ts (841 lines)
+- **Methods:** GET (list with filtering/sorting/pagination + optional usage stats + health check status), POST (create with validation), PUT (update with validation), DELETE (single + bulk with cascading cleanup), PATCH (bulk operations: activate, deactivate, set_status, update_capabilities)
+- **AI-specific logic:** Single-active-provider enforcement (activating one deactivates others), cascading deletes to AiDiscoveredModel, AiHealthCheck, AiRoutingRule, AiDefaultModel, optional per-provider usage aggregation from AiUsageLog
+- **External calls:** None (pure CRUD)
+- **Directus replacement:** ✅ YES — Standard CRUD with complex validation, but all Prisma queries. Could be replaced by Directus collections + flows for cascading deletes and single-active enforcement.
+
+### /api/ai-infra/providers/[id]/refresh/route.ts (312 lines)
+- **Methods:** POST only
+- **AI-specific logic:** This is the most complex route. Orchestrates full model sync:
+  1. Decrypts API key
+  2. Calls `fetchModels()` which makes REAL external API calls to provider
+  3. Smart diff: compares fetched vs existing models, adds new, updates metadata, marks removed as deprecated
+  4. Batch creates new models (configurable batch size, default 50)
+  5. Optional availability verification (`verifyAvailability`): for OpenRouter, samples up to 5 random models with `testSingleModel()` (real API calls), then bulk-enables/disables based on sample results
+  6. Updates provider status, health check, audit log
+- **External calls:** YES — calls provider APIs via model-fetcher.ts, plus optional per-model testing
+- **Directus replacement:** ❌ NO — Requires real-time external API calls, complex orchestration logic, batch processing. Would need a Directus custom endpoint or hook.
+
+### /api/ai-infra/models/route.ts (594 lines)
+- **Methods:** GET (list with filtering/sorting/pagination + summary stats by provider type), POST (manually register model), PUT (update model with validation + routing rule/default reference checks), DELETE (with referential integrity checks against AiRoutingRule and AiDefaultModel)
+- **AI-specific logic:** Prevents deletion of models referenced by routing rules or default configs; clears `isDefault` flag when disabling a default model; validates provider status before enabling
+- **External calls:** None (pure CRUD)
+- **Directus replacement:** ✅ MOSTLY — Standard CRUD with referential integrity checks. Directus relational filters could handle most of this. Referential integrity enforcement could be a Directus flow or hook.
+
+### /api/ai-infra/models/available/route.ts (113 lines)
+- **Methods:** GET only (creator-facing)
+- **AI-specific logic:** Returns ONLY enabled+verified models, maps useCase to capability field for filtering, never exposes API keys or provider internals
+- **External calls:** None
+- **Directus replacement:** ✅ YES — Simple filtered read. Directus collection with field-level permissions could handle this.
+
+### /api/ai-infra/health/route.ts (108 lines)
+- **Methods:** GET (list health checks), POST (trigger health check for a provider)
+- **AI-specific logic:** POST makes REAL external API call via `testConnection()` to verify provider is reachable, upserts health check record, updates provider status
+- **External calls:** YES (POST only)
+- **Directus replacement:** ⚠️ PARTIAL — GET is standard CRUD. POST requires external API call → needs custom endpoint.
+
+### /api/ai-infra/limits/route.ts (68 lines)
+- **Methods:** GET (read workspace limits with auto-create defaults), PUT (update limits with clamped ranges)
+- **AI-specific logic:** Default limits on first access (monthly $100, daily $20, etc.)
+- **External calls:** None
+- **Directus replacement:** ✅ YES — Simple CRUD with defaults. Could be a Directus collection with default values.
+
+### /api/ai-infra/logs/route.ts (91 lines)
+- **Methods:** GET (paginated, filterable query of AiUsageLog), DELETE (bulk delete logs older than N days, 1-365 range)
+- **AI-specific logic:** None beyond standard query filtering
+- **External calls:** None
+- **Directus replacement:** ✅ YES — Standard filtered read + bulk delete. Directus collections handle this natively.
+
+### /api/ai-infra/usage/route.ts (97 lines)
+- **Methods:** GET only
+- **AI-specific logic:** Aggregation dashboard: total requests/tokens/cost, error rate, avg latency, cost by model/provider, daily request chart, period-over-period comparison (current vs previous period). Loads up to 5000 log records for in-memory aggregation.
+- **External calls:** None (pure DB aggregation)
+- **Directus replacement:** ⚠️ PARTIAL — The aggregation logic (cost-by-model, daily chart, comparison percentages) is complex in-memory computation. Directus could serve the raw data, but the aggregation would need a custom endpoint or Directus Flow.
+
+### /api/ai-infra/defaults/route.ts (108 lines)
+- **Methods:** GET (list all defaults), PUT (set default model for a use case)
+- **AI-specific logic:** Upserts AiDefaultModel (one per useCase per workspace), manages `isDefault` flag on AiDiscoveredModel records
+- **External calls:** None
+- **Directus replacement:** ✅ YES — Simple CRUD. The isDefault flag synchronization could be a Directus hook.
+
+### /api/ai-infra/routing/route.ts (328 lines)
+- **Methods:** GET (returns capability categories + cost profiles + defaults + rules), POST (apply cost profile — auto-selects best model for each use case), PUT (set default model for a specific use case/capability)
+- **AI-specific logic:** POST `apply cost profile` is significant business logic:
+  - Loads all viable models (enabled, available, healthy, active provider)
+  - For each of 13 use cases, filters by required capability
+  - Sorts candidates by cost profile strategy (economy=cheapest, balanced=health+cost+context, premium=health+context, highest-quality=context+health)
+  - Upserts AiDefaultModel for each use case
+- **External calls:** None (pure DB + computation)
+- **Directus replacement:** ⚠️ PARTIAL — GET is simple. POST/PUT have complex sorting/routing logic that would need a Directus custom endpoint or Flow.
+
+## 3. /api/ai/chat/route.ts — Full Streaming Chat Implementation (282 lines)
+
+- **Architecture:** Raw `fetch()` to provider APIs. NO AI SDK (`@ai-sdk/openai`, `@ai-sdk/anthropic`, `generateText`, `streamText`) — completely absent from the codebase.
+- **Flow:**
+  1. Auth + permission check (`message:create`) + rate limit check
+  2. Calls `resolveModel()` for capability-based routing (useCase='chat')
+  3. Atomic credit deduction (decrement 1 credit where credits > 0)
+  4. Creates activity log entry
+  5. Calls `callProvider()` which builds provider-specific request:
+     - **Anthropic:** `{baseUrl}/messages` with `x-api-key` + `anthropic-version` headers, Anthropic message format
+     - **Google Gemini:** `{baseUrl}/models/{model}:streamGenerateContent?alt=sse` with `x-goog-api-key` header, Gemini content format
+     - **All others (OpenAI-compatible):** `{baseUrl}/chat/completions` with `Authorization: Bearer` header
+  6. If streaming: parses provider SSE via `parseProviderSSE()` async generator, normalizes to `data: {content: "token"}` SSE format
+  7. If non-streaming: returns one-shot SSE stream with full response
+- **Error handling:** All errors return SSE error events (not JSON), so the client always gets a stream
+- **Streaming:** YES — full SSE streaming with async generator pattern, manual SSE parsing from provider responses
+- **External calls:** YES — real-time calls to AI provider APIs
+- **Directus replacement:** ❌ NO — This is the core AI proxy/gateway. Makes real-time streaming calls to external APIs, handles SSE protocol translation between 3 different provider formats, manages credit deduction, and requires low-latency response. Must remain a custom backend.
+
+## 4. AI SDK / Model Provider Integration
+
+- **Finding:** The codebase does NOT use Vercel AI SDK (`@ai-sdk/*`), `openai` npm package, `@anthropic-ai/sdk`, or any official provider SDK.
+- **Implementation:** All provider communication is via raw `fetch()` with manually constructed HTTP requests.
+- **Provider-specific handling:** 3 distinct API formats (OpenAI-compatible, Anthropic, Gemini) are handled in `callProvider()` and `parseProviderSSE()`.
+- **Implication:** No vendor lock-in to any SDK. All provider logic is custom code.
+
+## 5. plan-enforcement.ts (349 lines)
+
+- **Purpose:** Server-side middleware for enforcing plan-based access control on API routes
+- **Key Functions:**
+  - `requirePlanFeature(featureKey)` — guard that checks if workspace plan has a feature flag
+  - `requirePlanLimit(resource, currentCount?)` — guard that checks if workspace is within plan limits
+  - `requireModelAccess(providerType, capabilities?)` — guard that checks if plan allows using a specific AI model provider/capability
+  - `planGate(featureKey, handler)` — higher-order wrapper for feature checks
+  - `withPlanLimits(resource, handler)` — higher-order wrapper for limit checks
+- **Limits checked:** Plan limits for resources (projects, team members, etc.), model access by provider type and capability set, feature flags (advanced_analytics, custom_domains, etc.)
+- **Error handling:** Fail-closed philosophy — on DB errors, defaults to DENYING the request
+- **Dependencies:** `plan-service.ts` (checkPlanLimit, checkPlanFeature, canUseModel, getWorkspacePlan)
+- **External calls:** None (pure DB queries via plan-service.ts)
+- **Note:** plan-enforcement.ts is NOT currently used by the AI chat route (which uses permissions + credits). It's available for future use.
+- **Directus replacement:** ⚠️ PARTIAL — The guard pattern itself is framework-specific. Directus has its own access control. The plan model/feature flag data could live in Directus, but the middleware composition pattern would need reimplementation.
+
+## 6. Background Job / Cron Systems
+
+- **Finding:** There are NO background job systems (Bull, BullMQ, Agenda), NO cron jobs (node-cron, node-schedule), and NO `setInterval`-based schedulers in the AI infrastructure code.
+- **Health checks** are triggered manually via POST to `/api/ai-infra/health`
+- **Model refreshes** are triggered manually via POST to `/api/ai-infra/providers/[id]/refresh`
+- **Usage logging** is fire-and-forget (non-blocking `db.aiUsageLog.create().catch()`) — not queued
+- **Implication:** There is no automated health monitoring or model refresh. All provider health and model discovery is user-initiated.
+
+## 7. AI Routing/Rule System
+
+- **Data model:** `AiRoutingRule` (one per useCase per workspace, with optional fallback model) + `AiDefaultModel` (one per useCase per workspace)
+- **Resolution engine** (resolve-model.ts): 6-step cascade — requested model → default model → routing rule (primary + fallback) → capability-based fallback (sorted by health+cost) → any streaming model → error
+- **Scoring:** `scoreModel()` uses `HEALTH_PRIORITY` (healthy=4, unknown=3, slow=2, deprecated=1, offline=0) × 1000 + `PROVIDER_STATUS_PRIORITY` (available=4, beta=3, preview=2, unavailable=1, disabled=0) × 100 - total cost
+- **Cost profiles** (routing/route.ts POST): Algorithmically selects models for all 13 use cases based on profile strategy (economy/balanced/premium/highest-quality)
+- **Complexity:** HIGH — this is sophisticated multi-factor routing with health awareness, cost optimization, capability matching, and cascading fallback
+- **Directus replacement:** ❌ NO — The resolution engine is complex custom logic with multiple DB lookups and scoring algorithms. Must remain custom backend.
+
+## 8. Health Check System
+
+- **Data model:** `AiHealthCheck` (one per provider per workspace, tracks status/latency/consecutive failures/uptime)
+- **Trigger:** Manual POST to `/api/ai-infra/health` with `providerId`
+- **Does it make real API calls?** YES — POST handler calls `testConnection()` which makes a real HTTP request to the provider's `/models` endpoint (or equivalent) to verify the API key works and measures latency
+- **Updates:** Upserts AiHealthCheck, updates AiProvider status + lastTestAt/lastTestResult/lastError
+- **Limitation:** No automated/scheduled health checks — user must trigger manually
+- **Directus replacement:** ⚠️ PARTIAL — Data storage could be Directus, but the health check execution (real API calls) needs a custom endpoint.
+
+## 9. Model Discovery System
+
+- **Trigger:** Manual POST to `/api/ai-infra/providers/[id]/refresh`
+- **Does it call provider APIs?** YES — `fetchModels()` calls real provider APIs:
+  - OpenAI-compatible: `GET /models` → parses `data.data[]` array
+  - Anthropic: `GET /models` with `x-api-key` + `anthropic-version` → parses `data.data[]`
+  - Gemini: `GET /models?key={key}` → parses `data.models[]`, filters for `gemini` in name
+  - Ollama: `GET /api/tags` → parses `data.models[]`
+- **Smart diff:** Compares fetched models against existing DB records, adds new, updates metadata, marks removed as deprecated
+- **OpenRouter special:** Rich metadata extraction (pricing per token, architecture, modality, tool calls)
+- **Optional verification:** For OpenRouter, can sample-test up to 5 models with real API calls to verify API key access
+- **Complexity:** HIGH — provider-specific parsing, batch processing, heuristic capability detection from model names
+- **Directus replacement:** ❌ NO — Real external API calls with provider-specific parsing. Must remain custom backend.
+
+## 10. AI Usage Logging
+
+- **Implementation:** Fire-and-forget. In `resolve-model.ts`, `fireUsageLog()` calls `db.aiUsageLog.create().catch(() => {})` — the promise is NOT awaited, so it never blocks the caller.
+- **What gets logged:** workspaceId, userId (empty string — caller doesn't pass it), providerId, providerType, modelId, requestType (useCase), metadata JSON (useCase, source, resolution flag)
+- **NOT logged (currently):** promptTokens, completionTokens, totalTokens, costUsd, durationMs, success, errorMessage — all remain at default zero values because the chat route doesn't update the log after the AI call completes
+- **Synchronous or async:** ASYNC (fire-and-forget, non-blocking)
+- **Limitation:** The usage log is created at resolution time, not after the AI call completes, so it lacks actual token counts, costs, and success/failure status
+- **Directus replacement:** ✅ YES for data storage. The fire-and-forget pattern would work with Directus items API as well.
+
+## Summary: Directus Migration Feasibility Matrix
+
+| System | Lines | External API Calls | Streaming | Complex Logic | Directus Can Replace Data Layer | Needs Custom Backend |
+|--------|-------|-------------------|-----------|---------------|-------------------------------|---------------------|
+| encryption.ts | 57 | No | No | Medium | ⚠️ Needs extension for decrypt-on-read | Yes |
+| providers.ts | 290 | No | No | Low | ✅ Static config | No |
+| capability-router.ts | 216 | No | No | Low | ✅ Static config | No |
+| model-fetcher.ts | 601 | **Yes (17 providers)** | No | **High** | ❌ No | **Yes** |
+| resolve-model.ts | 414 | No | No | **High** | ❌ No | **Yes** |
+| providers/ CRUD | 841 | No | No | Medium | ✅ Yes | No (flows for cascade) |
+| providers/[id]/refresh | 312 | **Yes** | No | **High** | ❌ No | **Yes** |
+| models/ CRUD | 594 | No | No | Medium | ✅ Mostly | No (hooks for refs) |
+| models/available | 113 | No | No | Low | ✅ Yes | No |
+| health/ (GET) | 108 | No | No | Low | ✅ Yes | No |
+| health/ (POST) | — | **Yes** | No | Medium | ❌ No | **Yes** |
+| limits/ | 68 | No | No | Low | ✅ Yes | No |
+| logs/ | 91 | No | No | Low | ✅ Yes | No |
+| usage/ | 97 | No | No | Medium | ⚠️ Needs aggregation endpoint | Partial |
+| defaults/ | 108 | No | No | Low | ✅ Yes | No (hook for sync) |
+| routing/ (GET) | — | No | No | Low | ✅ Yes | No |
+| routing/ (POST profile) | — | No | No | **High** | ❌ No | **Yes** |
+| routing/ (PUT) | — | No | No | Medium | ⚠️ Partial | Partial |
+| **chat/route.ts** | **282** | **Yes (streaming)** | **Yes (SSE)** | **High** | ❌ **No** | **Yes** |
+| plan-enforcement.ts | 349 | No | No | Medium | ⚠️ Reimplement guards | Partial |
+
+## Key Findings
+
+1. **No AI SDK dependency:** All provider communication uses raw `fetch()`. No vendor lock-in.
+2. **No background jobs:** All health checks and model refreshes are user-initiated. No cron/scheduler.
+3. **Async usage logging:** Fire-and-forget pattern, but currently incomplete (no token counts or costs logged after AI calls).
+4. **~60% of AI infra is standard CRUD** that could map to Directus collections with hooks/flows.
+5. **~40% requires custom backend:** model-fetcher.ts, resolve-model.ts, chat route, provider refresh, health check POST, and cost profile application all make external API calls or implement complex routing algorithms that cannot be expressed in Directus alone.
+6. **The streaming chat proxy is the hardest to replace** — it translates between 3 different SSE formats in real-time and must remain a custom backend service.
+7. **Encryption is used but not by Directus:** API keys are encrypted at rest with AES-256-GCM. A Directus migration would need a custom extension to handle decryption transparently.
+8. **7 Prisma models** support AI infra: AiProvider, AiDiscoveredModel, AiUsageLog, AiRoutingRule, AiDefaultModel, AiWorkspaceLimit, AiHealthCheck.
+
+## 11. Payments / Billing / Credits / Subscriptions Audit (Task b2)
+
+### 11.1 Prisma Models (8 billing-related models)
+
+| Model | Purpose | Key Fields |
+|-------|---------|------------|
+| **Plan** | Plan catalog (free/pro/business/enterprise) | key (unique), monthlyPrice/annualPrice (cents), monthlyCredits, limits (JSON), allowedModelTypes, allowedCapabilities, features (JSON) |
+| **PlanLimit** | Structured per-resource limits per plan | planId+resource (unique), limitValue (-1=unlimited), label |
+| **PlanFeatureFlag** | Per-plan feature flags | planId+featureKey (unique), enabled |
+| **FeatureFlag** | Global platform-wide feature flags | key (unique), enabled, environments, rolloutPercentage |
+| **Subscription** | Active subscription per workspace | workspaceId (unique), planKey, provider, providerSubId (unique), status, currentPeriodEnd, trialEndsAt |
+| **Payment** | Payment records | providerPayId (unique), workspaceId, userId, amount, status, provider, metadata (JSON) |
+| **PaymentProviderConfig** | Encrypted provider credentials | provider+mode (unique), credentialsEncrypted, isActive, isDefault, retryConfig, webhookEventCount |
+| **WebhookEvent** | Webhook delivery log | provider+providerEventId (unique), eventType, status, payload, processingMs |
+
+Credits are stored on **User.credits** (Int, default 100). Plan's `monthlyCredits` is in the Plan model but **never automatically replenished** — there is no cron job.
+
+### 11.2 Credit System
+
+- **Storage:** `User.credits` (integer on the User model, NOT per-workspace)
+- **Initial allocation:** 100 credits on user creation (Prisma default)
+- **Incremented on:**
+  1. Plan activation via checkout success → `PLAN_CREDITS[plan]` added (hardcoded in `payment/types.ts`, e.g. pro=5000)
+  2. Credit pack purchase → pack credits added
+  3. PayPal webhook `PAYMENT.SALE.COMPLETED` for credit purchases → credits added
+- **Decremented on (atomic check-and-deduct):**
+  1. `POST /api/ai/chat` → 1 credit per chat message (`decrement: 1` with `credits: { gt: 0 }` condition)
+  2. `POST /api/assistant/[id]/messages` → 1 credit per assistant message (same pattern)
+  3. `POST /api/media` → 5 credits per image generation (`decrement: 5` with `credits: { gte: 5 }`)
+- **No credit replenishment:** There is NO monthly credit refill cron, NO background job, NO webhook handler for subscription renewals that adds credits. The `Plan.monthlyCredits` and `Plan.oneTimeCredits` fields exist in the schema but `oneTimeCredits` is only used during `seedPlans()` — the actual credit granting uses the hardcoded `PLAN_CREDITS` map from `payment/types.ts`.
+- **Race condition prevention:** Uses Prisma atomic `updateMany` with `where: { credits: { gt: 0 } }` — if count=0, returns 402.
+- **Widget chat:** Does NOT deduct credits (free for visitors).
+- **GAP:** Credits are per-user but plans are per-workspace. If a workspace has multiple users, each gets credits individually. There is no workspace-level credit pool.
+
+### 11.3 PayPal Checkout Flow (Complete)
+
+**Phase 1: Initiate** (`POST /api/billing/checkout`)
+1. Auth + RBAC check (`billing:update` → owner only)
+2. Validate plan exists in DB and is active (not free, not enterprise)
+3. Check user isn't already on that plan
+4. Call `paypalProvider.createSubscription()` → creates PayPal Billing Subscription via `/v1/billing/subscriptions`
+5. Creates a `Payment` record (status: `pending`, provider: `paypal`)
+6. Returns `approvalUrl` (PayPal redirect) + `paymentId`
+
+**Phase 2a: Test Mode** (no PAYPAL_CLIENT_ID env var)
+- `createSubscription()` returns a fake approval URL pointing to `/api/billing/checkout/success?mode=test&plan=...&paymentId=...`
+- No real PayPal API call
+
+**Phase 2b: Real Mode**
+- Calls PayPal API `/v1/billing/subscriptions` with plan ID
+- Gets approval link from PayPal response
+
+**Phase 3: Success Callback** (`GET /api/billing/checkout/success`)
+1. **Test mode:** Marks payment as `completed`, calls `activateSubscription()`
+2. **Real mode:** Captures PayPal order via `/v2/checkout/orders/{token}/capture`
+3. If capture status is `COMPLETED`: marks payment as completed
+4. For credit packs: parses credit amount from description, increments `user.credits`
+5. For subscriptions: calls `activateSubscription()` which:
+   - Upserts `Subscription` record (status: `active`, provider: `paypal`)
+   - Updates `workspace.plan` to new plan key
+   - Increments user credits by `PLAN_CREDITS[plan]`
+   - Creates activity log entry
+
+**Phase 4: Cancel** (`GET /api/billing/checkout/cancel`)
+- Simple redirect to `/?billing=cancelled` — no DB changes
+
+**Phase 5: Webhook** (`POST /api/billing/webhook`)
+- Verifies webhook via `paypalProvider.verifyWebhook()`
+- Handles: `PAYMENT.SALE.COMPLETED`, `BILLING.SUBSCRIPTION.ACTIVATED`, `BILLING.SUBSCRIPTION.CANCELLED`, `BILLING.SUBSCRIPTION.EXPIRED`
+- On expiry: downgrades workspace to `free`, resets owner credits to `PLAN_CREDITS.free` (100)
+- On cancel: updates subscription status but does NOT downgrade (comment says "A scheduled job would handle the actual downgrade")
+
+**PayPal Access Token:** Cached in-memory with TTL based on `expires_in - 60s`. Duplicated in both `paypal.ts` and `checkout/success/route.ts`.
+
+### 11.4 Credit Pack Purchase Flow
+
+1. `POST /api/billing/credits` → validates packId, calls `paypalProvider.createCreditPurchase()`
+2. PayPal creates an order via `/v2/checkout/orders` (intent: CAPTURE)
+3. Returns approval URL → user pays → redirected to success
+4. Success handler: if description includes "Credits Pack", parses count and increments credits
+
+### 11.5 Payment Provider Config System (Phase 3.3)
+
+**Purpose:** Multi-provider payment infrastructure supporting 4 providers: Stripe, PayPal, Lemon Squeezy, Paddle.
+
+**CRUD:** `payment-provider-service.ts` (1019 lines) provides:
+- `listProviderConfigs()`, `getProviderConfig()`, `createProviderConfig()`, `updateProviderConfig()`, `deleteProviderConfig()`
+- Encrypted credential storage via `crypto.ts` (AES-256-GCM, same key as AI provider encryption)
+- Credential masking for display
+- Default provider management (only one default at a time, atomic transaction)
+- 30-second in-memory cache
+
+**Connection Testing:** REAL API calls to each provider:
+- **Stripe:** `GET /v1/balance` — returns account balance
+- **PayPal:** `POST /v1/oauth2/token` — returns app ID and scope count
+- **Lemon Squeezy:** `GET /v1/stores` — returns store count
+- **Paddle:** `GET /products` — returns product count
+
+**Webhook Verification:** REAL cryptographic signature verification:
+- **Stripe:** HMAC-SHA256 of `timestamp.body` with webhook secret, 5-minute freshness check
+- **PayPal:** Server-side verification call to `/v1/notifications/verify-webhook-signature`
+- **Lemon Squeezy:** HMAC-SHA256 of raw body with webhook secret
+- **Paddle:** HMAC-SHA256 of `timestamp:body` with webhook secret, 5-minute freshness check
+
+**Retry Logic:** `withRetry()` — exponential backoff with jitter, configurable per provider (maxAttempts, baseDelayMs, maxDelayMs)
+
+**Webhook Event Logging:** Deduplication via `provider+providerEventId` unique constraint, payload capped at 100KB
+
+**Provider Resolution for Checkout:** `getProviderForCheckout()` tries: default active → first active in preference order (stripe > lemon_squeezy > paddle > paypal)
+
+**CRITICAL GAP:** The checkout route (`/api/billing/checkout`) hardcodes `paypalProvider` — it does NOT use the payment provider config system. Only the webhook routes (`/api/webhooks/stripe`, `/api/webhooks/paddle`, `/api/webhooks/lemon-squeezy`) use the config system. The PayPal provider in `paypal.ts` also doesn't use the config system — it reads env vars directly.
+
+### 11.6 Webhook Routes
+
+| Route | Implementation | Status |
+|-------|---------------|--------|
+| `/api/billing/webhook` | PayPal-only, uses `paypalProvider.verifyWebhook()` | **REAL** — handles 4 event types |
+| `/api/webhooks/stripe` | Uses `payment-provider-service.verifyWebhook('stripe', ...)` | **REAL** — handles checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted |
+| `/api/webhooks/paddle` | Uses `payment-provider-service.verifyWebhook('paddle', ...)` | **REAL** — handles subscription.created/resumed/canceled/past_due, payment.completed |
+| `/api/webhooks/lemon-squeezy` | Uses `payment-provider-service.verifyWebhook('lemon_squeezy', ...)` | **REAL** — handles subscription_created/resumed/cancelled/expired, order_created |
+
+All 4 webhook routes follow the same pattern:
+1. Verify signature (via payment-provider-service, except PayPal billing webhook which uses its own)
+2. Log event to `WebhookEvent` table (with dedup)
+3. Process with retry (exponential backoff)
+4. Update event status to processed/failed
+5. Always return 200 (handle retries ourselves)
+
+**NONE are stubs** — all have complete business logic for subscription CRUD.
+
+### 11.7 Plan Service & Enforcement
+
+**plan-service.ts** (663 lines):
+- In-memory cache with 30-second TTL + periodic cleanup (5 min)
+- `getActivePlans()`, `getPlanByKey()`, `getPlanById()`, `getWorkspacePlan()`
+- `checkPlanLimit(workspaceId, resource)` — counts actual DB resources (team_members, projects, agents, chatbots, workflows, api_keys, knowledge_bases) and compares against plan limit
+- `checkPlanFeature(workspaceId, featureKey)` — checks if feature flag is enabled
+- `canUseModel(workspaceId, providerType, capabilities?)` — checks model access
+- `getPlanComparison()` — wrapper for pricing comparison table
+- Price formatting utilities
+
+**plan-enforcement.ts** (349 lines):
+- `requirePlanFeature(featureKey)` → guard that checks feature flag
+- `requirePlanLimit(resource, currentCount?)` → guard that checks resource limits (fast path with known count, slow path with DB count)
+- `requireModelAccess(providerType, capabilities?)` → guard that checks model access
+- `planGate(featureKey, handler)` → HOC wrapping route handlers with feature check
+- `withPlanLimits(resource, handler)` → HOC wrapping route handlers with limit check
+- **Fail-closed philosophy:** On DB errors or missing data, denies access (returns 503 or 403)
+
+### 11.8 Plan Seed Data (seed-plans.ts)
+
+4 plans: Starter (free), Pro ($49/mo), Business ($149/mo), Enterprise (custom)
+- Prices stored in cents (4900, 14900)
+- Credits: 100, 5000, 25000, unlimited (-1)
+- Limits defined for 7 resources per plan
+- Feature flags: 6 per plan (api_access, team_collaboration, custom_domains, advanced_analytics, priority_support, white_label)
+- Enterprise gets extra flags: sso_saml, sla_guarantee, dedicated_support
+- Also seeds 5 global feature flags (research_v2, workflow_engine, marketplace, ai_employees, white_label)
+
+### 11.9 API Routes Summary
+
+| Route | Auth | Logic | Classification |
+|-------|------|-------|---------------|
+| `GET /api/billing` | Bearer + billing:read (admin) | Fetches workspace plan, subscription, payments, invoices, usage counts | DIRECTUS |
+| `POST /api/billing/checkout` | Bearer + billing:update (owner) | Creates PayPal subscription, validates plan | CUSTOM |
+| `GET /api/billing/checkout/success` | None (query params) | Captures PayPal order, activates subscription, adds credits | CUSTOM |
+| `GET /api/billing/checkout/cancel` | None | Simple redirect | DIRECTUS (trivial) |
+| `POST /api/billing/webhook` | PayPal signature | Processes PayPal webhook events | CUSTOM |
+| `POST /api/billing/manage` | Bearer + billing:update (owner) | Cancel subscription via PayPal API | CUSTOM |
+| `POST /api/billing/credits` | Bearer + billing:update (owner) | Create PayPal credit pack order | CUSTOM |
+| `GET /api/subscription` | Bearer | Returns trialEndsAt and status | DIRECTUS |
+| `GET /api/plans` | None (public) | Returns active plans for pricing UI | DIRECTUS |
+| `GET /api/plans/compare` | None (public) | Returns plan comparison matrix | HYBRID (data is CRUD, matrix assembly is logic) |
+| `POST /api/webhooks/stripe` | Stripe signature | Full Stripe webhook processing | CUSTOM |
+| `POST /api/webhooks/paddle` | Paddle signature | Full Paddle webhook processing | CUSTOM |
+| `POST /api/webhooks/lemon-squeezy` | LS signature | Full Lemon Squeezy webhook processing | CUSTOM |
+
+### 11.10 Background Jobs for Subscription Management
+
+**NONE EXIST.** There are:
+- ❌ No cron jobs for subscription expiry checks
+- ❌ No scheduled job for `currentPeriodEnd` monitoring
+- ❌ No monthly credit replenishment job
+- ❌ No retry mechanism for failed payments
+- ❌ No automatic downgrade when subscription expires (the webhook handler for `BILLING.SUBSCRIPTION.EXPIRED` handles this, but if the webhook is missed, there's no fallback)
+- ❌ No grace period management
+
+The billing/webhook route has a comment: `"A scheduled job would handle the actual downgrade"` for cancelled subscriptions, but no such job exists.
+
+The only periodic timer is the plan cache cleanup in `plan-service.ts` (every 5 minutes, clears expired cache entries — not business logic).
+
+### 11.11 Dead Code / Unused Items
+
+- **`sendBillingReceiptEmail()`** in `email.ts` — defined but never called anywhere in the codebase
+- **`PLAN_PRICES`** in `payment/types.ts` — defined but only used in `paypal.ts` for test mode amount calculation; the real checkout route uses DB plan prices instead
+- **`PLAN_CREDITS`** in `payment/types.ts` — used in checkout success and webhook handler, but duplicates data in `Plan.monthlyCredits`/`Plan.oneTimeCredits` in the DB
+- **PayPal access token caching** is duplicated between `paypal.ts` and `checkout/success/route.ts`
+- **`checkout/success/route.ts`** has a syntax error on line 270: `data.expires_in - 60` is missing `* 1000` for millisecond conversion (the parenthesis is unclosed)
+
+### 11.12 Key Gaps & Risks
+
+1. **Dual plan data sources:** Plan prices/credits exist in both `payment/types.ts` (hardcoded) and `Plan` DB table. The checkout route uses DB prices, but credit granting uses the hardcoded `PLAN_CREDITS` map. These could drift.
+2. **Provider config system disconnected from checkout:** The Phase 3.3 `PaymentProviderConfig` system is only used by webhook routes and admin UI. The actual checkout flow still hardcodes PayPal via env vars.
+3. **No subscription renewal credit replenishment:** When a subscription is renewed (Stripe `invoice.paid`), the webhook only sets status to `active` — it does NOT add monthly credits.
+4. **Credits are per-user, plans are per-workspace:** Multi-user workspaces have inconsistent credit distribution.
+5. **No automatic downgrade:** If a webhook is missed, subscriptions stay active forever.
+6. **Syntax bug:** `checkout/success/route.ts` line 270 has an unclosed parenthesis in the PayPal token caching.
+
+### Summary: Directus Migration Feasibility Matrix
+
+| System | Lines | External API Calls | Streaming | Complex Logic | Directus Can Replace Data Layer | Needs Custom Backend |
+|--------|-------|-------------------|-----------|---------------|-------------------------------|---------------------|
+| `payment/types.ts` | 70 | No | No | Low | ✅ Static config | No |
+| `payment/paypal.ts` | 487 | **Yes (PayPal API)** | No | **High** | ❌ No | **Yes** |
+| `payment/index.ts` | 11 | No | No | None | ✅ Re-exports | No |
+| `plan-service.ts` | 663 | No | No | **Medium** | ⚠️ Complex queries, caching | Partial (cache logic) |
+| `plan-enforcement.ts` | 349 | No | No | **Medium** | ⚠️ Guard composition | Partial |
+| `payment-provider-service.ts` | 1019 | **Yes (4 providers)** | No | **High** | ❌ No | **Yes** |
+| `seed-plans.ts` | 420 | No | No | Low | ✅ Seed data | No |
+| `crypto.ts` | 134 | No | No | Medium | ⚠️ Needs extension | Yes |
+| `GET /api/billing` | 111 | No | No | Low | ✅ Yes | No |
+| `POST /api/billing/checkout` | 108 | **Yes (PayPal)** | No | **High** | ❌ No | **Yes** |
+| `GET /api/billing/checkout/success` | 275 | **Yes (PayPal capture)** | No | **High** | ❌ No | **Yes** |
+| `GET /api/billing/checkout/cancel` | 8 | No | No | None | ✅ Yes | No |
+| `POST /api/billing/webhook` | 211 | **Yes (PayPal verify)** | No | **High** | ❌ No | **Yes** |
+| `POST /api/billing/manage` | 107 | **Yes (PayPal cancel)** | No | Medium | ❌ No | **Yes** |
+| `POST /api/billing/credits` | 71 | **Yes (PayPal)** | No | Medium | ❌ No | **Yes** |
+| `GET /api/subscription` | 32 | No | No | Low | ✅ Yes | No |
+| `GET /api/plans` | 17 | No | No | None | ✅ Yes | No |
+| `GET /api/plans/compare` | 111 | No | No | Low | ⚠️ Matrix assembly | Partial |
+| `POST /api/webhooks/stripe` | 186 | **Yes (signature verify)** | No | **High** | ❌ No | **Yes** |
+| `POST /api/webhooks/paddle` | 157 | **Yes (signature verify)** | No | **High** | ❌ No | **Yes** |
+| `POST /api/webhooks/lemon-squeezy` | 155 | **Yes (signature verify)** | No | **High** | ❌ No | **Yes** |
+
+### Key Findings
+
+1. **~55% of billing code requires custom backend** — any route that talks to PayPal or processes webhooks cannot be replaced by Directus.
+2. **Plan data is pure CRUD** — the Plan/PlanLimit/PlanFeatureFlag/FeatureFlag tables and their read endpoints can migrate to Directus collections. The plan comparison matrix endpoint needs minimal custom logic.
+3. **The credit system is tightly coupled to Prisma atomic operations** — the `updateMany` with `{ credits: { gt: 0 } }` pattern requires a transaction-capable backend. Directus items API could work but needs careful concurrency handling.
+4. **No background jobs exist** for subscription management. This is a significant gap regardless of Directus migration — expired subscriptions could go undetected if webhooks are missed.
+5. **The payment provider config system (Phase 3.3) is well-architected** with encrypted credentials, real connection testing, and cryptographic webhook verification for all 4 providers — but it's disconnected from the actual checkout flow which still hardcodes PayPal.
+6. **Dual data sources for plan prices/credits** (hardcoded in types.ts vs. DB Plan table) create drift risk.
+7. **8 Prisma models** support billing: Plan, PlanLimit, PlanFeatureFlag, FeatureFlag, Subscription, Payment, PaymentProviderConfig, WebhookEvent.
+
+---
+Task ID: b4
+Agent: Explore Agent — Chatbot/Widget/Workflows Audit
+Task: Audit chatbot/widget/workflows systems for Directus migration feasibility study
+
+## 1. Chatbots (AI Agents) — CRUD Routes
+
+### `src/app/api/chatbots/route.ts` (GET + POST)
+- **GET**: Lists all agents for the authenticated user, scoped to workspace via `project.workspaceId`. Pure Prisma `findMany` with RBAC (`agent:read`).
+- **POST**: Creates an Agent record with 18 fields including: `name, description, instructions, model, temperature, avatar, personality, greeting, businessContext, conversationRules` (JSON), `humanHandoff` (JSON), `widgetSettings` (JSON), `knowledgeIds` (JSON), `status`. IDOR fix validates `projectId` ownership. Logs audit event.
+- **Classification: DIRECTUS** — Pure CRUD, no external API calls, no complex logic.
+
+### `src/app/api/chatbots/[id]/route.ts` (GET + PUT + DELETE)
+- **GET**: Single agent lookup by `id + userId`. Returns full agent record.
+- **PUT**: Field allowlist update (15 allowed fields). JSON fields serialized conditionally. Audit logged.
+- **DELETE**: Validates ownership then cascading delete. Audit logged.
+- **Classification: DIRECTUS** — Pure CRUD. Directus Items API can replace all three handlers.
+
+### `src/app/api/chatbots/[id]/widget-conversations/route.ts` (GET)
+- Lists widget conversations for an agent with pagination (page/limit), status filter, search (visitorName/visitorEmail/id). Includes `_count.messages` and last message preview. **Classification: DIRECTUS** — Complex query but Directus can handle with filter params + aggregate.
+
+### `src/app/api/chatbots/[id]/widget-conversations/[convId]/messages/route.ts` (GET + PATCH)
+- **GET**: Returns full conversation + all messages ordered by `createdAt`.
+- **PATCH**: Can end conversation (set status to `ended`) or update visitor metadata.
+- **Classification: DIRECTUS** — Pure CRUD reads/writes.
+
+### Prisma Model: `Agent` (22 fields)
+- Core: id, name, description, instructions, model, temperature, avatar, isPublic
+- AI Employee: personality, greeting, businessContext, conversationRules (JSON), humanHandoff (JSON), widgetSettings (JSON), knowledgeIds (JSON), status, totalConversations, totalMessages, avgRating
+- Relations: User, Project, WidgetConversation[]
+
+---
+
+## 2. Widget System — Execution Engine
+
+### `src/app/api/widget/[id]/route.ts` (GET) — Widget HTML Generator
+- **This is NOT a REST endpoint** — it returns a full standalone HTML page for embedding.
+- Generates an entire self-contained chat UI (HTML + CSS + JS) with:
+  - Custom theming (dark/light, 7 color options)
+  - Visitor tracking via `localStorage` (visitorId + conversationId persistence)
+  - SSE streaming client (ReadableStream reader)
+  - Sends messages to `/api/widget/{id}/chat` with `messages`, `visitorId`, `conversationId`
+- **Authentication: NONE** — The widget is public-facing. No auth token required. Only checks that the agent is `status === 'active'`.
+- **Classification: CUSTOM** — Must remain a custom route. Directus cannot generate dynamic HTML pages. However, the agent config data it reads could come from Directus.
+
+### `src/app/api/widget/[id]/chat/route.ts` (POST) — AI Chat Execution
+- **Authentication: NONE** — Public endpoint, no session validation.
+- **Rate limiting**: In-memory rate limiter (20 msg/min per employee ID). `Map` with periodic cleanup.
+- **AI Provider Integration**:
+  - Uses `resolveModel()` from the AI Gateway (`useCase: 'employees'`) to find the right model + credentials.
+  - Calls provider directly via `fetch` to OpenAI-compatible `/chat/completions` endpoint.
+  - **Does NOT use z-ai-web-dev-sdk** for actual AI calls (the SDK is imported but unused — `_zai` is instantiated but never called). Dead code.
+  - **Does NOT stream from the provider** — calls with `stream: false`, gets full response, then wraps in a fake SSE stream.
+- **Message persistence**:
+  - Creates `WidgetConversation` if no `conversationId` provided.
+  - Saves user message to `WidgetMessage`.
+  - Saves assistant message to `WidgetMessage`.
+  - Updates `Agent.totalConversations` and `totalMessages` (fire-and-forget).
+- **System prompt construction**: Builds from `agent.instructions + personality + businessContext (JSON parse) + conversationRules (JSON parse)`.
+- **Classification: HYBRID** — Data layer (conversations, messages, agent config) → DIRECTUS. AI call logic, rate limiting, SSE wrapping → CUSTOM. The `resolveModel` dependency makes this tightly coupled to the AI infrastructure system.
+
+### Dead Code Warning
+- `z-ai-web-dev-sdk` is imported and instantiated in `widget/[id]/chat/route.ts` but `_zai` is **never called**. The actual AI call uses raw `fetch` to the provider URL. This is dead code.
+
+---
+
+## 3. Workflows — CRUD Only (NO Execution Engine)
+
+### `src/app/api/workflows/route.ts` (GET + POST)
+- **GET**: Lists workflows for user. No filtering by workspace (only `userId`). **Bug: no workspaceId scoping**.
+- **POST**: Creates workflow with `name, description, status, nodes` (JSON string). No node validation.
+- **No `[id]` route exists** — there is no PUT/DELETE for individual workflows. Workflows can only be listed and created, never updated or deleted via API.
+- **Classification: DIRECTUS** — Pure CRUD storage.
+
+### Workflow Execution Engine — **DOES NOT EXIST**
+- Searched for: `executeWorkflow`, `runWorkflow`, `workflowEngine`, `workflowRunner`, `nodeExecutor` — **ZERO matches** in the entire codebase.
+- The `nodes` field stores JSON but there is no runtime that processes it.
+- The UI (`workflows-view.tsx`) has a visual node editor with templates (content-pipeline, code-review, data-analysis, customer-support, email-campaign), but this is purely a design/storage surface — no execution.
+- **Classification: REMOVE or DIRECTUS** — Currently just storage. If workflow execution is ever built, it will need a custom backend. For now, Directus can fully replace this.
+
+### Prisma Model: `Workflow` (8 fields)
+- id, name, description, status (draft/active/paused/archived), nodes (JSON), userId, workspaceId
+
+---
+
+## 4. Customer Support System — **DOES NOT EXIST as a Backend**
+
+### `src/components/support/support-view.tsx`
+- Static FAQ page using `FAQ_ITEMS` from constants.
+- Contact form posts to `/api/support/contact`.
+- **`/api/support/contact` endpoint DOES NOT EXIST** — the API route directory `/src/app/api/support/` does not exist. The contact form will always get a 404.
+- No ticket system, no helpDesk, no support queue, no support agents.
+- **Classification: REMOVE** — The UI is dead (contact form broken). FAQ is static content that could be Directus-managed.
+
+---
+
+## 5. Real-Time Communication — **NONE**
+
+- Searched for: `socket`, `websocket`, `Socket.IO`, `io.connect`, `ws.` across all `src/`.
+- **ZERO matches** for actual WebSocket/Socket.IO usage.
+- The only matches were "support" appearing in billing/ai-infra context (e.g., "support plan features", "provider support").
+- All "streaming" is done via **Server-Sent Events (SSE)** — `text/event-stream` responses with `ReadableStream`.
+- **Classification: N/A** — No real-time communication layer exists.
+
+---
+
+## 6. Assistant vs Regular Chat — **Two Separate Systems**
+
+### Assistant (Chat Sessions) — `/api/assistant/`
+- **`GET /api/assistant`**: Lists `Chat` records for user (supports `projectId` filter, workspace-scoped). Uses `validateRequest` + RBAC `chat:read`.
+- **`POST /api/assistant`**: Creates a `Chat` record with `model`, `projectId`, `title`. IDOR fix on `projectId`.
+- **`GET /api/assistant/[id]`**: Gets single chat with all messages.
+- **`PUT /api/assistant/[id]`**: Updates chat fields (title, isPinned, folderId, model). Field allowlist.
+- **`DELETE /api/assistant/[id]`**: Deletes chat (cascade deletes messages).
+- **Classification: DIRECTUS** — Pure CRUD on Chat + Message models.
+
+### Assistant Messages — `/api/assistant/[id]/messages/route.ts`
+- **POST**: Sends a message to a chat session.
+  - Validates chat ownership.
+  - Saves user message to `Message` table.
+  - Auto-titles chat from first user message.
+  - **Resolves model via AI Gateway** (`useCase: 'chat'`).
+  - Calls provider directly (OpenAI, Anthropic, Gemini — 3 different API formats).
+  - **Does NOT stream** — always `stream: false`.
+  - Deducts 1 credit atomically (`updateMany where credits > 0`).
+  - Saves assistant message to `Message` table.
+  - Wraps response in fake SSE stream (single event).
+  - Logs audit event with provider/model details.
+- **Classification: HYBRID** — Message CRUD → DIRECTUS. AI call + credit deduction → CUSTOM.
+
+### Regular AI Chat — `/api/ai/chat/route.ts`
+- **POST**: Stateless AI chat endpoint. Does NOT create Chat/Message records.
+  - Authenticates via session + RBAC `message:create`.
+  - Rate limits per user.
+  - Deducts 1 credit atomically.
+  - **Resolves model via AI Gateway** (`useCase: 'chat'`).
+  - **Supports TRUE streaming** (`?stream=true` parameter) — reads provider SSE response and re-streams tokens.
+  - Falls back to non-streaming if `stream=false`.
+  - Creates `Activity` record for logging (no Message persistence).
+  - Full SSE error handling via `createErrorSSEStream`.
+  - Supports all 3 provider formats (OpenAI, Anthropic, Gemini).
+- **Classification: CUSTOM** — No data persistence to replace. Entirely an AI proxy.
+
+---
+
+## 7. Agent Execution System — **DOES NOT EXIST**
+
+- Searched for: `agentExecute`, `agentRun`, `toolUse`, `functionCall`.
+- `functionCalling` only appears as a **model capability flag** (boolean on AI models) and a **capability routing field** — it is NOT used for actual tool/function execution.
+- There is no agentic loop, no tool calling, no function dispatch, no multi-step reasoning.
+- **Classification: N/A** — No agent execution system exists.
+
+---
+
+## 8. Full Conversation/Chat Message Flow
+
+### Two completely separate message systems:
+
+#### System A: Internal Chat (Assistant/Chat Sessions)
+```
+Client (nova-chat.tsx / assistant-view.tsx)
+  → POST /api/ai/chat?stream=true (stateless, no persistence)
+  OR
+  → POST /api/assistant/[id]/messages (persisted to Chat + Message tables)
+```
+- **nova-chat.tsx**: Sends to `/api/ai/chat?stream=true`, reads true SSE stream token-by-token. Creates typing effect.
+- **assistant-view.tsx**: Has an embedded widget preview that sends to `/api/ai/chat`. Also has a conversation list that loads from `/api/assistant`.
+- **Messages stored in**: `Message` table (chatId, role, content, tokens, model, createdAt)
+- **AI providers called via**: `resolveModel()` → direct `fetch` to provider endpoint
+
+#### System B: Widget Chat (External Visitors)
+```
+Widget HTML (self-contained page at /widget/[id])
+  → POST /api/widget/[id]/chat (no auth, visitor-tracked)
+  → Messages stored in WidgetMessage table
+  → Conversations tracked in WidgetConversation table
+```
+- Visitor ID persisted in localStorage (`bh_vid_{agentId}`)
+- Conversation ID persisted in localStorage (`bh_cid_{agentId}`)
+- Messages sent with full conversation history each time (not just last message)
+- AI provider called via `resolveModel()` → direct `fetch`
+- **Does NOT true-stream** — wraps full response in single SSE event
+
+### Credit Flow
+1. Atomic credit check + deduction: `db.user.updateMany({ where: { id, credits: { gt: 0 } }, data: { credits: { decrement: 1 } } })`
+2. If `updatedUser.count === 0` → 402 error
+3. Credit deducted BEFORE AI call (pre-deduction pattern)
+
+### AI Model Resolution Flow
+Both chat systems use the same `resolveModel()` from `src/lib/ai-infra/resolve-model.ts`:
+1. Try requested model → 2. Default model for useCase → 3. Routing rule with fallback → 4. Capability fallback → 5. Any streaming-capable model → 6. Error
+- Decrypts provider API key at runtime.
+- Logs usage to `AiUsageLog` (fire-and-forget).
+
+---
+
+## 9. Summary: Directus Migration Feasibility Matrix
+
+| System | Files | External Calls | Streaming | Complex Logic | Classification |
+|--------|-------|---------------|-----------|---------------|---------------|
+| **Chatbots CRUD** (5 routes) | ~350 LOC | No | No | Low (JSON serialization) | **DIRECTUS** |
+| **Widget HTML** (1 route) | ~100 LOC | No | N/A | Medium (HTML gen) | **CUSTOM** |
+| **Widget Chat** (1 route) | ~270 LOC | Yes (AI provider) | Fake SSE | High (rate limit, AI call, prompt building) | **HYBRID** |
+| **Workflows CRUD** (1 route) | ~55 LOC | No | No | None | **DIRECTUS** |
+| **Workflow Execution** | — | — | — | — | **DOES NOT EXIST** |
+| **Support** (UI only) | ~350 LOC | No | No | None | **REMOVE** (broken) |
+| **Real-Time / WebSockets** | — | — | — | — | **DOES NOT EXIST** (SSE only) |
+| **Assistant CRUD** (5 routes) | ~250 LOC | No | No | Low | **DIRECTUS** |
+| **Assistant Messages** (1 route) | ~120 LOC | Yes (AI provider) | Fake SSE | High (credit deduction, multi-provider) | **HYBRID** |
+| **AI Chat** (1 route) | ~280 LOC | Yes (AI provider) | True SSE | High (SSE parsing, credit, rate limit) | **CUSTOM** |
+| **Agent Execution** | — | — | — | — | **DOES NOT EXIST** |
+| **Support API** | — | — | — | — | **DOES NOT EXIST** (dead endpoint) |
+
+### Prisma Models Involved
+| Model | Migration Path |
+|-------|--------------|
+| `Agent` (22 fields) | → Directus collection |
+| `Chat` (9 fields) | → Directus collection |
+| `Message` (7 fields) | → Directus collection |
+| `WidgetConversation` (9 fields) | → Directus collection |
+| `WidgetMessage` (5 fields) | → Directus collection |
+| `Workflow` (8 fields) | → Directus collection |
+
+### Key Findings
+1. **~60% of chatbot/widget code is pure CRUD** that Directus can replace.
+2. **Two separate AI call paths exist** — `/api/ai/chat` (true streaming, stateless) and `/api/assistant/[id]/messages` (non-streaming, persisted). Both call providers directly via `resolveModel()`.
+3. **The widget system is the most complex** — public-facing, no auth, rate-limited, builds system prompts from agent config, persists conversations, and wraps non-streamed responses in fake SSE.
+4. **`z-ai-web-dev-sdk` is dead code** in the widget chat route — imported but never used for actual AI calls.
+5. **Workflows have NO execution engine** — purely a visual editor + JSON storage. If execution is planned, it needs a full custom backend.
+6. **No WebSocket/Socket.IO** — all streaming is SSE.
+7. **No agent execution system** — `functionCalling` is only a model capability flag, not used for tool execution.
+8. **Support contact form is broken** — references a non-existent API endpoint.
+9. **Credit deduction uses atomic `updateMany`** pattern that requires transaction support — needs careful handling in Directus.
+10. **Widget HTML generator must stay custom** — Directus cannot serve dynamic self-contained HTML pages, though it could supply the agent config data.
+
+---
+
+## 10. Background Jobs / Audit / Notifications Audit (Task b5)
+
+### 1. Notification System (`/api/notifications/route.ts`)
+
+**Architecture:** Polling-only. The "notifications" endpoint is a thin CRUD layer over the `Activity` Prisma model. There is NO push system — no WebSocket, no SSE, no server-sent events for notifications.
+
+- **GET**: Returns latest 20 `Activity` rows for the authenticated user, ordered by `createdAt desc`. Requires `workspace:read` permission.
+- **PUT**: Marks a single notification as read (if `id` provided) or all as read (no `id`). Updates the `read` boolean on `Activity`.
+- **DELETE**: Clears ALL notifications for the user (`deleteMany`). 
+
+**Frontend polling**: The `NotificationCenter` component (`src/components/layout/notification-center.tsx`) polls `GET /api/notifications` every **60 seconds** via `setInterval`. It also re-fetches when the popover opens. This is the ONLY mechanism for "real-time" notification delivery — it is not real-time.
+
+**Classification: DIRECTUS** — Pure CRUD on a single table. Directus can handle this entirely with its items API + filtering. The 60-second polling is a client-side concern.
+
+### 2. `logAuditEvent` Function (`src/lib/permissions.ts` lines 273-300)
+
+**How it works:**
+- Fire-and-forget pattern: calls `import('./db').then(...)` to lazily load `db`, then `db.auditLog.create(...)`.
+- The `.catch(() => {})` swallows ALL errors — failed audit logs are silently dropped.
+- Truncates `details` to 2000 chars, `ip` to 45 chars, `userAgent` to 500 chars.
+- Writes to the `AuditLog` Prisma model (fields: userId, workspaceId, action, resource, resourceId, details, ip, userAgent, status).
+- `status` is a required enum: `'success' | 'denied' | 'error'`.
+
+**Where it's called:** **36 total calls** across **19 route files**:
+- Admin routes: plans (5), feature-flags (5), payment-providers (5)
+- AI Infrastructure: providers (9), models (4), routing (3), defaults (2)
+- Chatbots: chatbots route (2), chatbots/[id] (3)
+- Billing: checkout (2), credits (2), manage (2)
+- Projects: businesses/[id] (4)
+- AI Chat: assistant/[id]/messages (2), webhooks/stripe (1)
+
+**Consistency analysis:** The pattern is highly consistent. Almost every caller passes the same shape: `{ userId, workspaceId, action, resource, resourceId, details, ip, userAgent, status }`. The only inconsistency is that some callers include `ip`/`userAgent` (e.g., ai-infra/providers, businesses) while others don't (e.g., chatbots, billing). The core `userId + workspaceId + action + resource + status` is always present.
+
+**Classification: CUSTOM** — The fire-and-forget pattern with lazy DB import is a specific implementation choice. Directus has its own audit log system, but this custom one has a different schema (action/resource/status pattern vs Directus's activity log). **Recommendation: Replace with Directus Activity/Logs**, but the 19 route files would need refactoring.
+
+### 3. Audit Log Retrieval (`/api/admin/audit-logs/route.ts`)
+
+**GET**: Admin-only (owner/admin role check). Paginated query with optional filters: `action`, `userId`, `status`. Returns `{ logs, pagination }`.
+
+**DELETE**: Purge old audit logs. Takes `keepDays` param (default 90, max 365). Deletes all `AuditLog` entries older than the cutoff. This is a manual purge, not a scheduled job.
+
+**Classification: DIRECTUS** — Simple filtered/paginated read + bulk delete. Directus items API with filters handles this natively.
+
+### 4. Background Job Systems
+
+**Search results for setInterval, setTimeout, cron, schedule, bull, queue, worker, background, job:**
+
+**Server-side `setInterval` calls (3 total, all cache cleanup):**
+1. `src/lib/permissions.ts` (line 258): Cleans expired permission cache entries every 5 minutes.
+2. `src/lib/auth.ts` (line 335): Cleans expired rate-limit entries every 5 minutes.
+3. `src/lib/plan-service.ts` (line 121): Cleans expired plan cache entries every 5 minutes.
+
+All three use the `.unref()` pattern to prevent keeping the Node process alive. These are NOT background jobs — they are in-memory cache garbage collection that runs within the request-serving process.
+
+**`setTimeout` usage:**
+- `src/lib/payment-provider-service.ts` (line 846): Used in retry backoff logic (`await new Promise(r => setTimeout(r, delay))`). This is inline retry delay, not a background job.
+
+**No job queue system found.** No Bull, BullMQ, Agenda, node-cron, or any other job scheduling library. No `package.json` dependencies for job queues.
+
+**Missing scheduled job (TODO):** In `billing/webhook/route.ts` line 174: `// A scheduled job would handle the actual downgrade` — when a subscription is cancelled, the workspace plan stays active until `currentPeriodEnd`, but there's NO mechanism to actually downgrade it. The `handleSubscriptionExpired` handler exists for when the provider sends an expiration webhook, but if that webhook is missed, the workspace stays on the paid plan forever.
+
+**Classification: NO BACKGROUND JOB SYSTEM EXISTS**. The cache cleanup timers are a server-side concern that Directus doesn't need to replicate. The missing subscription expiry downgrade is a **bug/gap** that would need a solution (Directus Flow, external cron, etc.).
+
+### 5. Email Sending System (`src/lib/email.ts`)
+
+**Architecture:** Uses `nodemailer` with SMTP configuration stored in platform settings (via `getPlatformSetting`).
+
+**Core function `sendEmail()`:**
+- Reads SMTP config from DB: `email_smtp_host`, `email_smtp_port`, `email_smtp_user`, `email_smtp_pass`, `email_from_address`, `email_from_name`.
+- If SMTP host is not configured, falls back to **console.log** with `[EMAIL - DEV MODE]` prefix.
+- Creates a fresh `nodemailer.createTransport()` on EVERY call (no connection pooling).
+- Has HTML template system: `baseTemplate()` wraps content in a styled table layout with header/body/footer.
+- `stripHtml()` for plain-text fallback.
+- `ctaButton()` for call-to-action buttons.
+
+**Email types (4 helper functions):**
+1. `sendWelcomeEmail(to, name)` — sent on registration (fire-and-forget)
+2. `sendPasswordResetEmail(to, resetUrl)` — sent on forgot-password (fire-and-forget)
+3. `sendInvitationEmail(to, inviterName, workspaceName, inviteUrl)` — sent on workspace invite (fire-and-forget)
+4. `sendBillingReceiptEmail(to, planName, amount)` — defined but I could not find it actually called anywhere.
+
+**All email sends are fire-and-forget** (`.catch(() => {})`) — they never block the response or report failure.
+
+**Classification: CUSTOM** — Directus doesn't have a built-in nodemailer integration. This must remain as custom code (Directus Flow + SMTP, or a custom extension). The `sendBillingReceiptEmail` appears to be **dead code**.
+
+### 6. Invitation Email Flow
+
+**Full flow:**
+1. `POST /api/workspaces/invites` — requires manager+ role.
+2. Validates email, determines allowed roles (owner/admin can invite manager; manager can only invite member/guest).
+3. Checks for existing membership → 409 if already member.
+4. Checks for existing pending invite → if found, UPDATES it instead of creating duplicate.
+5. Creates `WorkspaceInvite` record with: `email`, `role`, `workspaceId`, `invitedBy`, `token` (prefixed `inv_`), `expiresAt` (7 days).
+6. Sends `sendInvitationEmail()` — fire-and-forget.
+7. `GET /api/workspaces/invites` — lists pending invites for the workspace.
+8. `DELETE /api/workspaces/invites` — revokes invite (admin+ only).
+9. `POST /api/workspaces/invites/accept` — accepts invite, creates `WorkspaceMember`.
+
+**Classification:** The invite CRUD is **DIRECTUS**. The email sending is **CUSTOM**.
+
+### 7. `logAuditEvent` Consistency
+
+**36 calls across 19 files.** The pattern is highly consistent:
+- All calls are `await logAuditEvent({...})` — they `await` the fire-and-forget promise (pointless but harmless).
+- All include: `userId`, `workspaceId`, `action`, `resource`, `resourceId`, `details`, `status`.
+- ~60% include `ip` and `userAgent` from request headers; ~40% omit them.
+- The `action` naming follows a consistent `resource:verb` pattern (e.g., `agent:create`, `ai_provider:update`, `plan:delete`).
+- **Only used for admin/infra/billing/mutating operations** — NOT used for everyday user actions like sending messages or creating documents.
+
+**Notable absence:** `logAuditEvent` is NOT called from: auth routes, notification routes, workspace settings, document/page CRUD, image generation, knowledge upload, or dashboard. The `Activity` model covers user-facing events; `AuditLog` covers admin/security events. They serve different purposes.
+
+### 8. Forgot-Password Email Flow
+
+**`POST /api/auth/forgot-password/route.ts`:**
+1. Rate-limited by IP (10 req/min via `checkRateLimit`).
+2. Body size guard (5KB max).
+3. Email validation with regex.
+4. **Security: Returns generic success for all cases** — doesn't reveal if email exists.
+5. If user found: deletes existing `PasswordReset` tokens, creates new one with `bh_reset_` prefix, 1-hour expiry.
+6. Sends `sendPasswordResetEmail(user.email, resetUrl)` — fire-and-forget.
+7. Reset URL format: `{origin}/reset-password?token={token}`.
+
+**Classification: HYBRID** — The token CRUD could be Directus, but the email send must stay custom.
+
+### 9. Real-Time Notification System
+
+**No real-time notification push exists.**
+- No WebSocket server.
+- No Socket.IO.
+- No Server-Sent Events for notifications (SSE is only used for AI chat streaming in 3 routes: `/api/ai/chat`, `/api/assistant/[id]/messages`, `/api/widget/[id]/chat`).
+- The `NotificationCenter` component polls every 60 seconds via `setInterval`.
+- There is NO mechanism to push notifications to other users (e.g., "user X invited you").
+
+**Classification: REMOVE (as a system)** — There IS no real-time system to remove. The polling approach is adequate for the current feature set.
+
+### 10. Activity Log System
+
+**The `Activity` model IS actively populated.** It has 9 files that create activity records:
+
+| File | Type | Description |
+|------|------|-------------|
+| `src/lib/auth.ts` | `account_created` | On registration |
+| `src/app/api/ai/chat/route.ts` | `chat_message` | On AI chat (includes model/provider info) |
+| `src/app/api/knowledge/route.ts` | `knowledge_uploaded` | On knowledge base upload |
+| `src/app/api/pages/route.ts` | `document_created` | On page/document creation |
+| `src/app/api/media/route.ts` | `image_generated` | On image generation |
+| `src/app/api/businesses/route.ts` | (various) | On project/business creation |
+| `src/app/api/billing/checkout/success/route.ts` | `credits_purchased`, `plan_upgraded` | On billing events |
+| `src/app/api/billing/webhook/route.ts` | `credits_purchased` | On webhook credit events |
+| `src/app/api/seed/route.ts` | (seed data) | Test seeding |
+
+**Activity is also READ from:**
+- `/api/notifications` (GET) — as the notification feed
+- `/api/dashboard` — for recent activity and weekly credit usage
+- `/api/user/export` — for data export
+- `src/app/api/user/delete/route.ts` — deletes all activity on account deletion
+
+**Key observations:**
+- `Activity` and `AuditLog` serve **completely different purposes**: Activity is user-facing notifications ("you did X"); AuditLog is admin-facing security audit trail ("who did what to which resource").
+- Activity writes are **synchronous** (awaited), unlike AuditLog which is fire-and-forget.
+- No activity is created for: team member changes, workspace settings updates, workflow operations, API key changes, or most CRUD operations. The coverage is spotty.
+
+**Classification: DIRECTUS** — Simple single-table CRUD. Directus can handle it. But the 9 create-points would need migration to Directus API calls.
+
+---
+
+### Summary: Directus Migration Feasibility Matrix
+
+| System | Files | Complexity | External Deps | Classification |
+|--------|-------|-----------|--------------|---------------|
+| **Notifications API** (1 route, 83 LOC) | `/api/notifications` | Very Low | None | **DIRECTUS** |
+| **Notification Center UI** (488 LOC) | `notification-center.tsx` | Low (polling) | None | **DIRECTUS** (change API endpoint) |
+| **logAuditEvent** (1 fn, 19 callers) | `permissions.ts` + 19 routes | Medium | None | **CUSTOM** (or replace with Directus Activity) |
+| **Audit Log Retrieval** (1 route, 74 LOC) | `/admin/audit-logs` | Low | None | **DIRECTUS** |
+| **Audit Log Purge** (DELETE handler) | Same route | Low | None | **DIRECTUS** (or Directus Flow) |
+| **Email System** (1 lib, 223 LOC) | `email.ts` | Medium | `nodemailer` | **CUSTOM** |
+| **Forgot Password** (1 route, 82 LOC) | `/auth/forgot-password` | Medium | nodemailer, crypto | **HYBRID** |
+| **Workspace Invites** (2 routes, ~250 LOC) | `/workspaces/invites*` | Medium | nodemailer, crypto | **HYBRID** |
+| **Activity Log (writes)** | 9 files | Low | None | **DIRECTUS** |
+| **Activity Log (reads)** | 4 files | Low | None | **DIRECTUS** |
+| **Background Jobs / Cron** | — | N/A | N/A | **DOES NOT EXIST** |
+| **Real-Time Notifications** | — | N/A | N/A | **DOES NOT EXIST** |
+| **Cache Cleanup Timers** | 3 files (lib/) | N/A | None | **REMOVE** (in-memory, not needed with Directus) |
+| **Subscription Expiry Downgrade** | Comment only | — | — | **MISSING** (TODO/gap) |
+
+### Prisma Models Involved
+| Model | Migration Path |
+|-------|--------------|
+| `Activity` (7 fields) | → Directus collection (simple) |
+| `AuditLog` (9 fields) | → Directus collection OR use Directus built-in activity log |
+| `WorkspaceInvite` (invitedBy, token, expiresAt) | → Directus collection |
+| `PasswordReset` (token, expiresAt) | → Directus collection |
+
+### Key Findings
+1. **No background job system exists.** Three `setInterval` timers exist purely for in-memory cache cleanup, not for scheduling work. No Bull/BullMQ/Agenda/node-cron.
+2. **No real-time notification push.** The notification system is poll-only (60-second client-side `setInterval`). No WebSocket, no SSE for notifications.
+3. **`Activity` ≠ `AuditLog`** — They serve different purposes. Activity is user-facing ("what you did"), AuditLog is admin/security-facing ("who changed what"). Both are actively written to.
+4. **`logAuditEvent` is fire-and-forget** with lazy DB import and error swallowing. 36 calls across 19 files with a consistent pattern. Some include ip/userAgent, some don't.
+5. **Email system is custom** (nodemailer + SMTP from platform settings). 4 email types defined, but `sendBillingReceiptEmail` appears unused. All emails are fire-and-forget.
+6. **Missing scheduled job for subscription expiry** — comment at billing/webhook line 174 explicitly acknowledges this gap. If a payment provider webhook is missed, the workspace stays on the paid plan indefinitely.
+7. **Audit log purge is manual** (admin clicks delete), not automated. Could be replaced by Directus Flow or external cron.
+8. **Activity write coverage is spotty** — only 9 event types are logged, covering: registration, AI chat, knowledge upload, document creation, image generation, business creation, and billing events. Many CRUD operations have no activity logging.
+9. **The email dev-mode fallback** (console.log when SMTP not configured) means emails silently fail in production if SMTP settings are missing. No error reporting or retry.
+10. **Cache cleanup timers** in permissions.ts, auth.ts, and plan-service.ts would become unnecessary with Directus, as Directus handles its own caching.
+---
+Task ID: 2.1-B-feasibility
+Agent: Main Orchestrator
+Task: Phase 2.1-B — Directus Feasibility Audit. Classify every component as DIRECTUS / CUSTOM / HYBRID / REMOVE.
+
+Work Log:
+- Launched 5 parallel exploration agents: AI infra (b1), payments/billing (b2), file storage/RAG (b3), chatbot/widget/workflows (b4), background jobs/audit/notifications (b5)
+- b1: Audited 17 AI infra files (4,869 lines) — 60% CRUD replaceable, 40% custom (streaming, discovery, resolution engine)
+- b2: Audited 21 billing files (~4,500 lines) — PayPal-only real implementation, 3 webhook stubs, plan-enforcement.ts is dead code, no background jobs for subscriptions
+- b3: Audited directly — NO file storage system exists (images are base64 in DB, knowledge is text in DB), NO RAG/vector search exists, NO fs operations in server code
+- b4: Audited chatbot/widget/workflows — 60% CRUD, widget is most complex (public, no auth, rate-limited, fake SSE), NO workflow execution engine, NO agent tool calling, support contact form broken
+- b5: Audited notifications/audit/jobs — notifications are 60s polling (no WebSocket), audit log is consistent, emails are fire-and-forget, NO background job system exists (only cache GC intervals)
+- Manually verified: knowledge upload reads files client-side with file.text(), sends as JSON. Media route generates AI images via z-ai-web-dev-sdk, stores base64 in DB.
+- Classified 61 systems: 27 DIRECTUS, 18 CUSTOM, 15 HYBRID, 4 Logto, 4 REMOVE, 5 Does Not Exist
+- Produced LOGTO_DIRECTUS_FEASIBILITY_AUDIT.md with master table, deep analysis per category, cost-benefit assessment, migration priority
+
+Stage Summary:
+- Output: LOGTO_DIRECTUS_FEASIBILITY_AUDIT.md at /home/z/my-project/LOGTO_DIRECTUS_FEASIBILITY_AUDIT.md
+- Key finding: Migration is NET ADDITION of complexity (+7,361 LOC modification), not reduction
+- Key finding: 5 commonly expected systems DO NOT EXIST (RAG, workflow engine, agent execution, background jobs, file storage)
+- Key finding: Core differentiators (AI infra, payments, streaming) are ALL CUSTOM — Directus provides zero value for them
+- Recommendation: Migration IS worthwhile for production readiness, security (Logto SSO/MFA), and operational efficiency (Directus Studio admin UI), but NOT as a code reduction exercise
+- User's expected architecture table was validated correct with 2 minor adjustments
