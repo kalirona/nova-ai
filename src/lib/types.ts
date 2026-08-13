@@ -50,6 +50,7 @@ export interface Business {
   icon: string | null;
   color: string | null;
   isFavorite: boolean;
+  status: string;
   createdAt: string;
   updatedAt: string;
   workspaceId: string;

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useUrlParam } from '@/lib/url-store';
 import dynamic from 'next/dynamic';
 import { useAppStore } from '@/lib/store';
 import { getPermissionSet, type WorkspaceRole } from '@/lib/permissions-client';
@@ -52,6 +53,9 @@ const ActivityView = dynamic(() => import('@/components/activity/activity-view')
 const AiInfraView = dynamic(() => import('@/components/ai-infra/ai-infra-view').then(m => ({ default: m.AiInfraView })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 const LandingPage = dynamic(() => import('@/components/landing/landing-page').then(m => ({ default: m.LandingPage })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
 
+// Project workspace
+const ProjectDetailLayout = dynamic(() => import('@/components/projects/project-detail-layout').then(m => ({ default: m.ProjectDetailLayout })).catch(() => ({ default: SectionErrorFallback })), { ssr: false });
+
 // ---------------------------------------------------------------------------
 // Layout components - graceful fallback on failure
 // ---------------------------------------------------------------------------
@@ -84,7 +88,6 @@ const ShortcutsDialog = dynamic(
 );
 
 
-
 // ---------------------------------------------------------------------------
 // Main Page
 // ---------------------------------------------------------------------------
@@ -110,6 +113,7 @@ export default function Home() {
   } = useAppStore();
 
   const isMobile = useIsMobile();
+  const activeProjectId = useUrlParam('project');
 
   // ---- Auth: validate session on mount ----
   useEffect(() => {
@@ -124,7 +128,6 @@ export default function Home() {
           const role = (data.memberRole || 'member') as WorkspaceRole;
           setMemberRole(role);
           setPermissions(getPermissionSet(role));
-          // Maintenance mode: block non-admins
           if (data.maintenanceMode && data.user.role !== 'owner' && data.user.role !== 'admin') {
             setMaintenanceMode(data.maintenanceMessage || 'We\'ll be back soon!');
           }
@@ -132,7 +135,7 @@ export default function Home() {
         } else { setView('auth'); }
       })
       .catch(() => setView('auth'));
-  }, [setUser, setWorkspace, setView, setMemberRole, setPermissions]);
+  }, [setUser, setWorkspace, setView, setMemberRole, setPermissions, setMaintenanceMode]);
 
   // ---- Load businesses & threads when entering app ----
   useEffect(() => {
@@ -168,6 +171,9 @@ export default function Home() {
     return <AuthForm />;
   }
 
+  // ---- Project Workspace: when ?project= is in the URL, show ProjectDetailLayout ----
+  const isInProjectWorkspace = !!activeProjectId && view === 'app';
+
   // ---- Section renderer ----
   const renderSection = () => {
     switch (currentSection) {
@@ -182,7 +188,6 @@ export default function Home() {
       case 'billing': return <BillingView />;
       case 'settings': return <SettingsView />;
       case 'support': return <SupportView />;
-      // Hidden modules
       case 'research': return <ResearchView />;
       case 'videos': return <VideoView />;
       case 'workflows': return <WorkflowsView />;
@@ -202,7 +207,7 @@ export default function Home() {
 
   return (
     <div className="h-screen flex overflow-hidden">
-      {/* Desktop sidebar - always visible, collapsible */}
+      {/* Desktop sidebar */}
       {!isMobile && sidebarContent}
 
       {/* Mobile sidebar - Sheet overlay */}
@@ -217,7 +222,7 @@ export default function Home() {
 
       {/* Main content area */}
       <main className="flex-1 flex flex-col min-w-0">
-        {/* Header with mobile hamburger */}
+        {/* Header */}
         <div className="relative">
           {isMobile && (
             <Button
@@ -233,21 +238,21 @@ export default function Home() {
           <AppHeader />
         </div>
 
-        {/* Onboarding tour (only shows if not completed) */}
-        {!onboardingDone && <OnboardingTour />}
+        {/* Onboarding tour (only shows if not completed and not in project workspace) */}
+        {!onboardingDone && !isInProjectWorkspace && <OnboardingTour />}
 
-        {/* Section content with transitions */}
+        {/* Content: Project Workspace or normal section */}
         <div id="main-content" role="region" aria-label="Main content" className="flex-1 min-h-0 flex flex-col">
         <AnimatePresence mode="wait">
           <motion.div
-            key={currentSection}
+            key={isInProjectWorkspace ? `project-${activeProjectId}` : currentSection}
             initial={{ opacity: 0, y: 8, scale: 0.995 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.995 }}
             transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
             className="flex-1 min-h-0 flex flex-col overflow-hidden"
           >
-            {renderSection()}
+            {isInProjectWorkspace ? <ProjectDetailLayout /> : renderSection()}
           </motion.div>
         </AnimatePresence>
         </div>
@@ -256,7 +261,7 @@ export default function Home() {
         <AppFooter />
       </main>
 
-      {/* Command palette - handles its own Cmd+K listener */}
+      {/* Command palette */}
       <CommandPalette />
 
       {/* Global keyboard shortcuts dialog */}

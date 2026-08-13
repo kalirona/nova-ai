@@ -7,7 +7,6 @@ interface AppState {
   view: 'auth' | 'app';
   authView: 'login' | 'register' | 'forgot-password';
   currentSection: Section;
-  selectedBusinessId: string | null;
   selectedThreadId: string | null;
   selectedPageId: string | null;
   sidebarOpen: boolean;
@@ -30,7 +29,6 @@ interface AppState {
   setView: (view: 'auth' | 'app') => void;
   setAuthView: (view: 'login' | 'register' | 'forgot-password') => void;
   setCurrentSection: (section: Section) => void;
-  setSelectedBusinessId: (id: string | null) => void;
   setSelectedThreadId: (id: string | null) => void;
   setSelectedPageId: (id: string | null) => void;
   toggleSidebar: () => void;
@@ -57,7 +55,6 @@ const initialState = {
   view: 'auth' as const,
   authView: 'login' as const,
   currentSection: 'dashboard' as Section,
-  selectedBusinessId: null as string | null,
   selectedThreadId: null as string | null,
   selectedPageId: null as string | null,
   sidebarOpen: true,
@@ -85,7 +82,7 @@ export const useAppStore = create<AppState>()(
       setView: (view) => set({ view }),
       setAuthView: (authView) => set({ authView }),
       setCurrentSection: (currentSection) => set({ currentSection }),
-      setSelectedBusinessId: (selectedBusinessId) => set({ selectedBusinessId }),
+      // setSelectedBusinessId removed
       setSelectedThreadId: (selectedThreadId) => set({ selectedThreadId }),
       setSelectedPageId: (selectedPageId) => set({ selectedPageId }),
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),

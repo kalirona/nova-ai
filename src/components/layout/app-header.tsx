@@ -40,7 +40,7 @@ const SECTION_LABELS: Record<string, string> = {
   dashboard: 'Dashboard',
   conversations: 'Nova Chat',
   assistant: 'AI Employee',
-  businesses: 'Businesses',
+  businesses: 'Projects',
   documents: 'Documents',
   research: 'Research',
   knowledge: 'Knowledge Base',

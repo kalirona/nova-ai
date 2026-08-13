@@ -5500,3 +5500,43 @@ Stage Summary:
 - Encryption fails closed in production
 - Workspace switching is server-side verified and persisted
 - Remaining: data migration for existing rows with NULL workspaceId, plan enforcement still dead code, no automated tests
+
+---
+Task ID: 2.1-C
+Agent: Main Agent
+Task: Phase 2.1-C — Project Context Foundation & Project Workspace
+
+Work Log:
+- Read worklog.md (5503+ lines) to understand full project history
+- Read and analyzed: prisma schema (Project model, all resource models with projectId), store.ts (selectedBusinessId dead state), types.ts (Business type), page.tsx (SPA architecture), businesses-view.tsx (589 lines), command-palette.tsx, app-header.tsx, app-sidebar.tsx, constants.ts, all resource API routes (assistant, pages, knowledge, media, chatbots)
+- Verified all 5 resource APIs already support ?projectId= filtering with IDOR protection from Phase 2.1-B
+- Created src/lib/url-store.ts — shared reactive URL param store using useSyncExternalStore (avoids setState-in-effect lint errors)
+- Created src/hooks/use-project.ts — ProjectContext type definition and useProject() hook
+- Created src/components/projects/project-provider.tsx — fetches project data, exposes context (project, projectId, workspaceId, tab, loading, error, isArchived, refreshProject, updateProject, setTab, closeProject)
+- Created src/components/projects/project-detail-layout.tsx (1112 lines) — complete project workspace with 8 tabs, loading/error/archived states, breadcrumbs, edit dialog, archive/delete confirmation, overview with real summary API data
+- Created src/app/api/businesses/[id]/summary/route.ts — workspace-scoped project summary endpoint returning counts and recent activity
+- Modified src/app/page.tsx — detects ?project= URL param, renders ProjectDetailLayout instead of normal section, added ProjectDetailLayout dynamic import
+- Modified src/lib/store.ts — removed selectedBusinessId and setSelectedBusinessId (dead state)
+- Modified src/lib/types.ts — added status field to Business interface
+- Modified src/lib/constants.ts — renamed sidebar label from 'Businesses' to 'Projects', section group label from 'BUSINESS' to 'WORKSPACE'
+- Modified src/components/businesses/businesses-view.tsx — openProject() now uses pushUrlParams() to navigate to ?project=id&tab=overview
+- Modified src/components/layout/command-palette.tsx — project selection navigates via pushUrlParams(), renamed labels from 'Businesses' to 'Projects'
+- Modified src/components/layout/app-sidebar.tsx — section group label 'BUSINESS' → 'WORKSPACE'
+- Modified src/components/layout/app-header.tsx — breadcrumb label 'Businesses' → 'Projects'
+- Modified src/components/dashboard/dashboard-view.tsx — favorite project cards navigate via pushUrlParams()
+- Modified next.config.ts — added 127.0.0.1 to allowedDevOrigins
+- TypeScript: 0 errors (npx tsc --noEmit --skipLibCheck)
+- ESLint: 0 errors (bun run lint)
+- Dev server: compiles successfully, serves 200 responses
+
+Stage Summary:
+- Project workspace architecture established using URL search params (?project=id&tab=overview)
+- Shared url-store.ts provides reactive URL state via useSyncExternalStore (no setState-in-effect)
+- ProjectProvider is single source of truth for currently open project
+- 8 tab navigation: Overview, Chat, Documents, Knowledge, Research, Media, AI Employees, Activity
+- URL-based navigation survives refresh, direct access, back/forward
+- Dead selectedBusinessId state completely removed from codebase
+- All labels renamed: Businesses → Projects
+- Project Summary API returns real counts (workspace-scoped, no fabricated data)
+- All existing resource APIs already support ?projectId= filtering (from Phase 2.1-B)
+- Browser runtime testing BLOCKED by 4GB sandbox memory (OOM kills Turbopack during recompilation)

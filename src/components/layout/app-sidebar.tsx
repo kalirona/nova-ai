@@ -38,7 +38,7 @@ const MORE_TOOLS: Array<{ id: string; label: string; icon: string }> = [
 
 const SECTION_GROUPS: Array<{ label?: string; items: readonly string[] }> = [
   { items: ['dashboard', 'conversations', 'assistant'] },
-  { label: 'BUSINESS', items: ['businesses', 'pages', 'knowledge'] },
+  { label: 'WORKSPACE', items: ['businesses', 'pages', 'knowledge'] },
   { label: 'CONTENT', items: ['media', 'chatbots'] },
 ];
 

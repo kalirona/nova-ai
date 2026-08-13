@@ -31,6 +31,7 @@ import {
   CommandSeparator,
 } from '@/components/ui/command';
 import { useAppStore } from '@/lib/store';
+import { pushUrlParams } from '@/lib/url-store';
 import type { Section } from '@/lib/types';
 
 interface NavSection {
@@ -50,7 +51,7 @@ interface QuickAction {
 const NAV_SECTIONS: NavSection[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'assistant', label: 'AI Assistant', icon: Bot },
-  { id: 'businesses', label: 'Businesses', icon: Building2 },
+  { id: 'businesses', label: 'Projects', icon: Building2 },
   { id: 'pages', label: 'Websites', icon: Globe },
   { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
   { id: 'media', label: 'Media Library', icon: Image },
@@ -92,7 +93,6 @@ export function CommandPalette() {
     setCurrentSection,
     setSelectedThreadId,
     setSelectedPageId,
-    setSelectedBusinessId,
     currentSection,
     currentThreads,
     businesses,
@@ -142,7 +142,7 @@ export function CommandPalette() {
       },
       {
         id: 'new-project',
-        label: 'Go to Businesses',
+        label: 'Go to Projects',
         icon: Plus,
         action: () => {
           setCurrentSection('businesses');
@@ -220,11 +220,10 @@ export function CommandPalette() {
 
   const handleProjectSelect = useCallback(
     (businessId: string) => {
-      setSelectedBusinessId(businessId);
-      setCurrentSection('businesses');
+      pushUrlParams({ project: businessId, tab: 'overview' });
       setCommandPaletteOpen(false);
     },
-    [setSelectedBusinessId, setCurrentSection, setCommandPaletteOpen],
+    [setCommandPaletteOpen],
   );
 
   return (
@@ -329,7 +328,7 @@ export function CommandPalette() {
               animate="visible"
               exit="exit"
             >
-              <CommandGroup heading="Businesses" className={GROUP_HEADING_CLASS}>
+              <CommandGroup heading="Projects" className={GROUP_HEADING_CLASS}>
                 {recentProjects.map((project) => (
                   <motion.div
                     key={`project-${project.id}`}

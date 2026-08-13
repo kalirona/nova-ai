@@ -7,7 +7,7 @@ export const SIDEBAR_SECTIONS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'LayoutDashboard' },
   { id: 'conversations', label: 'Nova Chat', icon: 'Inbox' },
   { id: 'assistant', label: 'AI Employee', icon: 'Bot' },
-  { id: 'businesses', label: 'Businesses', icon: 'Building2' },
+  { id: 'businesses', label: 'Projects', icon: 'Building2' },
   { id: 'pages', label: 'Websites', icon: 'Globe' },
   { id: 'knowledge', label: 'Knowledge Base', icon: 'BookOpen' },
   { id: 'media', label: 'Media Library', icon: 'Image' },

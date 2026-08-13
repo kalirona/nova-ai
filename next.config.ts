@@ -36,6 +36,7 @@ const nextConfig: NextConfig = {
     '21.0.11.47',
     '21.0.7.220',
     '21.0.5.131',
+    '127.0.0.1',
   ],
   async headers() {
     // Strict security for everything except widget embed endpoint

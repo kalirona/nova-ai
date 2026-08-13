@@ -4,6 +4,7 @@ import { formatRelativeTime } from '@/lib/utils';
 import { useEffect, useState, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
 import { authHeaders } from '@/hooks/use-auth-headers';
+import { pushUrlParams } from '@/lib/url-store';
 import type { Project } from '@/lib/types';
 import { BUSINESS_COLORS } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ type SortOption = 'updated' | 'name' | 'created';
 type ViewMode = 'grid' | 'list';
 
 export function BusinessesView() {
-  const { businesses, setBusinesses, setCurrentSection, setSelectedBusinessId } = useAppStore();
+  const { businesses, setBusinesses, setCurrentSection } = useAppStore();
   const [open, setOpen] = useState(false);
   const [templateStep, setTemplateStep] = useState(true);
   const [name, setName] = useState('');
@@ -148,8 +149,7 @@ export function BusinessesView() {
   };
 
   const openProject = (p: Project) => {
-    setSelectedBusinessId(p.id);
-    setCurrentSection('conversations');
+    pushUrlParams({ project: p.id, tab: 'overview' });
   };
 
   const filteredAndSorted = useMemo(() => {

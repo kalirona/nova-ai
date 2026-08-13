@@ -4,6 +4,7 @@ import { formatRelativeTime, cn } from '@/lib/utils';
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { useAppStore } from '@/lib/store';
+import { pushUrlParams } from '@/lib/url-store';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -340,7 +341,7 @@ function ChecklistItem({ text, done, section, onNavigate }: { text: string; done
 
 /* ---------- Main Component ---------- */
 export function DashboardView() {
-  const { user, workspace, setCurrentSection, setSelectedThreadId, businesses, setSelectedBusinessId } = useAppStore();
+  const { user, workspace, setCurrentSection, setSelectedThreadId, businesses } = useAppStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [initialLoad, setInitialLoad] = useState(true);
@@ -756,8 +757,7 @@ export function DashboardView() {
                       whileHover={{ scale: 1.03, y: -2 }}
                       className="shrink-0 cursor-pointer"
                       onClick={() => {
-                        setSelectedBusinessId(project.id);
-                        setCurrentSection('assistant');
+                        pushUrlParams({ project: project.id, tab: 'overview' });
                       }}
                     >
                       <Card className="w-48 border-border/50 hover:border-border transition-colors">

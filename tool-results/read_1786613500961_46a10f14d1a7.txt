@@ -1,0 +1,791 @@
+     1→generator client {
+     2→  provider = "prisma-client-js"
+     3→}
+     4→
+     5→datasource db {
+     6→  provider = "sqlite"
+     7→  url      = env("DATABASE_URL")
+     8→}
+     9→
+    10→model User {
+    11→  id            String    @id @default(cuid())
+    12→  email         String    @unique
+    13→  name          String?
+    14→  passwordHash  String?
+    15→  image         String?
+    16→  role          String    @default("member") // owner, admin, manager, member, guest
+    17→  credits       Int       @default(100)
+    18→  createdAt     DateTime  @default(now())
+    19→  updatedAt     DateTime  @updatedAt
+    20→
+    21→  workspaces    WorkspaceMember[]
+    22→  sessions      Session[]
+    23→  chats         Chat[]
+    24→  documents     Document[]
+    25→  knowledge     KnowledgeBase[]
+    26→  images        GeneratedImage[]
+    27→  agents        Agent[]
+    28→  activities    Activity[]
+    29→  apiKeys       ApiKey[]
+    30→  workflows     Workflow[]
+    31→  auditLogs     AuditLog[]
+    32→  payments      Payment[]
+    33→  passwordResets PasswordReset[]
+    34→  sentInvites   WorkspaceInvite[] @relation("SentInvites")
+    35→}
+    36→
+    37→model Workspace {
+    38→  id          String    @id @default(cuid())
+    39→  name        String
+    40→  slug        String    @unique
+    41→  image       String?
+    42→  plan        String    @default("free") // free, pro, business, enterprise
+    43→  createdAt   DateTime  @default(now())
+    44→  updatedAt   DateTime  @updatedAt
+    45→
+    46→  members           WorkspaceMember[]
+    47→  projects          Project[]
+    48→  invitations       Invitation[]
+    49→  invites           WorkspaceInvite[]
+    50→  chats             Chat[]
+    51→  documents         Document[]
+    52→  knowledge         KnowledgeBase[]
+    53→  images            GeneratedImage[]
+    54→  agents            Agent[]
+    55→  workflows         Workflow[]
+    56→  apiKeys           ApiKey[]
+    57→  activities        Activity[]
+    58→  subscription      Subscription?
+    59→  payments          Payment[]
+    60→  aiProviders       AiProvider[]
+    61→}
+    62→
+    63→model WorkspaceMember {
+    64→  id          String    @id @default(cuid())
+    65→  role        String    @default("member")
+    66→  joinedAt    DateTime  @default(now())
+    67→
+    68→  userId      String
+    69→  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    70→  workspaceId String
+    71→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    72→
+    73→  @@unique([userId, workspaceId])
+    74→  @@index([userId])
+    75→  @@index([workspaceId])
+    76→  @@index([role])
+    77→}
+    78→
+    79→model Invitation {
+    80→  id          String   @id @default(cuid())
+    81→  email       String
+    82→  role        String   @default("member")
+    83→  token       String   @unique
+    84→  acceptedAt  DateTime?
+    85→  expiresAt   DateTime
+    86→  createdAt   DateTime @default(now())
+    87→
+    88→  workspaceId String
+    89→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    90→}
+    91→
+    92→model Project {
+    93→  id          String    @id @default(cuid())
+    94→  name        String
+    95→  description String?
+    96→  icon        String?
+    97→  color       String?
+    98→  isFavorite  Boolean   @default(false)
+    99→  status      String    @default("active") // active, archived
+   100→  deletedAt   DateTime?
+   101→  createdAt   DateTime  @default(now())
+   102→  updatedAt   DateTime  @updatedAt
+   103→
+   104→  workspaceId String
+   105→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   106→  chats       Chat[]
+   107→  documents   Document[]
+   108→  knowledge   KnowledgeBase[]
+   109→  images      GeneratedImage[]
+   110→  agents      Agent[]
+   111→
+   112→  @@index([workspaceId, status])
+   113→  @@index([workspaceId, updatedAt])
+   114→}
+   115→
+   116→model Chat {
+   117→  id          String    @id @default(cuid())
+   118→  title       String    @default("New Chat")
+   119→  model       String    @default("openai/gpt-4o-mini")
+   120→  isPinned    Boolean   @default(false)
+   121→  folderId    String?
+   122→  createdAt   DateTime  @default(now())
+   123→  updatedAt   DateTime  @updatedAt
+   124→
+   125→  userId      String
+   126→  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+   127→  workspaceId String
+   128→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   129→  projectId   String?
+   130→  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+   131→  messages    Message[]
+   132→
+   133→  @@index([userId])
+   134→  @@index([workspaceId])
+   135→  @@index([projectId])
+   136→  @@index([updatedAt])
+   137→  @@index([model])
+   138→}
+   139→
+   140→model Message {
+   141→  id          String   @id @default(cuid())
+   142→  role        String   // user, assistant, system
+   143→  content     String
+   144→  tokens      Int?
+   145→  model       String?
+   146→  createdAt   DateTime @default(now())
+   147→
+   148→  chatId      String
+   149→  chat        Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+   150→
+   151→  @@index([chatId])
+   152→}
+   153→
+   154→model Document {
+   155→  id          String   @id @default(cuid())
+   156→  title       String
+   157→  content     String   @default("")
+   158→  type        String   @default("article")
+   159→  status      String   @default("draft")
+   160→  createdAt   DateTime @default(now())
+   161→  updatedAt   DateTime @updatedAt
+   162→
+   163→  userId      String
+   164→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   165→  workspaceId String
+   166→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   167→  projectId   String?
+   168→  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+   169→
+   170→  @@index([userId])
+   171→  @@index([workspaceId])
+   172→  @@index([projectId])
+   173→}
+   174→
+   175→model KnowledgeBase {
+   176→  id          String   @id @default(cuid())
+   177→  name        String
+   178→  content     String   @default("")
+   179→  fileType    String   @default("text")
+   180→  fileSize    Int?
+   181→  fileName    String?
+   182→  createdAt   DateTime @default(now())
+   183→  updatedAt   DateTime @updatedAt
+   184→
+   185→  userId      String
+   186→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   187→  workspaceId String
+   188→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   189→  projectId   String?
+   190→  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+   191→
+   192→  @@index([userId])
+   193→  @@index([workspaceId])
+   194→  @@index([projectId])
+   195→}
+   196→
+   197→model GeneratedImage {
+   198→  id          String   @id @default(cuid())
+   199→  prompt      String
+   200→  url         String?
+   201→  style       String   @default("realistic")
+   202→  width       Int      @default(1024)
+   203→  height      Int      @default(1024)
+   204→  model       String?
+   205→  createdAt   DateTime @default(now())
+   206→
+   207→  userId      String
+   208→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   209→  workspaceId String
+   210→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   211→  projectId   String?
+   212→  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+   213→
+   214→  @@index([userId])
+   215→  @@index([workspaceId])
+   216→  @@index([projectId])
+   217→}
+   218→
+   219→model Agent {
+   220→  id                 String   @id @default(cuid())
+   221→  name               String
+   222→  description         String?
+   223→  instructions       String   @default("")
+   224→  model              String   @default("openai/gpt-4o-mini")
+   225→  temperature        Float    @default(0.7)
+   226→  avatar             String?
+   227→  isPublic           Boolean  @default(false)
+   228→  // AI Employee fields
+   229→  personality        String   @default("")
+   230→  greeting           String   @default("")
+   231→  businessContext     String   @default("")
+   232→  conversationRules  String   @default("{}") // JSON
+   233→  humanHandoff       String   @default("{}") // JSON
+   234→  widgetSettings     String   @default("{}") // JSON
+   235→  knowledgeIds       String   @default("[]") // JSON array of knowledge base IDs
+   236→  status             String   @default("active") // active, draft, paused
+   237→  totalConversations Int      @default(0)
+   238→  totalMessages      Int      @default(0)
+   239→  avgRating          Float    @default(0)
+   240→  createdAt          DateTime @default(now())
+   241→  updatedAt          DateTime @updatedAt
+   242→
+   243→  userId             String
+   244→  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   245→  workspaceId         String
+   246→  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   247→  projectId          String?
+   248→  project            Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+   249→
+   250→  widgetConversations WidgetConversation[]
+   251→
+   252→  @@index([userId])
+   253→  @@index([workspaceId])
+   254→  @@index([projectId])
+   255→  @@index([status])
+   256→}
+   257→
+   258→model Session {
+   259→  id                String   @id @default(cuid())
+   260→  token             String   @unique
+   261→  userAgent         String?
+   262→  ip                String?
+   263→  expiresAt         DateTime
+   264→  createdAt         DateTime @default(now())
+   265→  activeWorkspaceId String?  // Deterministic workspace binding for session
+   266→
+   267→  userId            String
+   268→  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   269→
+   270→  @@index([userId])
+   271→  @@index([activeWorkspaceId])
+   272→}
+   273→
+   274→model ApiKey {
+   275→  id          String   @id @default(cuid())
+   276→  name        String
+   277→  key         String   @unique
+   278→  lastUsedAt  DateTime?
+   279→  createdAt   DateTime @default(now())
+   280→
+   281→  userId      String
+   282→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   283→  workspaceId String
+   284→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   285→
+   286→  @@index([userId])
+   287→  @@index([workspaceId])
+   288→}
+   289→
+   290→model Workflow {
+   291→  id          String   @id @default(cuid())
+   292→  name        String
+   293→  description String   @default("")
+   294→  status      String   @default("draft") // draft, active, paused, archived
+   295→  nodes       String   @default("[]") // JSON
+   296→  createdAt   DateTime @default(now())
+   297→  updatedAt   DateTime @updatedAt
+   298→
+   299→  userId      String
+   300→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   301→  workspaceId String  // Required for tenant isolation
+   302→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   303→
+   304→  @@index([userId])
+   305→  @@index([workspaceId])
+   306→}
+   307→
+   308→model Activity {
+   309→  id          String   @id @default(cuid())
+   310→  type        String   // chat_created, document_created, image_generated, billing, team, system, etc.
+   311→  description String
+   312→  metadata    String?  // JSON string
+   313→  read        Boolean  @default(false)
+   314→  createdAt   DateTime @default(now())
+   315→
+   316→  userId      String
+   317→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   318→  workspaceId String?
+   319→  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+   320→
+   321→  @@index([userId])
+   322→  @@index([workspaceId])
+   323→  @@index([createdAt])
+   324→}
+   325→
+   326→model AuditLog {
+   327→  id          String   @id @default(cuid())
+   328→  userId      String
+   329→  workspaceId String?
+   330→  action      String
+   331→  resource    String
+   332→  resourceId  String?
+   333→  details     String?
+   334→  ip          String?
+   335→  userAgent   String?
+   336→  status      String   @default("success")
+   337→  createdAt   DateTime @default(now())
+   338→
+   339→  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   340→
+   341→  @@index([userId])
+   342→  @@index([workspaceId])
+   343→  @@index([action])
+   344→  @@index([createdAt])
+   345→}
+   346→
+   347→model Subscription {
+   348→  id                String    @id @default(cuid())
+   349→  workspaceId       String
+   350→  planKey           String    @default("free")             // references Plan.key
+   351→  planId            String?                              // FK to Plan table
+   352→  status            String    @default("active") // active, cancelled, past_due, trialing
+   353→  billingCycle      String    @default("monthly") // monthly, annual, lifetime
+   354→  provider          String    @default("paypal") // paypal, stripe, lemon_squeezy
+   355→  providerSubId     String?   @unique // PayPal subscription ID or Stripe subscription ID
+   356→  providerCustId    String?   // PayPal customer ID or Stripe customer ID
+   357→  currentPeriodStart DateTime?
+   358→  currentPeriodEnd  DateTime?
+   359→  trialStartsAt     DateTime?
+   360→  trialEndsAt       DateTime?
+   361→  cancelledAt       DateTime?
+   362→  createdAt         DateTime  @default(now())
+   363→  updatedAt         DateTime  @updatedAt
+   364→
+   365→  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   366→  plan             Plan?     @relation(fields: [planId], references: [id])
+   367→  payments          Payment[]
+   368→
+   369→  @@unique([workspaceId])
+   370→  @@index([providerSubId])
+   371→  @@index([status])
+   372→  @@index([planId])
+   373→}
+   374→
+   375→model Payment {
+   376→  id              String    @id @default(cuid())
+   377→  subscriptionId  String?
+   378→  workspaceId     String
+   379→  userId          String
+   380→  amount          Float
+   381→  currency        String    @default("USD")
+   382→  status          String    @default("pending") // pending, completed, failed, refunded
+   383→  provider        String    @default("paypal")
+   384→  providerPayId   String?   @unique // PayPal order/payment ID
+   385→  description     String?
+   386→  metadata        String?   @unique // JSON — stores full provider response
+   387→  createdAt       DateTime  @default(now())
+   388→
+   389→  subscription     Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+   390→  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+   391→  workspace        Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   392→
+   393→  @@index([subscriptionId])
+   394→  @@index([workspaceId])
+   395→  @@index([userId])
+   396→  @@index([status])
+   397→  @@index([createdAt])
+   398→}
+   399→
+   400→model PasswordReset {
+   401→  id        String   @id @default(cuid())
+   402→  token     String   @unique
+   403→  userId    String
+   404→  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+   405→  expiresAt DateTime
+   406→  createdAt DateTime @default(now())
+   407→
+   408→  @@index([userId])
+   409→}
+   410→
+   411→model PlatformSetting {
+   412→  id        String   @id @default(cuid())
+   413→  key       String   @unique
+   414→  value     String   @default("")
+   415→  updatedAt DateTime @updatedAt
+   416→  createdAt DateTime @default(now())
+   417→}
+   418→
+   419→model WorkspaceInvite {
+   420→  id          String   @id @default(cuid())
+   421→  email       String
+   422→  role        String   @default("member") // owner, admin, manager, member, guest
+   423→  workspaceId String
+   424→  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   425→  invitedBy   String
+   426→  inviter     User     @relation("SentInvites", fields: [invitedBy], references: [id])
+   427→  token       String   @unique
+   428→  expiresAt   DateTime
+   429→  acceptedAt  DateTime?
+   430→  createdAt   DateTime @default(now())
+   431→}
+   432→
+   433→model WidgetConversation {
+   434→  id              String   @id @default(cuid())
+   435→  visitorId       String   // fingerprint from localStorage
+   436→  visitorName     String?
+   437→  visitorEmail    String?
+   438→  status          String   @default("active") // active, ended
+   439→  lastMessageAt   DateTime @default(now())
+   440→  messageCount    Int      @default(0)
+   441→  createdAt       DateTime @default(now())
+   442→  updatedAt       DateTime @updatedAt
+   443→
+   444→  agentId         String
+   445→  agent           Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+   446→  messages        WidgetMessage[]
+   447→
+   448→  @@index([agentId])
+   449→  @@index([visitorId])
+   450→  @@index([lastMessageAt])
+   451→}
+   452→
+   453→model AiProvider {
+   454→  id              String   @id @default(cuid())
+   455→  workspaceId     String
+   456→  name            String
+   457→  provider        String   // openai, anthropic, google, xai, deepseek, groq, mistral, cohere, ollama, lm-studio, azure-openai, aws-bedrock, together, fireworks, cerebras, openrouter, openai-compatible
+   458→  apiKey          String   // encrypted
+   459→  baseUrl         String   @default("")
+   460→  selectedModel   String   @default("")
+   461→  isActive        Boolean  @default(false)
+   462→  models          String   @default("[]") // JSON: cached model list
+   463→  organizationId  String   @default("")
+   464→  projectId       String   @default("")
+   465→  region          String   @default("")
+   466→  timeout         Int      @default(30000) // ms
+   467→  retryCount      Int      @default(3)
+   468→  streamingSupport    Boolean @default(true)
+   469→  visionSupport       Boolean @default(false)
+   470→  embeddingSupport    Boolean @default(false)
+   471→  audioSupport        Boolean @default(false)
+   472→  imageGenSupport     Boolean @default(false)
+   473→  videoGenSupport     Boolean @default(false)
+   474→  reasoningSupport    Boolean @default(false)
+   475→  status          String   @default("active") // active, inactive, error
+   476→  lastTestAt      DateTime?
+   477→  lastTestResult  String   @default("") // JSON: test result
+   478→  lastError       String   @default("")
+   479→  createdAt       DateTime @default(now())
+   480→  updatedAt       DateTime @updatedAt
+   481→  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+   482→  models_registry AiDiscoveredModel[]
+   483→  @@index([workspaceId])
+   484→}
+   485→
+   486→model AiDiscoveredModel {
+   487→  id              String   @id @default(cuid())
+   488→  workspaceId     String
+   489→  providerId      String
+   490→  providerType    String   // openai, anthropic, etc.
+   491→  modelId         String   // e.g. gpt-4o, claude-sonnet-4
+   492→  modelName       String   // display name
+   493→  contextWindow   Int      @default(0)
+   494→  inputCost       Float    @default(0) // per 1M tokens
+   495→  outputCost      Float    @default(0) // per 1M tokens
+   496→  maxOutputTokens Int      @default(0)
+   497→  visionSupport   Boolean  @default(false)
+   498→  functionCalling Boolean  @default(false)
+   499→  reasoning       Boolean  @default(false)
+   500→  streaming       Boolean  @default(true)
+   501→  providerStatus  String   @default("available") // available, unavailable, deprecated, disabled, preview, beta, private
+   502→  health          String   @default("unknown") // healthy, slow, offline, deprecated, unknown
+   503→  lastTestedAt    DateTime?
+   504→  latencyMs       Int      @default(0)
+   505→  providerVerified Boolean  @default(false)
+   506→  jsonSupport     Boolean  @default(false)
+   507→  imageSupport    Boolean  @default(false)
+   508→  videoSupport    Boolean  @default(false)
+   509→  audioSupport    Boolean  @default(false)
+   510→  embeddingSupport Boolean  @default(false)
+   511→  isFavorite      Boolean  @default(false)
+   512→  isEnabled       Boolean  @default(true)
+   513→  isDefault       Boolean  @default(false)
+   514→  status          String   @default("active") // active, disabled, deprecated
+   515→  lastRefreshedAt DateTime @default(now())
+   516→  createdAt       DateTime @default(now())
+   517→  updatedAt       DateTime @updatedAt
+   518→  provider        AiProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+   519→  @@unique([providerId, modelId])
+   520→  @@index([workspaceId])
+   521→  @@index([providerType])
+   522→  @@index([modelId])
+   523→}
+   524→
+   525→model AiUsageLog {
+   526→  id              String   @id @default(cuid())
+   527→  workspaceId     String
+   528→  userId          String
+   529→  providerId      String?
+   530→  providerType    String   @default("")
+   531→  modelId         String   @default("")
+   532→  requestType     String   @default("chat") // chat, embedding, image, video, audio, moderation
+   533→  promptTokens    Int      @default(0)
+   534→  completionTokens Int     @default(0)
+   535→  totalTokens     Int      @default(0)
+   536→  costUsd         Float    @default(0)
+   537→  durationMs      Int      @default(0)
+   538→  success         Boolean  @default(true)
+   539→  errorMessage    String   @default("")
+   540→  metadata        String   @default("{}") // JSON
+   541→  createdAt       DateTime @default(now())
+   542→  @@index([workspaceId])
+   543→  @@index([userId])
+   544→  @@index([providerType])
+   545→  @@index([modelId])
+   546→  @@index([createdAt])
+   547→  @@index([requestType])
+   548→  @@index([success])
+   549→}
+   550→
+   551→model AiRoutingRule {
+   552→  id              String   @id @default(cuid())
+   553→  workspaceId     String
+   554→  name            String
+   555→  useCase         String   // chat, reasoning, coding, writing, research, vision, image, video, audio, embeddings, moderation, employees, workflows
+   556→  providerId      String?
+   557→  modelId         String
+   558→  priority        Int      @default(0) // lower = higher priority
+   559→  fallbackProviderId String?
+   560→  fallbackModelId   String?
+   561→  isActive        Boolean  @default(true)
+   562→  createdAt       DateTime @default(now())
+   563→  updatedAt       DateTime @updatedAt
+   564→  @@unique([workspaceId, useCase])
+   565→  @@index([workspaceId])
+   566→  @@index([useCase])
+   567→}
+   568→
+   569→model AiDefaultModel {
+   570→  id              String   @id @default(cuid())
+   571→  workspaceId     String
+   572→  useCase         String   // chat, reasoning, coding, writing, research, vision, image, video, audio, embeddings, moderation, employees, workflows
+   573→  providerId      String?
+   574→  modelId         String
+   575→  createdAt       DateTime @default(now())
+   576→  updatedAt       DateTime @updatedAt
+   577→  @@unique([workspaceId, useCase])
+   578→  @@index([workspaceId])
+   579→}
+   580→
+   581→model AiWorkspaceLimit {
+   582→  id              String   @id @default(cuid())
+   583→  workspaceId     String   @unique
+   584→  monthlyBudget   Float    @default(100) // USD
+   585→  dailyBudget     Float    @default(20) // USD
+   586→  monthlyTokens   Int      @default(10000000)
+   587→  dailyTokens     Int      @default(500000)
+   588→  monthlyRequests Int      @default(100000)
+   589→  dailyRequests   Int      @default(5000)
+   590→  concurrentRequests Int    @default(10)
+   591→  perUserDailyRequests Int  @default(1000)
+   592→  perProjectDailyRequests Int @default(500)
+   593→  perAgentDailyRequests Int  @default(200)
+   594→  createdAt       DateTime @default(now())
+   595→  updatedAt       DateTime @updatedAt
+   596→}
+   597→
+   598→model AiHealthCheck {
+   599→  id                  String   @id @default(cuid())
+   600→  workspaceId         String
+   601→  providerId          String
+   602→  providerType        String
+   603→  status              String   // healthy, degraded, down, unknown
+   604→  lastSuccessAt       DateTime?
+   605→  lastFailureAt       DateTime?
+   606→  consecutiveFailures Int      @default(0)
+   607→  averageLatencyMs    Int      @default(0)
+   608→  uptimePercent       Float    @default(0)
+   609→  currentRateLimit    String   @default("") // JSON
+   610→  remainingQuota      String   @default("") // JSON
+   611→  lastCheckedAt       DateTime?
+   612→  createdAt           DateTime @default(now())
+   613→  updatedAt           DateTime @updatedAt
+   614→  @@unique([workspaceId, providerId])
+   615→  @@index([workspaceId])
+   616→  @@index([providerType])
+   617→}
+   618→
+   619→model WidgetMessage {
+   620→  id              String   @id @default(cuid())
+   621→  role            String   // user, assistant
+   622→  content         String
+   623→  createdAt       DateTime @default(now())
+   624→
+   625→  conversationId  String
+   626→  conversation    WidgetConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+   627→
+   628→  @@index([conversationId])
+   629→}
+   630→
+   631→// ============================================================================
+   632→// Subscription Plan System (Phase 3.2)
+   633→// ============================================================================
+   634→
+   635→model Plan {
+   636→  id              String    @id @default(cuid())
+   637→  key             String    @unique                    // e.g. 'free', 'pro', 'business', 'enterprise'
+   638→  name            String                               // display name: 'Starter', 'Pro', 'Business', 'Enterprise'
+   639→  description     String    @default("")
+   640→  status          String    @default("active")        // active, archived, draft
+   641→  billingType     String    @default("subscription")  // subscription, lifetime, free
+   642→  sortOrder       Int       @default(0)                // display order on pricing page
+   643→  isPopular       Boolean   @default(false)            // highlight "Most Popular" badge
+   644→  trialDays       Int       @default(0)                // 0 = no trial
+   645→
+   646→  // Pricing (in cents to avoid floating point)
+   647→  monthlyPrice    Int       @default(0)                // e.g. 4900 = $49.00
+   648→  annualPrice     Int       @default(0)                // e.g. 47000 = $470.00/year (with discount)
+   649→  annualSavings   Int       @default(0)                // percentage savings for annual, e.g. 20
+   650→
+   651→  // Credit allocation
+   652→  monthlyCredits  Int       @default(0)                // 0 = none, -1 = unlimited
+   653→  oneTimeCredits  Int       @default(0)                // credits granted on plan activation
+   654→
+   655→  // Storage
+   656→  storageMb       Int       @default(0)                // 0 = none, -1 = unlimited
+   657→
+   658→  // Limits (stored as JSON for flexibility, also available via PlanLimit for structured queries)
+   659→  limits          String    @default("{}")            // JSON: { maxTeamMembers, maxProjects, maxAgents, maxChatbots, maxWorkflows, maxApiKeys, maxKnowledgeBases, maxMediaStorage, apiRateLimit, aiRateLimit }
+   660→
+   661→  // AI model permissions
+   662→  allowedModelTypes String @default("[]")             // JSON array: ["openai", "anthropic", "google", "xai", "deepseek", ...] — empty = all
+   663→  allowedCapabilities String @default("[]")             // JSON array: ["chat", "vision", "reasoning", "function_calling", ...] — empty = all
+   664→
+   665→  // Metadata
+   666→  features        String    @default("[]")            // JSON: array of { key, label, value, type } for plan comparison table
+   667→  highlightedFeatures String @default("[]")           // JSON: array of strings — top 3-5 features shown on pricing cards
+   668→  createdAt       DateTime  @default(now())
+   669→  updatedAt       DateTime  @updatedAt
+   670→
+   671→  subscriptions   Subscription[]
+   672→  featureFlags    PlanFeatureFlag[]
+   673→  planLimits      PlanLimit[]
+   674→
+   675→  @@index([status])
+   676→  @@index([sortOrder])
+   677→}
+   678→
+   679→model PlanLimit {
+   680→  id          String   @id @default(cuid())
+   681→  planId      String
+   682→  plan        Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+   683→  resource    String                               // e.g. 'team_members', 'projects', 'agents', 'chatbots', 'workflows', 'api_keys', 'knowledge_bases'
+   684→  limitValue  Int                                // numeric limit, -1 = unlimited
+   685→  label       String   @default("")            // display label for UI: 'Team Members', 'Projects'
+   686→
+   687→  @@unique([planId, resource])
+   688→  @@index([planId])
+   689→}
+   690→
+   691→model PlanFeatureFlag {
+   692→  id          String   @id @default(cuid())
+   693→  planId      String
+   694→  plan        Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+   695→  featureKey  String                               // e.g. 'custom_domains', 'api_access', 'team_collaboration', 'advanced_analytics', 'sso_saml', 'white_label', 'audit_logs'
+   696→  label       String                               // display label
+   697→  description String   @default("")
+   698→  enabled     Boolean  @default(true)
+   699→
+   700→  @@unique([planId, featureKey])
+   701→  @@index([planId])
+   702→  @@index([featureKey])
+   703→}
+   704→
+   705→/// Global feature flags (platform-wide, not plan-specific)
+   706→model FeatureFlag {
+   707→  id          String   @id @default(cuid())
+   708→  key         String   @unique                    // e.g. 'research_v2', 'workflow_engine', 'marketplace'
+   709→  label       String
+   710→  description String   @default("")
+   711→  enabled     Boolean  @default(false)
+   712→  environments String  @default("[\"production\",\"staging\",\"development\"]") // JSON: where this flag is active
+   713→  rolloutPercentage Int @default(100)              // 0-100, percentage of users who see this
+   714→  metadata    String   @default("{}")             // JSON: extra config for the feature
+   715→  createdAt   DateTime @default(now())
+   716→  updatedAt   DateTime @updatedAt
+   717→
+   718→  @@index([enabled])
+   719→}
+   720→
+   721→// ============================================================================
+   722→// Payment Provider Configuration (Phase 3.3)
+   723→// ============================================================================
+   724→
+   725→model PaymentProviderConfig {
+   726→  id          String   @id @default(cuid())
+   727→  provider    String                           // 'stripe' | 'paypal' | 'lemon_squeezy' | 'paddle'
+   728→  displayName String   @default("")           // Friendly name, e.g. "Stripe (Production)"
+   729→  mode        String   @default("sandbox")     // 'sandbox' | 'live'
+   730→  isActive    Boolean  @default(false)          // Whether this provider is available for use
+   731→  isDefault   Boolean  @default(false)          // Whether this is the default checkout provider
+   732→
+   733→  // Encrypted credentials stored as JSON blob
+   734→  // Each provider has different required fields:
+   735→  //   stripe:          { secretKey, publishableKey, webhookSecret }
+   736→  //   paypal:          { clientId, clientSecret, webhookId, mode }
+   737→  //   lemon_squeezy:   { apiKey, webhookSecret, storeId }
+   738→  //   paddle:          { apiKey, webhookSecret, environment }
+   739→  credentialsEncrypted String @default("")
+   740→  // Non-encrypted config (for display/matching, never secrets)
+   741→  configMeta           String @default("{}")   // JSON: { webhookUrl, testUrl, liveUrl, currency, etc. }
+   742→
+   743→  // Connection health
+   744→  lastTestedAt    DateTime?
+   745→  lastTestResult  String   @default("")        // JSON: { success, latencyMs, message, timestamp }
+   746→  lastError       String   @default("")
+   747→  consecutiveFailures Int  @default(0)
+   748→
+   749→  // Retry config
+   750→  retryMaxAttempts  Int  @default(3)
+   751→  retryBaseDelayMs  Int  @default(1000)
+   752→  retryMaxDelayMs   Int  @default(30000)
+   753→
+   754→  // Webhook delivery log
+   755→  webhookEventCount  Int  @default(0)
+   756→  lastWebhookAt      DateTime?
+   757→
+   758→  createdAt   DateTime  @default(now())
+   759→  updatedAt   DateTime  @updatedAt
+   760→
+   761→  @@unique([provider, mode])               // Only one config per provider+mode
+   762→  @@index([isActive])
+   763→  @@index([provider])
+   764→  @@index([isDefault])
+   765→}
+   766→
+   767→model WebhookEvent {
+   768→  id              String   @id @default(cuid())
+   769→  provider        String                          // 'stripe' | 'paypal' | 'lemon_squeezy' | 'paddle'
+   770→  providerEventId String   @default("")          // Provider-specific event ID (for dedup)
+   771→  eventType       String                          // e.g. 'payment.completed', 'subscription.activated'
+   772→  status          String   @default("received")  // 'received' | 'processed' | 'failed' | 'skipped'
+   773→  payload         String                          // Full webhook JSON body
+   774→  signature       String?                         // Raw signature header (for audit)
+   775→  processingNote  String   @default("")          // Notes about processing result
+   776→  ip              String?                         // Source IP of webhook
+   777→  processingMs    Int?                            // How long processing took
+   778→  retryCount      Int      @default(0)
+   779→  nextRetryAt     DateTime?
+   780→  providerConfigId String?
+   781→  createdAt       DateTime  @default(now())
+   782→  updatedAt       DateTime  @updatedAt
+   783→
+   784→  @@unique([provider, providerEventId])
+   785→  @@index([provider])
+   786→  @@index([eventType])
+   787→  @@index([status])
+   788→  @@index([createdAt])
+   789→  @@index([providerConfigId])
+   790→}
+   791→
