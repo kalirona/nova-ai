@@ -106,10 +106,26 @@ export function AppHeader() {
       .catch(() => {});
   }, []);
   const switchWorkspace = (ws: typeof otherWorkspaces[0]) => {
-    setWorkspace({ id: ws.id, name: ws.name, slug: ws.slug, image: null, plan: 'free', createdAt: '' });
-    toast.success(`Switched to ${ws.name}`);
-    // Force full page reload to re-fetch all data with new workspace
-    window.location.reload();
+    const token = localStorage.getItem('bh_token');
+    if (!token) return;
+    fetch('/api/workspaces/switch', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspaceId: ws.workspaceId || ws.id }),
+    })
+      .then((r) => {
+        if (r.ok) return r.json();
+        throw new Error('Switch failed');
+      })
+      .then((session) => {
+        setWorkspace(session.workspace);
+        toast.success(`Switched to ${ws.name}`);
+        // Reload to re-fetch all data with new workspace
+        window.location.reload();
+      })
+      .catch(() => {
+        toast.error('Failed to switch workspace');
+      });
   };
 
   return (

@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requirePermission } from '@/lib/permissions';
-import { validateRequest, validateProjectOwnership } from '@/lib/validate-request';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
+import { requireProjectInWorkspace } from '@/lib/project-access';
 
 export async function GET(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'image:read');
@@ -13,8 +14,7 @@ export async function GET(request: NextRequest) {
 
     const images = await db.generatedImage.findMany({
       where: {
-        userId: v.session.user.id,
-        project: { workspaceId: v.session.workspaceId },
+        workspaceId: v.session.workspaceId,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'image:create');
@@ -37,8 +37,10 @@ export async function POST(request: NextRequest) {
     if (!prompt) return NextResponse.json({ error: 'Prompt required' }, { status: 400 });
 
     // IDOR fix: validate projectId belongs to this workspace
-    const err = await validateProjectOwnership(projectId || null, v.session.workspaceId);
-    if (err) return err;
+    if (projectId) {
+      const pv = await requireProjectInWorkspace(projectId, v.session.workspaceId);
+      if (!pv.project) return pv.response;
+    }
 
     // Atomic credit check + deduct (prevent race condition)
     const updatedUser = await db.user.updateMany({
@@ -62,10 +64,10 @@ export async function POST(request: NextRequest) {
     const imageUrl = `data:image/png;base64,${base64}`;
 
     const image = await db.generatedImage.create({
-      data: { userId: v.session.user.id, prompt, url: imageUrl, style: style || 'realistic', width: width || 1024, height: height || 1024, projectId: projectId || null },
+      data: { userId: v.session.user.id, workspaceId: v.session.workspaceId, prompt, url: imageUrl, style: style || 'realistic', width: width || 1024, height: height || 1024, projectId: projectId || null },
     });
 
-    await db.activity.create({ data: { userId: v.session.user.id, type: 'image_generated', description: `Generated image: "${prompt.slice(0, 50)}"` } });
+    await db.activity.create({ data: { userId: v.session.user.id, workspaceId: v.session.workspaceId, type: 'image_generated', description: `Generated image: "${prompt.slice(0, 50)}"` } });
 
     return NextResponse.json(image, { status: 201 });
   } catch (error) {

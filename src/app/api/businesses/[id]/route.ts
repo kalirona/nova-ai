@@ -124,3 +124,47 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
+
+// Restore an archived project
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const v = await validateRequest(request);
+    if (!v.session) return v.response;
+
+    const permCheck = requirePermission(v.session, 'project:update');
+    if (!permCheck.allowed) return permCheck.response;
+
+    const { id } = await params;
+    const body = await request.json().catch(() => ({}));
+
+    if (body.action !== 'restore') {
+      return NextResponse.json({ error: 'Use { "action": "restore" } to restore a project' }, { status: 400 });
+    }
+
+    const existing = await db.project.findFirst({ where: { id, workspaceId: v.session.workspaceId } });
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!existing.deletedAt) {
+      return NextResponse.json({ error: 'Project is not archived' }, { status: 400 });
+    }
+
+    await db.project.update({
+      where: { id },
+      data: { status: 'active', deletedAt: null },
+    });
+
+    await logAuditEvent({
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
+      action: 'project:restore',
+      resource: 'project',
+      resourceId: id,
+      details: `Restored project "${existing.name}"`,
+      status: 'success',
+    });
+
+    return NextResponse.json({ success: true, action: 'restored' });
+  } catch (error) {
+    console.error('Project PATCH error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

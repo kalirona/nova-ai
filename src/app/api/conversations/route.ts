@@ -1,16 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:read');
+    const permCheck = requirePermission(v.session, 'agent:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const url = new URL(request.url);
@@ -21,7 +19,7 @@ export async function GET(request: NextRequest) {
     const agentId = url.searchParams.get('agentId');
 
     const where: Record<string, unknown> = {
-      agent: { userId: session.user.id },
+      agent: { workspaceId: v.session.workspaceId },
     };
     if (status) (where as Record<string, unknown>).status = status;
     if (agentId) (where as Record<string, unknown>).agentId = agentId;

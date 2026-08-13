@@ -1,20 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission, logAuditEvent } from '@/lib/permissions';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:read');
+    const permCheck = requirePermission(v.session, 'agent:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
-    const agent = await db.agent.findUnique({ where: { id, userId: session.user.id } });
+    const agent = await db.agent.findFirst({ where: { id, workspaceId: v.session.workspaceId } });
     if (!agent) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json(agent);
   } catch (error) {
@@ -25,16 +23,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:update');
+    const permCheck = requirePermission(v.session, 'agent:update');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
     const data = await request.json();
+
+    // Verify workspace ownership before updating
+    const existing = await db.agent.findFirst({ where: { id, workspaceId: v.session.workspaceId } });
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const AGENT_ALLOWED = [
       'name', 'description', 'instructions', 'model', 'temperature', 'avatar', 'isPublic',
@@ -54,11 +54,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       }
     }
 
-    const agent = await db.agent.update({ where: { id, userId: session.user.id }, data: updateData });
+    const agent = await db.agent.update({ where: { id }, data: updateData });
 
     await logAuditEvent({
-      userId: session.user.id,
-      workspaceId: session.workspaceId,
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
       action: 'agent:update',
       resource: 'agent',
       resourceId: id,
@@ -75,23 +75,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:delete');
+    const permCheck = requirePermission(v.session, 'agent:delete');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
-    const agent = await db.agent.findUnique({ where: { id, userId: session.user.id } });
+    const agent = await db.agent.findFirst({ where: { id, workspaceId: v.session.workspaceId } });
     if (!agent) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-    await db.agent.delete({ where: { id, userId: session.user.id } });
+    await db.agent.delete({ where: { id } });
 
     await logAuditEvent({
-      userId: session.user.id,
-      workspaceId: session.workspaceId,
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
       action: 'agent:delete',
       resource: 'agent',
       resourceId: id,

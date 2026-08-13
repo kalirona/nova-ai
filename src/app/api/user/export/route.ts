@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requirePermission } from '@/lib/permissions';
-import { validateRequest } from '@/lib/validate-request';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function POST(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'user:export');
@@ -15,6 +15,7 @@ export async function POST(request: NextRequest) {
     const workspaceId = v.session.workspaceId;
 
     // Fetch all data scoped to the ACTIVE workspace only (no cross-workspace leakage)
+    // Uses direct workspaceId on all models — never trusts userId alone
     const [
       user,
       workspace,
@@ -44,33 +45,33 @@ export async function POST(request: NextRequest) {
         orderBy: { createdAt: 'desc' },
       }),
       db.chat.findMany({
-        where: { userId, project: { workspaceId } },
+        where: { workspaceId },
         include: { messages: { select: { id: true, role: true, content: true, tokens: true, model: true, createdAt: true }, orderBy: { createdAt: 'asc' } } },
         orderBy: { createdAt: 'desc' },
       }),
       db.document.findMany({
-        where: { userId, project: { workspaceId } },
+        where: { workspaceId },
         orderBy: { createdAt: 'desc' },
       }),
       db.knowledgeBase.findMany({
-        where: { userId, project: { workspaceId } },
+        where: { workspaceId },
         orderBy: { createdAt: 'desc' },
       }),
       db.generatedImage.findMany({
-        where: { userId, project: { workspaceId } },
+        where: { workspaceId },
         orderBy: { createdAt: 'desc' },
       }),
       db.agent.findMany({
-        where: { userId, project: { workspaceId } },
+        where: { workspaceId },
         orderBy: { createdAt: 'desc' },
       }),
       db.apiKey.findMany({
-        where: { userId },
+        where: { workspaceId },
         select: { id: true, name: true, lastUsedAt: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
       }),
       db.activity.findMany({
-        where: { userId },
+        where: { workspaceId },
         orderBy: { createdAt: 'desc' },
       }),
     ]);

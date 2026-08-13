@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ convId: string }> }
 ) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:read');
+    const permCheck = requirePermission(v.session, 'agent:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const { convId } = await params;
@@ -21,7 +19,7 @@ export async function GET(
     const conversation = await db.widgetConversation.findFirst({
       where: {
         id: convId,
-        agent: { userId: session.user.id },
+        agent: { workspaceId: v.session.workspaceId },
       },
       include: {
         agent: { select: { id: true, name: true, avatar: true } },
@@ -63,12 +61,10 @@ export async function PATCH(
   { params }: { params: Promise<{ convId: string }> }
 ) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:update');
+    const permCheck = requirePermission(v.session, 'agent:update');
     if (!permCheck.allowed) return permCheck.response;
 
     const { convId } = await params;
@@ -77,7 +73,7 @@ export async function PATCH(
     const conversation = await db.widgetConversation.findFirst({
       where: {
         id: convId,
-        agent: { userId: session.user.id },
+        agent: { workspaceId: v.session.workspaceId },
       },
     });
     if (!conversation) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });

@@ -1,21 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
-
-    const permCheck = requirePermission(session, 'workspace:read');
+    const permCheck = requirePermission(v.session, 'workspace:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const activities = await db.activity.findMany({
-      where: { userId: session.user.id },
+      where: { userId: v.session.user.id, workspaceId: v.session.workspaceId },
       orderBy: { createdAt: 'desc' },
       take: 20,
     });
@@ -29,21 +26,18 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
-
-    const permCheck = requirePermission(session, 'workspace:read');
+    const permCheck = requirePermission(v.session, 'workspace:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await request.json().catch(() => ({ id: null }));
 
     if (id) {
-      // Mark a single notification as read
+      // Mark a single notification as read — verify workspace ownership
       const activity = await db.activity.findUnique({ where: { id } });
-      if (!activity || activity.userId !== session.user.id) {
+      if (!activity || activity.userId !== v.session.user.id || activity.workspaceId !== v.session.workspaceId) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
       }
       await db.activity.update({ where: { id }, data: { read: true } });
@@ -52,7 +46,7 @@ export async function PUT(request: NextRequest) {
 
     // Mark all notifications as read
     await db.activity.updateMany({
-      where: { userId: session.user.id, read: false },
+      where: { userId: v.session.user.id, workspaceId: v.session.workspaceId, read: false },
       data: { read: true },
     });
     return NextResponse.json({ success: true });
@@ -64,16 +58,13 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
-
-    const permCheck = requirePermission(session, 'workspace:read');
+    const permCheck = requirePermission(v.session, 'workspace:read');
     if (!permCheck.allowed) return permCheck.response;
 
-    await db.activity.deleteMany({ where: { userId: session.user.id } });
+    await db.activity.deleteMany({ where: { userId: v.session.user.id, workspaceId: v.session.workspaceId } });
     return NextResponse.json({ success: true, cleared: true });
   } catch (error) {
     console.error('Notifications DELETE error:', error);

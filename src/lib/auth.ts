@@ -98,6 +98,7 @@ export async function registerUser(email: string, password: string, name?: strin
       expiresAt: new Date(Date.now() + SESSION_DURATION),
       userAgent: meta?.userAgent?.slice(0, 500) || null,
       ip: meta?.ip?.slice(0, 45) || null,
+      activeWorkspaceId: workspace.id,
     },
   });
 
@@ -208,6 +209,7 @@ export async function loginUser(email: string, password: string, meta?: SessionM
       expiresAt: new Date(Date.now() + SESSION_DURATION),
       userAgent: meta?.userAgent?.slice(0, 500) || null,
       ip: meta?.ip?.slice(0, 45) || null,
+      activeWorkspaceId: workspace.id,
     },
   });
 
@@ -258,14 +260,39 @@ export async function validateSession(
     return null;
   }
 
-  // If a specific workspaceId is requested, look up that membership.
-  // This is the primary path for API routes (deterministic, no ambiguity).
+  // Priority 1: Session.activeWorkspaceId (server-side truth, set by switchWorkspace)
+  if (session.activeWorkspaceId) {
+    const member = await db.workspaceMember.findFirst({
+      where: { userId: session.userId, workspaceId: session.activeWorkspaceId },
+      include: { workspace: true },
+    });
+    if (member) {
+      return {
+        user: formatUser(session.user),
+        workspace: formatWorkspace(member.workspace),
+        memberRole: (member.role || 'member') as WorkspaceRole,
+        workspaceId: member.workspaceId,
+      };
+    }
+    // activeWorkspaceId points to invalid membership — clear it
+    await db.session.update({
+      where: { id: session.id },
+      data: { activeWorkspaceId: null },
+    }).catch(() => {});
+  }
+
+  // Priority 2: Explicit workspaceId option (x-workspace-id header path)
   if (options?.workspaceId) {
     const member = await db.workspaceMember.findFirst({
       where: { userId: session.userId, workspaceId: options.workspaceId },
       include: { workspace: true },
     });
     if (!member) return null;
+    // Persist the workspace choice for future requests
+    await db.session.update({
+      where: { id: session.id },
+      data: { activeWorkspaceId: options.workspaceId },
+    }).catch(() => {});
     return {
       user: formatUser(session.user),
       workspace: formatWorkspace(member.workspace),
@@ -274,7 +301,7 @@ export async function validateSession(
     };
   }
 
-  // Fallback: pick the most recently created workspace membership (deterministic).
+  // Priority 3: Deterministic fallback — most recently joined workspace
   const member = await db.workspaceMember.findFirst({
     where: { userId: session.userId },
     include: { workspace: true },
@@ -282,6 +309,12 @@ export async function validateSession(
   });
 
   if (!member) return null;
+
+  // Persist the fallback choice
+  await db.session.update({
+    where: { id: session.id },
+    data: { activeWorkspaceId: member.workspaceId },
+  }).catch(() => {});
 
   return {
     user: formatUser(session.user),

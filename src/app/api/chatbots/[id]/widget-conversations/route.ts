@@ -1,25 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
-    const permCheck = requirePermission(session, 'agent:read');
+    const permCheck = requirePermission(v.session, 'agent:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
 
-    // Verify agent belongs to user
-    const agent = await db.agent.findUnique({ where: { id, userId: session.user.id } });
+    // Verify agent belongs to this workspace
+    const agent = await db.agent.findFirst({ where: { id, workspaceId: v.session.workspaceId } });
     if (!agent) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     // Parse query params

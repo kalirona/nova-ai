@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
     await db.activity.create({
       data: {
         userId: v.session.user.id,
+        workspaceId: v.session.workspaceId,
         type: 'project_created',
         description: `Created project "${name}"`,
       },

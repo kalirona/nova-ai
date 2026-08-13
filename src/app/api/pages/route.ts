@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requirePermission } from '@/lib/permissions';
-import { validateRequest, validateProjectOwnership } from '@/lib/validate-request';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
+import { requireProjectInWorkspace } from '@/lib/project-access';
 
 export async function GET(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'document:read');
@@ -16,16 +17,14 @@ export async function GET(request: NextRequest) {
 
     // Validate projectId belongs to this workspace if provided
     if (projectId) {
-      const err = await validateProjectOwnership(projectId, v.session.workspaceId);
-      if (err) return err;
+      const pv = await requireProjectInWorkspace(projectId, v.session.workspaceId);
+      if (!pv.project) return pv.response;
     }
 
     const documents = await db.document.findMany({
       where: {
-        userId: v.session.user.id,
-        ...(projectId
-          ? { projectId }
-          : { project: { workspaceId: v.session.workspaceId } }),
+        workspaceId: v.session.workspaceId,
+        ...(projectId ? { projectId } : {}),
       },
       orderBy: { updatedAt: 'desc' },
     });
@@ -38,7 +37,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'document:create');
@@ -48,14 +47,16 @@ export async function POST(request: NextRequest) {
     if (!title) return NextResponse.json({ error: 'Title required' }, { status: 400 });
 
     // IDOR fix: validate projectId belongs to this workspace
-    const err = await validateProjectOwnership(projectId || null, v.session.workspaceId);
-    if (err) return err;
+    if (projectId) {
+      const pv = await requireProjectInWorkspace(projectId, v.session.workspaceId);
+      if (!pv.project) return pv.response;
+    }
 
     const doc = await db.document.create({
-      data: { userId: v.session.user.id, title, content: content || '', type: type || 'article', projectId: projectId || null },
+      data: { userId: v.session.user.id, workspaceId: v.session.workspaceId, title, content: content || '', type: type || 'article', projectId: projectId || null },
     });
 
-    await db.activity.create({ data: { userId: v.session.user.id, type: 'document_created', description: `Created document "${title}"` } });
+    await db.activity.create({ data: { userId: v.session.user.id, workspaceId: v.session.workspaceId, type: 'document_created', description: `Created document "${title}"` } });
     return NextResponse.json(doc, { status: 201 });
   } catch (error) {
     console.error('Documents POST error:', error);

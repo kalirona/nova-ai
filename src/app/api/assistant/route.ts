@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requirePermission } from '@/lib/permissions';
-import { validateRequest, validateProjectOwnership } from '@/lib/validate-request';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
+import { requireProjectInWorkspace } from '@/lib/project-access';
 
 export async function GET(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'chat:read');
@@ -16,18 +17,14 @@ export async function GET(request: NextRequest) {
 
     // Validate projectId belongs to this workspace if provided
     if (projectId) {
-      const err = await validateProjectOwnership(projectId, v.session.workspaceId);
-      if (err) return err;
+      const pv = await requireProjectInWorkspace(projectId, v.session.workspaceId);
+      if (!pv.project) return pv.response;
     }
 
     const chats = await db.chat.findMany({
       where: {
-        userId: v.session.user.id,
-        // Workspace-scoped: only chats belonging to projects in this workspace,
-        // OR chats with no project (global)
-        ...(projectId
-          ? { projectId }
-          : { project: { workspaceId: v.session.workspaceId } }),
+        workspaceId: v.session.workspaceId,
+        ...(projectId ? { projectId } : {}),
       },
       orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
       include: { _count: { select: { messages: true } } },
@@ -41,7 +38,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     const permCheck = requirePermission(v.session, 'chat:create');
@@ -50,12 +47,15 @@ export async function POST(request: NextRequest) {
     const { model, projectId, title } = await request.json();
 
     // IDOR fix: validate projectId belongs to this workspace
-    const err = await validateProjectOwnership(projectId || null, v.session.workspaceId);
-    if (err) return err;
+    if (projectId) {
+      const pv = await requireProjectInWorkspace(projectId, v.session.workspaceId);
+      if (!pv.project) return pv.response;
+    }
 
     const chat = await db.chat.create({
       data: {
         userId: v.session.user.id,
+        workspaceId: v.session.workspaceId,
         model: model || '',
         projectId: projectId || null,
         title: title || 'New Chat',

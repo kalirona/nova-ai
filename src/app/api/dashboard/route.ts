@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requirePermission } from '@/lib/permissions';
-import { validateRequest } from '@/lib/validate-request';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 import { PLAN_DETAILS } from '@/lib/constants';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -57,7 +57,7 @@ function buildFallbackWeeklyUsage(): WeeklyUsageDay[] {
 
 export async function GET(request: NextRequest) {
   try {
-    const v = await validateRequest(request);
+    const v = await validateRequestWithWorkspace(request);
     if (!v.session) return v.response;
 
     // RBAC: workspace:read (guest+)
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
     const workspaceId = v.session.workspaceId;
 
     // Check cache
-    const cached = dashCache.get(userId);
+    const cached = dashCache.get(`${userId}:${workspaceId}`);
     if (cached && cached.expiry > Date.now()) {
       return NextResponse.json(cached.data);
     }
@@ -91,11 +91,11 @@ export async function GET(request: NextRequest) {
       recentCreditActivities,
     ] = await Promise.all([
       db.project.count({ where: projectFilter }),
-      db.chat.count({ where: { userId, project: { workspaceId } } }),
-      db.document.count({ where: { userId, project: { workspaceId } } }),
-      db.generatedImage.count({ where: { userId, project: { workspaceId } } }),
+      db.chat.count({ where: { workspaceId } }),
+      db.document.count({ where: { workspaceId } }),
+      db.generatedImage.count({ where: { workspaceId } }),
       db.activity.findMany({
-        where: { userId },
+        where: { userId, workspaceId },
         orderBy: { createdAt: 'desc' },
         take: 10,
       }),
@@ -107,23 +107,24 @@ export async function GET(request: NextRequest) {
       }),
       // WeeklyUsage: chats in last 7 days
       db.chat.findMany({
-        where: { userId, createdAt: { gte: sevenDaysAgo }, project: { workspaceId } },
+        where: { workspaceId, createdAt: { gte: sevenDaysAgo } },
         select: { createdAt: true },
       }),
       // WeeklyUsage: images in last 7 days
       db.generatedImage.findMany({
-        where: { userId, createdAt: { gte: sevenDaysAgo }, project: { workspaceId } },
+        where: { workspaceId, createdAt: { gte: sevenDaysAgo } },
         select: { createdAt: true },
       }),
       // WeeklyUsage: documents in last 7 days
       db.document.findMany({
-        where: { userId, createdAt: { gte: sevenDaysAgo }, project: { workspaceId } },
+        where: { workspaceId, createdAt: { gte: sevenDaysAgo } },
         select: { createdAt: true },
       }),
       // WeeklyUsage: credit-consuming activities in last 7 days
       db.activity.findMany({
         where: {
           userId,
+          workspaceId,
           createdAt: { gte: sevenDaysAgo },
           type: { in: ['chat_message', 'image_generated', 'document_created'] },
         },
@@ -135,7 +136,7 @@ export async function GET(request: NextRequest) {
     const modelUsageRaw = await db.message.groupBy({
       by: ['model'],
       where: {
-        chat: { userId },
+        chat: { workspaceId },
         model: { not: null },
       },
       _count: { id: true },
@@ -203,7 +204,7 @@ export async function GET(request: NextRequest) {
     };
 
     // Store in cache
-    dashCache.set(userId, { data: result, expiry: Date.now() + DASH_CACHE_TTL });
+    dashCache.set(`${userId}:${workspaceId}`, { data: result, expiry: Date.now() + DASH_CACHE_TTL });
 
     return NextResponse.json(result);
   } catch (error) {

@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession, checkRateLimit } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/auth';
 import { requirePermission } from '@/lib/permissions';
 import { resolveModel, type ResolvedModel } from '@/lib/ai-infra/resolve-model';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 function isValidMessages(messages: unknown): messages is Array<{ role: string; content: string }> {
   return (
@@ -197,11 +198,14 @@ function createOneShotStream(content: string): ReadableStream<Uint8Array> {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return createErrorSSEStream(401, 'Unauthorized');
-
-    const session = await validateSession(token);
-    if (!session) return createErrorSSEStream(401, 'Invalid or expired session');
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) {
+      // validateRequestWithWorkspace returns NextResponse, but we need SSE error
+      const status = v.response.status;
+      const msg = status === 403 ? 'No active workspace' : 'Unauthorized';
+      return createErrorSSEStream(status, msg);
+    }
+    const session = v.session;
 
     const permCheck = requirePermission(session, 'message:create');
     if (!permCheck.allowed) return permCheck.response;
@@ -252,6 +256,7 @@ export async function POST(request: NextRequest) {
     await db.activity.create({
       data: {
         userId: session.user.id,
+        workspaceId: session.workspaceId,
         type: 'chat_message',
         description: `AI chat via ${resolved.providerType}/${resolved.modelId} (${resolved.source})`,
       },

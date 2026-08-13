@@ -43,14 +43,21 @@ model Workspace {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  members       WorkspaceMember[]
-  projects      Project[]
-  invitations   Invitation[]
-  invites       WorkspaceInvite[]
-  workflows     Workflow[]
-  subscription  Subscription?
-  payments      Payment[]
-  aiProviders   AiProvider[]
+  members           WorkspaceMember[]
+  projects          Project[]
+  invitations       Invitation[]
+  invites           WorkspaceInvite[]
+  chats             Chat[]
+  documents         Document[]
+  knowledge         KnowledgeBase[]
+  images            GeneratedImage[]
+  agents            Agent[]
+  workflows         Workflow[]
+  apiKeys           ApiKey[]
+  activities        Activity[]
+  subscription      Subscription?
+  payments          Payment[]
+  aiProviders       AiProvider[]
 }
 
 model WorkspaceMember {
@@ -117,11 +124,14 @@ model Chat {
 
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId   String?
   project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   messages    Message[]
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([projectId])
   @@index([updatedAt])
   @@index([model])
@@ -152,10 +162,13 @@ model Document {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId   String?
   project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([projectId])
 }
 
@@ -171,10 +184,13 @@ model KnowledgeBase {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId   String?
   project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([projectId])
 }
 
@@ -190,10 +206,13 @@ model GeneratedImage {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId   String?
   project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([projectId])
 }
 
@@ -223,28 +242,33 @@ model Agent {
 
   userId             String
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId         String
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId          String?
   project            Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   widgetConversations WidgetConversation[]
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([projectId])
   @@index([status])
 }
 
 model Session {
-  id          String   @id @default(cuid())
-  token       String   @unique
-  userAgent   String?
-  ip          String?
-  expiresAt   DateTime
-  createdAt   DateTime @default(now())
+  id                String   @id @default(cuid())
+  token             String   @unique
+  userAgent         String?
+  ip                String?
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  activeWorkspaceId String?  // Deterministic workspace binding for session
 
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([activeWorkspaceId])
 }
 
 model ApiKey {
@@ -256,8 +280,11 @@ model ApiKey {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([workspaceId])
 }
 
 model Workflow {
@@ -271,8 +298,8 @@ model Workflow {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workspaceId String?
-  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  workspaceId String  // Required for tenant isolation
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([workspaceId])
@@ -288,8 +315,11 @@ model Activity {
 
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([createdAt])
 }
 

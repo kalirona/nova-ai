@@ -11,8 +11,15 @@ const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
 
 function getEncryptionKey(): Buffer {
-  // Use a deterministic key derived from a fixed secret + env salt
-  const secret = process.env.ENCRYPTION_SECRET || 'nova-ai-workspace-default-key-change-in-prod';
+  const secret = process.env.ENCRYPTION_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: ENCRYPTION_SECRET environment variable is required in production. Refusing to use insecure default.');
+    }
+    // Development-only fallback — must not reach production
+    console.warn('[SECURITY] Using development-only encryption key. Set ENCRYPTION_SECRET before deploying to production.');
+    return crypto.createHash('sha256').update('nova-ai-workspace-dev-only-insecure-key').digest();
+  }
   return crypto.createHash('sha256').update(secret).digest();
 }
 

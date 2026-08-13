@@ -1,22 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validateSession } from '@/lib/auth';
-import { requirePermission } from '@/lib/permissions';
+import { requirePermission, logAuditEvent } from '@/lib/permissions';
+import { validateRequestWithWorkspace } from '@/lib/workspace-scope';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
     // RBAC: chat:read (guest+)
-    const permCheck = requirePermission(session, 'chat:read');
+    const permCheck = requirePermission(v.session, 'chat:read');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
-    const chat = await db.chat.findUnique({
-      where: { id, userId: session.user.id },
+    const chat = await db.chat.findFirst({
+      where: { id, workspaceId: v.session.workspaceId },
       include: { messages: { orderBy: { createdAt: 'asc' } } },
     });
     if (!chat) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -29,13 +27,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
     // RBAC: chat:update (member+)
-    const permCheck = requirePermission(session, 'chat:update');
+    const permCheck = requirePermission(v.session, 'chat:update');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
@@ -47,7 +43,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (data[field] !== undefined) updateData[field] = data[field];
     }
     const chat = await db.chat.update({
-      where: { id, userId: session.user.id },
+      where: { id, workspaceId: v.session.workspaceId },
       data: updateData,
     });
     return NextResponse.json(chat);
@@ -59,17 +55,29 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const session = await validateSession(token);
-    if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const v = await validateRequestWithWorkspace(request);
+    if (!v.session) return v.response;
 
     // RBAC: chat:delete (manager+)
-    const permCheck = requirePermission(session, 'chat:delete');
+    const permCheck = requirePermission(v.session, 'chat:delete');
     if (!permCheck.allowed) return permCheck.response;
 
     const { id } = await params;
-    await db.chat.delete({ where: { id, userId: session.user.id } });
+    // Verify workspace ownership before deleting (findFirst + deleteMany pattern for safety)
+    const chat = await db.chat.findFirst({ where: { id, workspaceId: v.session.workspaceId } });
+    if (!chat) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    await db.chat.delete({ where: { id, workspaceId: v.session.workspaceId } });
+
+    await logAuditEvent({
+      userId: v.session.user.id,
+      workspaceId: v.session.workspaceId,
+      action: 'chat:delete',
+      resource: 'chat',
+      resourceId: id,
+      details: `Deleted chat "${chat.title}"`,
+      status: 'success',
+    });
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Chat DELETE error:', error);
